@@ -435,78 +435,6 @@
 	stroke-width: 0.3;
 	stroke-linecap: round;
 }
-/*
- * 体の向きの印（見比べ中。書き手の指示 2026-11-29）。:root の data-orient で1つだけ見せる（既定は arc）:
- * arc = 前の側の縁の太い弧 / nose = 鼻の印（小さな三角） / long = 肩の線 / short = 短く薄い肩の線 / none = なし
- */
-.court .player .orient-arc,
-.court .player .orient-nose,
-.court .player .orient-long,
-.court .player .orient-short,
-.court .player .orient-ringarc,
-.court .player .orient-tick,
-.court .player .orient-dot {
-	display: none;
-}
-:root:not([data-orient]) .court .player .orient-arc,
-:root[data-orient='arc'] .court .player .orient-arc,
-:root[data-orient='nose'] .court .player .orient-nose,
-:root[data-orient='long'] .court .player .orient-long,
-:root[data-orient='short'] .court .player .orient-short,
-:root[data-orient='ringarc'] .court .player .orient-ringarc,
-:root[data-orient='ticks'] .court .player .orient-tick,
-:root[data-orient='dots'] .court .player .orient-dot {
-	display: inline;
-}
-/* 二重丸のすき間の印: 内側の輪と同じ色（練習役でない人は文字の色） */
-.court .player .orient-ringarc {
-	fill: none;
-	stroke: var(--person-ink);
-	stroke-width: 0.12;
-	stroke-linecap: round;
-	opacity: 0.6;
-}
-.court .player .orient-dot {
-	fill: var(--person-ink);
-}
-.court .player.role-practice .orient-dot {
-	fill: var(--me-ink);
-}
-.court .player .orient-tick {
-	stroke: var(--person-ink);
-	stroke-width: 0.16;
-	stroke-linecap: round;
-}
-.court .player.role-practice .orient-ringarc,
-.court .player.role-practice .orient-tick {
-	stroke: var(--me-ink);
-}
-.court .player .shoulders {
-	stroke: var(--paddle);
-	stroke-width: 0.4;
-	stroke-linecap: round;
-}
-.court .player .orient-short {
-	stroke-width: 0.22;
-	opacity: 0.35;
-}
-.court .player .orient-arc {
-	fill: none;
-	stroke: var(--paddle);
-	stroke-width: 0.32;
-	stroke-linecap: round;
-}
-.court .player .orient-nose {
-	fill: var(--paddle);
-	stroke: rgb(0 0 0 / 0.55);
-	stroke-width: 0.1;
-}
-.court.still .player .shoulders {
-	stroke-width: 0.6;
-}
-.court.still .player .orient-arc {
-	stroke-width: 0.48;
-}
 .court .player .paddle {
 	stroke: var(--paddle-face);
 	stroke-width: 0.45;
@@ -670,16 +598,3 @@
 	font-weight: 800;
 }
 
-
-/* 体の向きの印の見比べの選択欄（開発サーバーだけ） */
-.orient-pick {
-	display: flex;
-	gap: 0.5rem;
-	align-items: center;
-	font-size: var(--sl-text-sm, 0.875rem);
-	margin-bottom: 0.5rem;
-}
-.orient-pick select {
-	font-size: inherit;
-	padding: 0.2rem 0.4rem;
-}

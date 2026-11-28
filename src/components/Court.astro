@@ -65,32 +65,7 @@ function figureOf(p: Player, pos: Point) {
 	const tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
 	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
-	// 体の向きの印（書き手の指示 2026-11-29。描き方は見比べ中: 前の縁の弧・鼻の印・肩の線（長い／短い）・なし）。
-	// 印は、ひねる前（ネットに正対した形）で描き、上体のひねり（twist）は印のまとまりを回して表す。
-	// 構え（ready）では体はネットに正対する。ほかの構えは、右肩が動いたぶん（バックは前へ、フォアは後ろへ）上体がひねれる
-	const twistRad = Math.atan2(pose.shoulder[1], pose.shoulder[0]) - Math.atan2(0.5, 0.9);
-	// 図の回す向き（y が下向きなので、右から前へ回す向きが時計回りかどうかは向きで変わる）
-	const twist = ((twistRad * 180) / Math.PI) * Math.sign(r[0] * f[1] - r[1] * f[0]);
-	const pt = (dr: number, df: number): Point => [x + r[0] * dr + f[0] * df, y + r[1] * dr + f[1] * df];
-	const line = (half: number): [Point, Point] => [pt(-half, 0), pt(half, 0)];
-	const arcOf = (rad: number, span: number) =>
-		Array.from({ length: 15 }, (_, k) => {
-			const a = ((-span + (2 * span * k) / 14) * Math.PI) / 180;
-			const [px, py] = pt(rad * Math.sin(a), rad * Math.cos(a));
-			return `${k ? 'L' : 'M'}${px.toFixed(3)} ${py.toFixed(3)}`;
-		}).join(' ');
-	const arc = arcOf(PLAYER_R - 0.2, 70);
-	// 二重丸のすき間（体の丸の縁と内側の輪のあいだ。CourtFrame.astro の BODY_SHRINK 0.3・INNER_RING_INSET 0.25）
-	const BODY = PLAYER_R - 0.3;
-	const ringArc = arcOf(BODY - 0.125, 40);
-	// 肩の印: 内側の輪から丸の縁までの短い線（案5）か、すき間の真ん中の丸点（案5b）
-	const tick = (sgn: number): [Point, Point] => [pt(sgn * (BODY - 0.24), 0), pt(sgn * (BODY - 0.02), 0)];
-	const dots = [pt(-(BODY - 0.125), 0), pt(BODY - 0.125, 0)];
-	const nose = [pt(0, PLAYER_R + 0.55 * FIG), pt(0.45 * FIG, PLAYER_R - 0.25), pt(-0.45 * FIG, PLAYER_R - 0.25)]
-		.map((q) => q.map((v) => v.toFixed(3)).join(','))
-		.join(' ');
-	const orient = { twist, arc, nose, ringArc, ticks: [tick(-1), tick(1)], dots, shoulders: line(PLAYER_R + 0.45 * FIG), shouldersShort: line(PLAYER_R + 0.12 * FIG) };
-	return { ...p, facing, x, y, shoulder, hand, tip, face, orient };
+	return { ...p, facing, x, y, shoulder, hand, tip, face };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -705,24 +680,6 @@ if (stillPanel) {
 }
 ---
 
-{
-	/* 体の向きの印の見比べ（開発サーバーだけ。書き手の指示 2026-11-29）。選んだ案をページの全部の図に当てる */
-	import.meta.env.DEV && diagram.trackBall && !still && (
-		<label class="orient-pick">
-			体の向きの印（見比べ）
-			<select data-orient-pick>
-				<option value="arc">案1 前の縁の弧</option>
-				<option value="nose">案2 鼻の印</option>
-				<option value="short">案3 短く薄い肩の線（さらに薄く）</option>
-				<option value="none">案4 なし</option>
-				<option value="ticks">案5 二重丸のすき間に肩の線（短く）</option>
-				<option value="dots">案5b 二重丸のすき間に肩の丸点</option>
-				<option value="ringarc">案6 二重丸のすき間に前の弧（控えめに）</option>
-				<option value="long">今の肩の線</option>
-			</select>
-		</label>
-	)
-}
 <figure class:list={['court', { multi, still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
@@ -827,25 +784,6 @@ if (stillPanel) {
 		</figcaption>
 	)}
 </figure>
-
-<script>
-	// 体の向きの印の見比べ（開発サーバーだけ出る選択欄）: 選んだ案を :root の data-orient にする。選んだ案はこの端末に覚える
-	for (const sel of document.querySelectorAll<HTMLSelectElement>('[data-orient-pick]')) {
-		let saved: string | null = null;
-		try {
-			saved = localStorage.getItem('orient-pick');
-		} catch {}
-		if (saved) sel.value = saved;
-		document.documentElement.dataset.orient = sel.value;
-		sel.addEventListener('change', () => {
-			document.documentElement.dataset.orient = sel.value;
-			document.querySelectorAll<HTMLSelectElement>('[data-orient-pick]').forEach((o) => (o.value = sel.value));
-			try {
-				localStorage.setItem('orient-pick', sel.value);
-			} catch {}
-		});
-	}
-</script>
 
 <script>
 	import { setupCourtAnimations } from '../scripts/court-anim';

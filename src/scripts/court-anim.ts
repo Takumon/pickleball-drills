@@ -89,9 +89,7 @@ function topOf(g: Element) {
 	const m = paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 	const t = m ? [Number(m[1]), Number(m[2])] : [0, 0];
 	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(el.getAttribute(k)) + d[i % 2] - c[i % 2]);
-	// 構えのひねり（体の向きの印のまとまりを回す角度。度）
-	const tw = g.querySelector<SVGGElement>('.torso-twist');
-	return { c, arm: ends(arm), paddle: ends(paddle, t), twist: Number(tw?.dataset.twist ?? 0) };
+	return { c, arm: ends(arm), paddle: ends(paddle, t) };
 }
 type TopSnap = Map<string, NonNullable<ReturnType<typeof topOf>>>;
 function snapshotTop(frame: Element): TopSnap {
@@ -109,17 +107,12 @@ function snapshotTop(frame: Element): TopSnap {
  */
 function topBlender(frame: Element, prev: TopSnap, hitters: Set<string>) {
 	const items: { el: SVGLineElement; from: number[]; to: number[] }[] = [];
-	const twists: { els: SVGGElement[]; from: number; to: number; c: number[] }[] = [];
 	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
 		const id = g.dataset.playerId ?? '';
 		const old = prev.get(id);
 		const now = topOf(g);
-		if (!old || !now) continue;
+		if (!old || !now || hitters.has(id)) continue;
 		const c = now.c;
-		// 体の向きの印のひねりは、打つ人でも混ぜる
-		if (Math.abs(old.twist - now.twist) > 0.5) twists.push({ els: [...g.querySelectorAll<SVGGElement>('.torso-twist')], from: old.twist, to: now.twist, c });
-		// 打つ人の腕とパドルは打つ動きが動かすので混ぜない
-		if (hitters.has(id)) continue;
 		for (const k of ['arm', 'paddle'] as const) {
 			const a = old[k];
 			const b = now[k];
@@ -133,10 +126,6 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Set<string>) {
 		for (const it of items) {
 			if (t >= 1) restoreLine(it.el);
 			else setLine(it.el, it.from.map((v, i) => v + (it.to[i] - v) * e));
-		}
-		for (const tw of twists) {
-			const deg = tw.from + (tw.to - tw.from) * e;
-			tw.els.forEach((el) => el.setAttribute('transform', `rotate(${deg} ${tw.c[0]} ${tw.c[1]})`));
 		}
 		return t >= 1;
 	};
@@ -640,14 +629,7 @@ function setup(root: HTMLElement) {
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
 			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => g.setAttribute('transform', ''));
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
-			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set, .torso').forEach((p) => p.removeAttribute('transform'));
-			// 体の向きの印のひねりを、その手の構えのひねりに戻す（手の切り替わりで混ぜた途中で止めたとき）
-			frame.querySelectorAll<SVGGElement>('.torso-twist').forEach((tw) => {
-				const g = tw.closest('[data-player-id]')?.querySelector('circle.body');
-				const d = Number(tw.dataset.twist ?? 0);
-				if (d && g) tw.setAttribute('transform', `rotate(${d} ${g.getAttribute('cx')} ${g.getAttribute('cy')})`);
-				else tw.removeAttribute('transform');
-			});
+			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
 			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
@@ -777,11 +759,6 @@ function setup(root: HTMLElement) {
 					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
 					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
 					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
-					// 体の向きの印は上体と一緒に回す
-					for (const tg of g.querySelectorAll('.torso')) {
-						if (Math.abs(torso) < 0.01) tg.removeAttribute('transform');
-						else tg.setAttribute('transform', `rotate(${torso} ${cx} ${cy})`);
-					}
 				}
 			};
 		})();

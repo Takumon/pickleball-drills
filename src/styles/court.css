@@ -435,6 +435,15 @@
 	stroke-width: 0.3;
 	stroke-linecap: round;
 }
+/* 肩の線: 体の丸の下に描き、両端だけを見せる */
+.court .player .shoulders {
+	stroke: var(--paddle);
+	stroke-width: 0.4;
+	stroke-linecap: round;
+}
+.court.still .player .shoulders {
+	stroke-width: 0.6;
+}
 .court .player .paddle {
 	stroke: var(--paddle-face);
 	stroke-width: 0.45;

@@ -27,6 +27,8 @@ interface Figure {
 	paddle?: string;
 	/** 向き（up / down）。ボールへ向ける試し（trackBall）で、体の前の向きに使う */
 	facing?: string;
+	/** 肩の線の両端（左肩・右肩） */
+	shoulders?: [Point, Point];
 }
 interface Line {
 	type: string;
@@ -262,6 +264,8 @@ const isSub = (t: string) => t === 'move';
 	{
 		figures.map((p) => (
 			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+				{/* 肩の線: 体の丸の下に描き、両端だけが丸の外に見える（体の向きを見せる） */}
+				{p.shoulders && <line class="shoulders" x1={p.shoulders[0][0]} y1={p.shoulders[0][1]} x2={p.shoulders[1][0]} y2={p.shoulders[1][1]} />}
 				{/* 腕とパドルのまとまり。ボールへ向ける試し（trackBall）では、肩を中心にまとめて回す */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />

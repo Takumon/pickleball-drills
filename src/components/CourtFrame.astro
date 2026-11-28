@@ -28,7 +28,7 @@ interface Figure {
 	/** 向き（up / down）。ボールへ向ける試し（trackBall）で、体の前の向きに使う */
 	facing?: string;
 	/** 体の向きの印（Court.astro の figureOf） */
-	orient?: { twist: number; arc: string; nose: string; ringArc: string; ticks: [Point, Point][]; shoulders: [Point, Point]; shouldersShort: [Point, Point] };
+	orient?: { twist: number; arc: string; nose: string; ringArc: string; ticks: [Point, Point][]; dots: Point[]; shoulders: [Point, Point]; shouldersShort: [Point, Point] };
 }
 interface Line {
 	type: string;
@@ -293,6 +293,9 @@ const isSub = (t: string) => t === 'move';
 							<path class="orient-ringarc" d={p.orient.ringArc} />
 							{p.orient.ticks.map(([a, b]) => (
 								<line class="orient-tick" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+							))}
+							{p.orient.dots.map(([cx, cy]) => (
+								<circle class="orient-dot" cx={cx} cy={cy} r={0.11} />
 							))}
 						</g>
 					</g>

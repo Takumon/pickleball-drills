@@ -82,12 +82,14 @@ function figureOf(p: Player, pos: Point) {
 	const arc = arcOf(PLAYER_R - 0.2, 70);
 	// 二重丸のすき間（体の丸の縁と内側の輪のあいだ。CourtFrame.astro の BODY_SHRINK 0.3・INNER_RING_INSET 0.25）
 	const BODY = PLAYER_R - 0.3;
-	const ringArc = arcOf(BODY - 0.125, 55);
-	const tick = (sgn: number): [Point, Point] => [pt(sgn * (BODY - 0.32), 0), pt(sgn * (BODY + 0.11), 0)];
+	const ringArc = arcOf(BODY - 0.125, 40);
+	// 肩の印: 内側の輪から丸の縁までの短い線（案5）か、すき間の真ん中の丸点（案5b）
+	const tick = (sgn: number): [Point, Point] => [pt(sgn * (BODY - 0.24), 0), pt(sgn * (BODY - 0.02), 0)];
+	const dots = [pt(-(BODY - 0.125), 0), pt(BODY - 0.125, 0)];
 	const nose = [pt(0, PLAYER_R + 0.55 * FIG), pt(0.45 * FIG, PLAYER_R - 0.25), pt(-0.45 * FIG, PLAYER_R - 0.25)]
 		.map((q) => q.map((v) => v.toFixed(3)).join(','))
 		.join(' ');
-	const orient = { twist, arc, nose, ringArc, ticks: [tick(-1), tick(1)], shoulders: line(PLAYER_R + 0.45 * FIG), shouldersShort: line(PLAYER_R + 0.12 * FIG) };
+	const orient = { twist, arc, nose, ringArc, ticks: [tick(-1), tick(1)], dots, shoulders: line(PLAYER_R + 0.45 * FIG), shouldersShort: line(PLAYER_R + 0.12 * FIG) };
 	return { ...p, facing, x, y, shoulder, hand, tip, face, orient };
 }
 type Figure = ReturnType<typeof figureOf>;
@@ -713,8 +715,9 @@ if (stillPanel) {
 				<option value="nose">案2 鼻の印</option>
 				<option value="short">案3 短く薄い肩の線（さらに薄く）</option>
 				<option value="none">案4 なし</option>
-				<option value="ticks">案5 二重丸のすき間に肩の線</option>
-				<option value="ringarc">案6 二重丸のすき間に前の弧</option>
+				<option value="ticks">案5 二重丸のすき間に肩の線（短く）</option>
+				<option value="dots">案5b 二重丸のすき間に肩の丸点</option>
+				<option value="ringarc">案6 二重丸のすき間に前の弧（控えめに）</option>
 				<option value="long">今の肩の線</option>
 			</select>
 		</label>

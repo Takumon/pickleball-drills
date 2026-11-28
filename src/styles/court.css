@@ -444,7 +444,8 @@
 .court .player .orient-long,
 .court .player .orient-short,
 .court .player .orient-ringarc,
-.court .player .orient-tick {
+.court .player .orient-tick,
+.court .player .orient-dot {
 	display: none;
 }
 :root:not([data-orient]) .court .player .orient-arc,
@@ -453,15 +454,23 @@
 :root[data-orient='long'] .court .player .orient-long,
 :root[data-orient='short'] .court .player .orient-short,
 :root[data-orient='ringarc'] .court .player .orient-ringarc,
-:root[data-orient='ticks'] .court .player .orient-tick {
+:root[data-orient='ticks'] .court .player .orient-tick,
+:root[data-orient='dots'] .court .player .orient-dot {
 	display: inline;
 }
 /* 二重丸のすき間の印: 内側の輪と同じ色（練習役でない人は文字の色） */
 .court .player .orient-ringarc {
 	fill: none;
 	stroke: var(--person-ink);
-	stroke-width: 0.16;
+	stroke-width: 0.12;
 	stroke-linecap: round;
+	opacity: 0.6;
+}
+.court .player .orient-dot {
+	fill: var(--person-ink);
+}
+.court .player.role-practice .orient-dot {
+	fill: var(--me-ink);
 }
 .court .player .orient-tick {
 	stroke: var(--person-ink);

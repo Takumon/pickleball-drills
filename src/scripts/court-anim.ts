@@ -1,6 +1,6 @@
 import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
-import { blendGroup, sideBlender, snapshotGroup, snapshotSide } from '../lib/side-blend';
+import { BLEND_MS, blendGroup, sideBlender, snapshotGroup, snapshotSide } from '../lib/side-blend';
 import { sideFigure, type PoseAngles, type SideFigureInput } from '../lib/side-figure';
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
@@ -72,6 +72,57 @@ function restoreLine(el: Element) {
 	if (d.ox1 === undefined) return;
 	for (const k of ['x1', 'y1', 'x2', 'y2']) el.setAttribute(k, d[`o${k}`]!);
 	for (const k of ['ox1', 'oy1', 'ox2', 'oy2']) delete d[k];
+}
+/** 上から見た1人の腕とパドルの線の端を、体の中心からの距離で覚える（パドルは打つ動きで動かした分も足す） */
+function topOf(g: Element) {
+	const body = g.querySelector('circle.body');
+	const arm = g.querySelector('.arm');
+	const paddle = g.querySelector('.paddle');
+	if (!body || !arm || !paddle) return undefined;
+	const c = [Number(body.getAttribute('cx')), Number(body.getAttribute('cy'))];
+	const m = paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+	const t = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(el.getAttribute(k)) + d[i % 2] - c[i % 2]);
+	return { c, arm: ends(arm), paddle: ends(paddle, t) };
+}
+type TopSnap = Map<string, NonNullable<ReturnType<typeof topOf>>>;
+function snapshotTop(frame: Element): TopSnap {
+	const snap: TopSnap = new Map();
+	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
+		const s = topOf(g);
+		if (s) snap.set(g.dataset.playerId ?? '', s);
+	}
+	return snap;
+}
+/**
+ * 上から見た人の構えが手の切り替わりで変わるとき（フォアの構えからバックの構えへなど）、前の手の終わりの腕とパドルから、
+ * この手の形へ BLEND_MS かけてつなぐ（横から見た図と同じ決まり: 切り替わりでパドルや腕が跳ばないように。2026-11-29 に足した）。
+ * この手で打つ人は、打つ動きが腕とパドルを動かすので混ぜない。返す関数は ms を受け取り、混ぜ終えたら true
+ */
+function topBlender(frame: Element, prev: TopSnap, hitters: Set<string>) {
+	const items: { el: SVGLineElement; from: number[]; to: number[] }[] = [];
+	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
+		const id = g.dataset.playerId ?? '';
+		const old = prev.get(id);
+		const now = topOf(g);
+		if (!old || !now || hitters.has(id)) continue;
+		const c = now.c;
+		for (const k of ['arm', 'paddle'] as const) {
+			const a = old[k];
+			const b = now[k];
+			if (a.every((v, i) => Math.abs(v - b[i]) < 0.05)) continue;
+			items.push({ el: g.querySelector<SVGLineElement>(`.${k}`)!, from: a.map((v, i) => v + c[i % 2]), to: b.map((v, i) => v + c[i % 2]) });
+		}
+	}
+	return (ms: number) => {
+		const t = Math.min(1, ms / BLEND_MS);
+		const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+		for (const it of items) {
+			if (t >= 1) restoreLine(it.el);
+			else setLine(it.el, it.from.map((v, i) => v + (it.to[i] - v) * e));
+		}
+		return t >= 1;
+	};
 }
 /**
  * 打つ人のパドルと腕を、打つ所からのずれ [上へ, 前へ]（ft）だけ動かす道具。上から見た図は前へのずれだけを、打球の向きに動かす。
@@ -361,11 +412,13 @@ function setup(root: HTMLElement) {
 	let playing = !reduce;
 	let raf = 0;
 	let blendRaf = 0;
+	let topRaf = 0;
 	let timer = 0;
 
 	const stop = () => {
 		cancelAnimationFrame(raf);
 		cancelAnimationFrame(blendRaf);
+		cancelAnimationFrame(topRaf);
 		clearTimeout(timer);
 	};
 
@@ -408,6 +461,7 @@ function setup(root: HTMLElement) {
 		stop();
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
 		const prevSnap = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotSide(frames[current]) : undefined;
+		const prevTop = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotTop(frames[current]) : undefined;
 		// 前の手の終わりのボールの位置（トラップは、球が届いた所から始める。線の先はパドルの少し手前で終わるため）
 		const prevBall = (() => {
 			if (!animate || current === i) return undefined;
@@ -567,7 +621,7 @@ function setup(root: HTMLElement) {
 			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => g.setAttribute('transform', ''));
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
 			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand').forEach((p) => p.removeAttribute('transform'));
-			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip').forEach(restoreLine);
+			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
 				const hand = g.querySelector('.side-hand');
@@ -751,6 +805,16 @@ function setup(root: HTMLElement) {
 				if (!step(now - b0)) blendRaf = requestAnimationFrame(blend);
 			};
 			blendRaf = requestAnimationFrame(blend);
+		}
+		// 上から見た人: 構えが変わった人の腕とパドルを、前の手の終わりからつなぐ
+		if (prevTop) {
+			const step = topBlender(frame, prevTop, new Set(balls.flatMap((b) => (b.dataset.hitter ? [b.dataset.hitter] : []))));
+			step(0);
+			const t0 = performance.now();
+			const blend = (now: number) => {
+				if (!step(now - t0)) topRaf = requestAnimationFrame(blend);
+			};
+			topRaf = requestAnimationFrame(blend);
 		}
 	}
 

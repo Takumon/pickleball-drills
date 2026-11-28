@@ -27,8 +27,8 @@ interface Figure {
 	paddle?: string;
 	/** 向き（up / down）。ボールへ向ける試し（trackBall）で、体の前の向きに使う */
 	facing?: string;
-	/** 肩の線の両端（左肩・右肩） */
-	shoulders?: [Point, Point];
+	/** 体の向きの印（Court.astro の figureOf） */
+	orient?: { twist: number; arc: string; nose: string; ringArc: string; ticks: [Point, Point][]; shoulders: [Point, Point]; shouldersShort: [Point, Point] };
 }
 interface Line {
 	type: string;
@@ -264,8 +264,18 @@ const isSub = (t: string) => t === 'move';
 	{
 		figures.map((p) => (
 			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
-				{/* 肩の線: 体の丸の下に描き、両端だけが丸の外に見える（体の向きを見せる） */}
-				{p.shoulders && <line class="shoulders" x1={p.shoulders[0][0]} y1={p.shoulders[0][1]} x2={p.shoulders[1][0]} y2={p.shoulders[1][1]} />}
+				{/*
+				  体の向きの印（見比べ中。どれを見せるかは court.css と data-orient で切り替える）。肩の線は丸の下、弧と鼻の印は丸の上に描く。
+				  torso はボールへ向ける試し（trackBall）で上体ごと回すまとまり、torso-twist は構えのひねり（data-twist 度）
+				*/}
+				{p.orient && (
+					<g class="torso torso-under">
+						<g class="torso-twist" data-twist={p.orient.twist} transform={p.orient.twist ? `rotate(${p.orient.twist} ${p.x} ${p.y})` : undefined}>
+							<line class="shoulders orient-long" x1={p.orient.shoulders[0][0]} y1={p.orient.shoulders[0][1]} x2={p.orient.shoulders[1][0]} y2={p.orient.shoulders[1][1]} />
+							<line class="shoulders orient-short" x1={p.orient.shouldersShort[0][0]} y1={p.orient.shouldersShort[0][1]} x2={p.orient.shouldersShort[1][0]} y2={p.orient.shouldersShort[1][1]} />
+						</g>
+					</g>
+				)}
 				{/* 腕とパドルのまとまり。ボールへ向ける試し（trackBall）では、肩を中心にまとめて回す */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
@@ -275,6 +285,18 @@ const isSub = (t: string) => t === 'move';
 				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}
 				{p.role === 'practice' && <circle class="inner-ring" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK - INNER_RING_INSET} />}
+				{p.orient && (
+					<g class="torso torso-over">
+						<g class="torso-twist" data-twist={p.orient.twist} transform={p.orient.twist ? `rotate(${p.orient.twist} ${p.x} ${p.y})` : undefined}>
+							<path class="orient-arc" d={p.orient.arc} />
+							<polygon class="orient-nose" points={p.orient.nose} />
+							<path class="orient-ringarc" d={p.orient.ringArc} />
+							{p.orient.ticks.map(([a, b]) => (
+								<line class="orient-tick" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+							))}
+						</g>
+					</g>
+				)}
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
 				</text>

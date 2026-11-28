@@ -1,8 +1,8 @@
 import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
 import { BLEND_MS, blendGroup, sideBlender, snapshotGroup, snapshotSide } from '../lib/side-blend';
-import { sideFigure, type PoseAngles, type SideFigureInput } from '../lib/side-figure';
-import { fitPoses, mixPose, renderSide } from '../lib/side-render';
+import { paddleArmFar, sideFigure, type PoseAngles, type SideFigureInput } from '../lib/side-figure';
+import { fitPoses, mixPose, renderSide, setArmLayer } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
@@ -360,7 +360,10 @@ function runnerRig(side: SVGGElement) {
 	const STEP = 0.8;
 	let fromShape: Map<string, string> | undefined;
 	let runShape: Map<string, string> | undefined;
+	// パドルを持つ腕の側: 後ろを向いている間（向きを変える途中から、前を向き直る途中まで）は、体のこちら側と向こう側が入れ替わる
+	const armFar = (tm: number) => paddleArmFar(tm > TURN / 2 && tm < (STEP + 1) / 2 ? away : input);
 	return (tm: number, ms: number) => {
+		setArmLayer(side, armFar(tm));
 		if (tm <= 0) return;
 		side.dataset.posed = '1';
 		if (tm < TURN) {
@@ -632,10 +635,12 @@ function setup(root: HTMLElement) {
 			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
 			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
-			frame.querySelectorAll('[data-side-player]').forEach((g) => {
+			frame.querySelectorAll<HTMLElement>('[data-side-player]').forEach((g) => {
 				const hand = g.querySelector('.side-hand');
 				const face = g.querySelector('.side-paddle');
 				if (hand && face && hand.compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING) face.after(hand);
+				// 後ろを向いて走る途中で止めた人の、腕の側（体のこちら側か向こう側か）を元に戻す
+				if (g.dataset.poseInput) setArmLayer(g, paddleArmFar(JSON.parse(g.dataset.poseInput) as SideFigureInput));
 			});
 			frame.querySelectorAll<SVGLineElement>('.arm, .side-arm, .side-upperarm').forEach((a) => {
 				for (const k of ['x1', 'y1', 'x2', 'y2']) if (a.dataset[k]) a.setAttribute(k, a.dataset[k]!);

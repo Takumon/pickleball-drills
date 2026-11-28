@@ -5,7 +5,7 @@
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
 import { COURT, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
-import { sideFigure } from '../lib/side-figure';
+import { paddleArmFar, sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
 import { fitPoses } from '../lib/side-render';
 
@@ -27,6 +27,8 @@ interface Figure {
 	paddle?: string;
 	/** 向き（up / down）。ボールへ向ける試し（trackBall）で、体の前の向きに使う */
 	facing?: string;
+	/** 左利き。横から見た図で、パドルを持つ腕が体のこちら側か向こう側かが変わる */
+	lefty?: boolean;
 }
 interface Line {
 	type: string;
@@ -382,6 +384,7 @@ const isSub = (t: string) => t === 'move';
 						shot: p.sideType,
 						hand: p.paddle,
 						faceY: (p.hand[1] + p.tip[1]) / 2,
+						...(p.lefty ? { lefty: true } : {}),
 					};
 					const kp = p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
 					// 止まった形は構え（ready）。体の前後の位置は打つ瞬間のポーズに合わせる（動き出しで体が滑らないように）
@@ -402,19 +405,10 @@ const isSub = (t: string) => t === 'move';
 					const [nx1, ny1, nx2, ny2] = fig.neck;
 					const [gx1, gy1, gx2, gy2] = fig.grip;
 					const [px1, py1, px2, py2] = fig.face;
-					return (
-						<g class={`side-person role-${p.role}`} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
-							{/* スニーカー、足（足首〜ひざ〜股関節）、胴、首、頭、腕（肩〜ひじ〜手）、パドル */}
-							{/* 奥の足（走る・踏み込むときだけ手前の足と離れて見える） */}
-							<polygon class="side-shoe2" points={fig.shoe2} />
-							<path class="side-lower2" d={fig.lowerBody2} />
-							<polygon class="side-shoe" points={fig.shoe} />
-							<path class="side-lower" d={fig.lowerBody} />
-							<path class="side-torso" d={fig.torso} />
-							{/* 股関節のまわりを丸く埋めて、胴と足のつなぎめに切れ目ができないようにする */}
-							<path class="side-neck-shape" d={fig.neckShape} />
-							<path class="side-head" d={fig.headShape} />
-							<path class="side-hair" d={fig.hair} />
+					// パドルを持つ腕が体の向こう側の人（右利きなら手前の人）は、腕とパドルを体より先に描き、体に隠れるようにする（lib/side-figure.ts の paddleArmFar）
+					const armFar = paddleArmFar(poseInput);
+					const armSet = (
+						<g class="side-armset">
 							{/* 腕: 線（.side-upperarm・.side-arm）は位置のデータだけ持ち、見える形は太さが変わる台形（lib/arm-shape.ts） */}
 							<line class="side-upperarm" x1={ax1} y1={ay1} x2={ax2} y2={ay2} />
 							<line class="side-arm" x1={fx1} y1={fy1} x2={fx2} y2={fy2} />
@@ -425,6 +419,23 @@ const isSub = (t: string) => t === 'move';
 							<line class="side-grip" stroke-width={fig.widths.grip} x1={gx1} y1={gy1} x2={gx2} y2={gy2} />
 							<line class="side-paddle" stroke-width={fig.widths.face} x1={px1} y1={py1} x2={px2} y2={py2} />
 							<circle class="side-hand" cx={fig.hand.cx} cy={fig.hand.cy} r={fig.hand.r} />
+						</g>
+					);
+					return (
+						<g class={`side-person role-${p.role}`} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
+							{/* スニーカー、足（足首〜ひざ〜股関節）、胴、首、頭、腕（肩〜ひじ〜手）、パドル。腕が向こう側の人は、腕とパドルを最初に描く */}
+							{armFar && armSet}
+							{/* 奥の足（走る・踏み込むときだけ手前の足と離れて見える） */}
+							<polygon class="side-shoe2" points={fig.shoe2} />
+							<path class="side-lower2" d={fig.lowerBody2} />
+							<polygon class="side-shoe" points={fig.shoe} />
+							<path class="side-lower" d={fig.lowerBody} />
+							<path class="side-torso" d={fig.torso} />
+							{/* 股関節のまわりを丸く埋めて、胴と足のつなぎめに切れ目ができないようにする */}
+							<path class="side-neck-shape" d={fig.neckShape} />
+							<path class="side-head" d={fig.headShape} />
+							<path class="side-hair" d={fig.hair} />
+							{!armFar && armSet}
 						</g>
 					);
 				})}

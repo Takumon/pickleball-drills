@@ -56,7 +56,9 @@ function figureOf(p: Player, pos: Point) {
 	const pose = {
 		ready: { shoulder: [0.9, 0.5], hand: [1.55, 1.15], tip: [2.05, 1.6] }, // 右肩から右斜め前へ開く
 		fh: { shoulder: [1.2, 0.3], hand: [2.0, 0.65], tip: [2.65, 0.9] }, // フォア側（右）へ大きく開く
-		bh: { shoulder: [-0.9, 0.5], hand: [-1.55, 1.15], tip: [-2.05, 1.6] }, // バック側（左）斜め前へ開く
+		// バック: 右利きの腕は右肩から出る（左右反転ではない。書き手の指摘 2026-11-28）。上体を少しバック側へひねるので右肩が前に出て、
+		// 腕は体の前を横切って左斜め前へ伸び、パドルは左斜め前に出る（Richard の動画 adeUI21WEh8 の 4:20 ごろ、正面からのコマ）
+		bh: { shoulder: [0.7, 0.85], hand: [-0.75, 1.7], tip: [-1.45, 2.1] },
 	}[p.paddle];
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
 	const hand = at(pose.hand[0], pose.hand[1]);

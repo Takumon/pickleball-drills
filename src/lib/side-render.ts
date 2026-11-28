@@ -29,16 +29,6 @@ export function renderSide(g: Element, fig: SideFigure) {
 	syncArm(g);
 }
 
-/**
- * パドルを持つ腕（腕・手・パドルをまとめた .side-armset）を、体の向こう側なら体より先に（下に）、こちら側なら体の後に（上に）描く。
- * 向こう側の腕は体に隠れ、体からはみ出たパドルや手だけが見える。グループの中の順（手とグリップの入れ替え。data-grip-front）は変えない
- */
-export function setArmLayer(g: Element, far: boolean) {
-	const set = g.querySelector(':scope > .side-armset');
-	if (!set) return;
-	if (far ? g.firstElementChild !== set : g.lastElementChild !== set) far ? g.prepend(set) : g.append(set);
-}
-
 /** 決めのポーズの角度を混ぜる（t: 0 → a、1 → b） */
 export const mixAngles = <T extends Record<string, number>>(a: T, b: T, t: number): T =>
 	Object.fromEntries(Object.keys(a).map((k) => [k, a[k] + (b[k] - a[k]) * t])) as T;

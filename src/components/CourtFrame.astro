@@ -25,6 +25,8 @@ interface Figure {
 	sideType?: string;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
+	/** 向き（up / down）。ボールへ向ける試し（trackBall）で、体の前の向きに使う */
+	facing?: string;
 }
 interface Line {
 	type: string;
@@ -259,9 +261,12 @@ const isSub = (t: string) => t === 'move';
 
 	{
 		figures.map((p) => (
-			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined}>
-				<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
-				<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+				{/* 腕とパドルのまとまり。ボールへ向ける試し（trackBall）では、肩を中心にまとめて回す */}
+				<g class="arm-set">
+					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
+					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
 				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}

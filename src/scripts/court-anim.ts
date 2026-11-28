@@ -51,6 +51,12 @@ const SWING_MS = 300;
 const HOLD_MS = 220;
 const RETURN_MS = 450;
 const PREP_FROM = 0.55;
+/** パドルをボールへ向ける試し（data-track-ball）: 次の手で打つ人が、元の構えへ戻り始める時刻（球が飛ぶ時間の割合）と、回す角度の上限 */
+const TRACK_BACK_FROM = 0.4;
+const TRACK_MAX_DEG = 120;
+const TRACK_DEG_PER_MS = 0.4;
+/** 上体をボールへ向ける角度の上限（前から左右へ）。足はネットと平行のまま、上体をひねって球を体の前に置く */
+const TRACK_TORSO_MAX_DEG = 60;
 /** 振りの間に手を伸ばせる量（腕の長さとの比）。0.93 でひじは約 135° */
 const REACH_RATIO = 0.93;
 const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
@@ -413,6 +419,9 @@ function setup(root: HTMLElement) {
 	let raf = 0;
 	let blendRaf = 0;
 	let topRaf = 0;
+	// パドルをボールへ向ける試し: 人ごとの今の回す角度と、最後に回した時刻
+	const trackRot = new Map<string, [number, number]>();
+	let trackT = 0;
 	let timer = 0;
 
 	const stop = () => {
@@ -620,7 +629,7 @@ function setup(root: HTMLElement) {
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
 			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => g.setAttribute('transform', ''));
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
-			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand').forEach((p) => p.removeAttribute('transform'));
+			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
 			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
@@ -689,9 +698,75 @@ function setup(root: HTMLElement) {
 					return r ? [r] : [];
 				})
 			: [];
+		// パドルをボールへ向ける（試し。data-track-ball）: 打っていない人は、腕とパドルを肩を中心に回して、パドルの先をボールへ向ける。
+		// この手で打つ人は振り終わってから向け始め、次の手で打つ人は、この手の後半で元の構えへ戻す（次の手の始まりとつながる）
+		const track = (() => {
+			if (!animate || root.dataset.trackBall === undefined) return undefined;
+			const hitterIds = new Set(balls.map((b) => b.dataset.hitter));
+			const upcoming = next ?? frames[0];
+			const prepIds = new Set([...upcoming.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].map((b) => b.dataset.hitter));
+			const ease = (x: number) => easeInOut(Math.max(0, Math.min(1, x)));
+			const groups = [...frame.querySelectorAll<SVGGElement>('[data-player-id]')];
+			return (s: number, t: number) => {
+				const now = performance.now();
+				const maxStep = TRACK_DEG_PER_MS * Math.min(20, now - trackT);
+				trackT = now;
+				const ballEl = frame.querySelector('.ball');
+				if (!ballEl || (ballEl as SVGElement).style.opacity === '0') return;
+				const [bx, by] = translateOf(ballEl);
+				for (const g of groups) {
+					const id = g.dataset.playerId;
+					const set = g.querySelector('.arm-set');
+					const arm = g.querySelector('.arm');
+					const paddle = g.querySelector('.paddle');
+					if (!set || !arm || !paddle) continue;
+					// この手で打ち、次の手でも打つ人（ループの最後の手で打ち、最初の手で球出しする人など）は、小さいほうに合わせる
+					const w = Math.min(
+						hitterIds.has(id) ? ease((s - SWING_MS - HOLD_MS) / RETURN_MS) : 1,
+						prepIds.has(id) ? 1 - ease((t - TRACK_BACK_FROM) / (1 - TRACK_BACK_FROM)) : 1,
+					);
+					const [gx, gy] = translateOf(g);
+					const [px, py] = translateOf(paddle);
+					const body = g.querySelector('circle.body');
+					const cx = Number(body?.getAttribute('cx'));
+					const cy = Number(body?.getAttribute('cy'));
+					const sx = Number(arm.getAttribute('x1'));
+					const sy = Number(arm.getAttribute('y1'));
+					const tx = Number(paddle.getAttribute('x2')) + px;
+					const ty = Number(paddle.getAttribute('y2')) + py;
+					const ballX = bx - gx;
+					const ballY = by - gy;
+					const wrap = (r: number) => ((((r * 180) / Math.PI + 540) % 360) - 180);
+					const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+					// 1. 体（上体）をボールへ向ける: 体の中心を軸に、前（ネットの向き）からボールの向きへ回す
+					const fwdA = Math.atan2(g.dataset.facing === 'down' ? 1 : -1, 0);
+					let torso = clamp(wrap(Math.atan2(ballY - cy, ballX - cx) - fwdA), TRACK_TORSO_MAX_DEG) * w;
+					// 2. 残りは腕で: 回したあとの肩から見て、パドルの先がボールを指すように、肩を軸に回す
+					const rot = (x: number, y: number, deg: number): [number, number] => {
+						const r = (deg * Math.PI) / 180;
+						return [cx + (x - cx) * Math.cos(r) - (y - cy) * Math.sin(r), cy + (x - cx) * Math.sin(r) + (y - cy) * Math.cos(r)];
+					};
+					const [s2x, s2y] = rot(sx, sy, torso);
+					const [t2x, t2y] = rot(tx, ty, torso);
+					let armD = clamp(wrap(Math.atan2(ballY - s2y, ballX - s2x) - Math.atan2(t2y - s2y, t2x - s2x)), TRACK_MAX_DEG) * w;
+					// 回す速さに上限を付ける（新しい球が別の所から出るときや、手の切り替わりで、パドルが跳ばないように）
+					const prev = trackRot.get(id ?? '');
+					if (prev) {
+						torso = prev[0] + clamp(torso - prev[0], maxStep);
+						armD = prev[1] + clamp(armD - prev[1], maxStep);
+					}
+					trackRot.set(id ?? '', [torso, armD]);
+					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
+					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
+					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
+				}
+			};
+		})();
 		// 動かす手は、振りかぶった形から始める（前の手の後半で振りかぶってある）
 		const AT_BALL: Vec3 = [0, 0, 0];
 		if (animate) rigs.forEach((r) => r.apply(r.trap ? AT_BALL : r.back));
+		// 切り替えた瞬間から、前の手の終わりの向きで見せる（次の描画を待つと、一瞬だけ元の構えが見えるため）
+		track?.(-Infinity, 0);
 		// パドルが打つ所を通る時刻（easeInOut で振るので、ease の逆で求める）
 		const hitDelay = rigs.length ? SWING_MS * easeInv(rigs[0].contact) : 0;
 		const drops = pres.flatMap((pr) => (pr ? [pr.dropMs] : []));
@@ -734,6 +809,7 @@ function setup(root: HTMLElement) {
 						drawBall({ x: pr.x + (start.x - pr.x) * u, y: pr.y + (start.y - pr.y) * u, h: start.h * up }, k);
 					}
 				});
+				track?.(elapsed - swingStart, 0);
 				raf = requestAnimationFrame(tick);
 				return;
 			}
@@ -761,8 +837,8 @@ function setup(root: HTMLElement) {
 				const e = Math.min(1, eb / span);
 				setReveal(k, e);
 				drawBall(ballAt(b, e), k);
-
 			});
+			track?.(s, t);
 			movers.forEach(({ g, sg, dx, dy, delay, run }) => {
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く
 				const tm = Math.min(1, Math.max(0, (flight - delay) / (duration - delay)));

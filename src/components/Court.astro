@@ -65,7 +65,7 @@ function figureOf(p: Player, pos: Point) {
 	const tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
 	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
-	return { ...p, x, y, shoulder, hand, tip, face };
+	return { ...p, facing, x, y, shoulder, hand, tip, face };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -683,7 +683,7 @@ if (stillPanel) {
 <figure class:list={['court', { multi, still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
-			<div class="anim" data-court-anim>
+			<div class="anim" data-court-anim data-track-ball={diagram.trackBall ? '' : undefined}>
 				<div class="anim-stage">
 					{panels.map((pn, i) => (
 						<CourtFrame

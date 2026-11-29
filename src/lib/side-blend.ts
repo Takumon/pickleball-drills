@@ -1,3 +1,5 @@
+import { syncArm } from './arm-shape';
+import type { SideFigure } from './side-figure';
 /**
  * 手が切り替わるときに、横から見た人の形をなめらかにつなぐ（書き手と決めた: 切り替わりでパドルや腕が跳ばないように）。
  * 前の手の終わりの形（snapshot）から、次の手の形へ、BLEND_MS かけて混ぜる。
@@ -159,6 +161,131 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 		}
 		return ms >= BLEND_MS;
 	};
+}
+
+/**
+ * ホームポジションを重ねる前の、止まった形（ページを作ったときの形）。人ごとに、形の属性と腕の線の端を覚える。
+ * アニメーションでは毎コマ、この形に戻してから打つ動きを描き、その上にホームポジションを重ねる（重ねた形が次のコマに残って、
+ * 二重に混ざらないように）
+ */
+const BASE_PARTS: [string, string[]][] = [...PARTS, ['.side-upperarm', ['x1', 'y1', 'x2', 'y2']], ['.side-arm', ['x1', 'y1', 'x2', 'y2']]];
+const bases = new WeakMap<Element, [Element, string, string][]>();
+/** 止まった形を覚える（はじめの1回だけ。腕の線の元の端は、打つ動きの道具が使う data-x1 などにも入れておく） */
+export function keepBase(g: Element) {
+	if (bases.has(g)) return;
+	const list: [Element, string, string][] = [];
+	for (const [sel, attrs] of BASE_PARTS) {
+		const el = g.querySelector<SVGElement>(sel);
+		if (!el) continue;
+		for (const a of attrs) {
+			const v = el.getAttribute(a) ?? '';
+			list.push([el, a, v]);
+			if (sel === '.side-upperarm' || sel === '.side-arm') el.dataset[a] ??= v;
+		}
+	}
+	bases.set(g, list);
+}
+/** 止まった形に戻す */
+export function restoreBase(g: Element) {
+	for (const [el, a, v] of bases.get(g) ?? []) {
+		if (v === '') el.removeAttribute(a);
+		else if (el.getAttribute(a) !== v) el.setAttribute(a, v);
+	}
+}
+/** 線の両端に、その線の transform（打つ動きでパドルを動かした分）を当てた座標 */
+const endsOf = (el: SVGLineElement): [number, number][] => {
+	const n = (a: string) => Number(el.getAttribute(a));
+	const pts: [number, number][] = [
+		[n('x1'), n('y1')],
+		[n('x2'), n('y2')],
+	];
+	const m = el.transform?.baseVal?.consolidate()?.matrix;
+	return m ? pts.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]) : pts;
+};
+/** 腕とパドルの向きを混ぜるときに、前のこまで回した量（人ごと）。回す量が半回り（180°）をまたいでも、回る向きが急に逆にならないように使う */
+const turns = new WeakMap<Element, number[]>();
+/** ホームポジションを重ねていない間は、回した量を忘れる（次に重ね始めるときは、近い回り方から始める） */
+export function forgetHome(g: Element) {
+	turns.delete(g);
+}
+/**
+ * 今描いてある形（打つ動きのあとの形）を、ホームポジションの形 home へ w だけ寄せる（w = 1 でホームポジション）。
+ * 胴と足は形の数を混ぜる。腕は、肩の位置と、上腕・前腕・パドルの向きを混ぜ、肩から順につなぎ直す（線の端を混ぜると腕が縮むため）。
+ * 向きは近い回り方で混ぜ、前のこまと同じ回り方を続ける（半回りの所で、回る向きが入れ替わって跳ばないように）
+ */
+export function towardHome(g: Element, home: SideFigure, w: number) {
+	if (w <= 0.001) return forgetHome(g);
+	const shapes: [string, string, string][] = [
+		['.side-shoe', 'points', home.shoe],
+		['.side-shoe2', 'points', home.shoe2],
+		['.side-lower', 'd', home.lowerBody],
+		['.side-lower2', 'd', home.lowerBody2],
+		['.side-torso', 'd', home.torso],
+		['.side-neck-shape', 'd', home.neckShape],
+		['.side-head', 'd', home.headShape],
+		['.side-hair', 'd', home.hair],
+	];
+	for (const [sel, a, v] of shapes) {
+		const el = g.querySelector(sel);
+		if (el) el.setAttribute(a, mix(el.getAttribute(a) ?? '', v, w));
+	}
+	const up = g.querySelector<SVGLineElement>('.side-upperarm');
+	const fore = g.querySelector<SVGLineElement>('.side-arm');
+	const grip = g.querySelector<SVGLineElement>('.side-grip');
+	const face = g.querySelector<SVGLineElement>('.side-paddle');
+	const hand = g.querySelector<SVGCircleElement>('.side-hand');
+	if (!up || !fore || !grip || !face || !hand) return;
+	type V = [number, number];
+	const [s0, e0] = endsOf(up);
+	const h0 = endsOf(fore)[1];
+	const p0 = [...endsOf(grip), ...endsOf(face)];
+	const s1: V = [home.upperArm[0], home.upperArm[1]];
+	const e1: V = [home.upperArm[2], home.upperArm[3]];
+	const h1: V = [home.forearm[2], home.forearm[3]];
+	const p1: V[] = [
+		[home.grip[0], home.grip[1]],
+		[home.grip[2], home.grip[3]],
+		[home.face[0], home.face[1]],
+		[home.face[2], home.face[3]],
+	];
+	// 向きと長さ: 上腕（肩 → ひじ）、前腕（ひじ → 手）、パドルの4つの端（手 → 端）
+	const polar = (a: V, b: V) => [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.hypot(b[0] - a[0], b[1] - a[1])];
+	const from = [polar(s0, e0), polar(e0, h0), ...p0.map((q) => polar(h0, q))];
+	const to = [polar(s1, e1), polar(e1, h1), ...p1.map((q) => polar(h1, q))];
+	const prev = turns.get(g);
+	const ds = from.map(([a], i) => {
+		let d = to[i][0] - a;
+		d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+		// 前のこまの回り方に近いほう（2π ずらした候補から選ぶ）
+		if (prev) d += 2 * Math.PI * Math.round((prev[i] - d) / (2 * Math.PI));
+		return d;
+	});
+	turns.set(g, ds);
+	const at = (i: number) => {
+		const a = from[i][0] + ds[i] * w;
+		const r = from[i][1] + (to[i][1] - from[i][1]) * w;
+		return [Math.cos(a) * r, Math.sin(a) * r];
+	};
+	const add = (a: V, v: number[]): V => [a[0] + v[0], a[1] + v[1]];
+	const s: V = [s0[0] + (s1[0] - s0[0]) * w, s0[1] + (s1[1] - s0[1]) * w];
+	const e = add(s, at(0));
+	const h = add(e, at(1));
+	const p = [2, 3, 4, 5].map((i) => add(h, at(i)));
+	const line = (el: SVGLineElement, a: V, b: V) => {
+		el.setAttribute('x1', String(a[0]));
+		el.setAttribute('y1', String(a[1]));
+		el.setAttribute('x2', String(b[0]));
+		el.setAttribute('y2', String(b[1]));
+		el.removeAttribute('transform');
+	};
+	line(up, s, e);
+	line(fore, e, h);
+	line(grip, p[0], p[1]);
+	line(face, p[2], p[3]);
+	hand.setAttribute('cx', String(h[0]));
+	hand.setAttribute('cy', String(h[1]));
+	hand.removeAttribute('transform');
+	syncArm(g);
 }
 
 /** 1人分の形を覚える（snapshotSide の1人分） */

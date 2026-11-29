@@ -3,6 +3,8 @@ title: 大原則
 description: どのドリルにも共通する前提
 ---
 
+import PrincipleDiagram from '../../components/PrincipleDiagram.astro';
+
 各ドリルの「その場面でやりたいこと」と「練習の目的」には、そのドリルならではの理由だけを書いています。どのドリルにも共通する前提はこのページにまとめます。
 
 ## キッチンラインに上がる
@@ -18,6 +20,27 @@ description: どのドリルにも共通する前提
 浮いた球は相手に上から打ち込まれます。相手の足元に低く沈めれば、相手は下から打ち上げるしかありません。ドロップ、ディンク、リセット、4thのボレーで浮かせないように打つのはこのためです。
 
 浮かせないといっても、ネットのぎりぎりを通す必要はありません。ぎりぎりをねらうと、ネットにかけやすくなります。ネットの上は少し余裕を持って通し、相手が打つところで低くなっていれば十分です。相手がノーバウンドで強く打てる高さにしないことが大事です。
+
+## 打ったら基本の位置へ戻る
+
+キッチンラインでクロスに打ち合うときは、自分の半面の真ん中から少し相手の側に寄った位置（基本の位置）で待ちます。相手に外へ鋭く打たれたら、外へ動いて取り、打ちながら基本の位置へ戻ります。
+
+最初から端で待つと、反対側が空きます。外へ動いたまま戻らないと、空いた真ん中へ打たれます。
+
+<PrincipleDiagram
+	title="打ったら基本の位置へ戻る"
+	diagram={{
+		rally: false,
+		players: [
+			{ id: 'A', at: 'far-leftInner-kitchen', role: 'opponent' },
+			{ id: 'B', at: 'near-rightInner-kitchen', role: 'practice', sidestep: 'near-rightSide-kitchen' },
+		],
+		shots: [
+			{ from: 'A', to: 'B', type: 'dink', n: 1, bounce: 'front', label: '外へ鋭く' },
+			{ from: 'B', to: 'A', type: 'dink', n: 2, bounce: 'front', label: '打ちながら戻る' },
+		],
+	}}
+/>
 
 ## 攻められたらリセットで戻す
 

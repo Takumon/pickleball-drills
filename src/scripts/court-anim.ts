@@ -5,7 +5,7 @@ import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigu
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
-import { SWING_TIMING } from '../config/court';
+import { COURT, SWING_TIMING } from '../config/court';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -858,11 +858,19 @@ function setup(root: HTMLElement) {
 		const track = (() => {
 			if (!animate) return undefined;
 			const groups = [...frame.querySelectorAll<SVGGElement>('[data-player-id]')];
-			// どのボールを指すか（球を2つ以上同時に使う手）: 自分へ来る球 → 自分が打った球 → いちばん近い球。
-			// 人が動くだけの手は、前の手の終わりに置いたボール（.ball）
+			// 指せる球（選び方は下の target）。人が動くだけの手は、前の手の終わりに置いたボール（.ball）
+			// from: 球を打つ所（打った人のパドル）。ペアの人が受ける球を追わない人は、ここを指して待つ（決まり1）
+			// to: 球が着く所（線の終わり）。ペアの人が打つ球を追わない人は、ネットを越えるまで、ここを指して待つ（決まり2）
 			const targets = balls.length
-				? balls.map((b, k) => ({ el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver }))
-				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined }];
+				? balls.map((b, k) => {
+						const p = ballAt(b, 0);
+						const q = ballAt(b, 1);
+						return { el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver, from: [p.x, p.y] as Vec, to: [q.x, q.y] as Vec };
+					})
+				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined, from: undefined, to: undefined }];
+			// ペア = 同じ側（同じコートの半分。上から見た向き data-facing が同じ）にいる人
+			const facingOf = new Map(groups.map((g) => [g.dataset.playerId ?? '', g.dataset.facing]));
+			const involved = new Set(targets.flatMap((tg) => [tg.hitter, tg.receiver]));
 			const wrap = (d: number) => ((((d + 540) % 360) + 360) % 360) - 180;
 			const deg = (y: number, x: number) => (Math.atan2(y, x) * 180) / Math.PI;
 			const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
@@ -895,7 +903,34 @@ function setup(root: HTMLElement) {
 					const ty = Number(paddle.getAttribute('y2')) + py;
 					const dist = (b: { x: number; y: number }) => Math.hypot(b.x - gx - cx, b.y - gy - cy);
 					const nearest = (bs: typeof shown) => bs.reduce<(typeof shown)[number] | undefined>((a, b) => (!a || dist(b) < dist(a) ? b : a), undefined);
-					const target = nearest(shown.filter((b) => b.receiver === id)) ?? nearest(shown.filter((b) => b.hitter === id)) ?? nearest(shown);
+					// ペアの人の球は追わない決まり（1・2）は、この手で打ちも受けもしない人（bystander）で、ペアがいる人だけが使う。
+					// 打つ人と受ける人は、今までどおり自分の球を指す。1人で守る側の人にはペアがいないので、どちらの決まりも使わない
+					const bystander = !involved.has(id);
+					const isPartner = (pid?: string) => !!pid && pid !== id && facingOf.get(pid) === facingOf.get(id);
+					// 決まり1. ペアの人が受ける球は追わない（書き手の指摘 2026-11-29: 取らない人のパドルも球へ寄り、取りに行くように見えた）。
+					// ペアの人が受ける球（mate）を指す球から外し、ほかに見える球がなければ、その球を打つ所（打った相手のパドル）を指して待つ。
+					// 打つ瞬間までは球がそこにあるので、指す先は跳ばない
+					const mate = (b: (typeof shown)[number]) => bystander && isPartner(b.receiver);
+					const watch = (b: (typeof shown)[number] | undefined) => (b?.from ? { ...b, x: b.from[0], y: b.from[1] } : b);
+					// 決まり2. ペアの人が打つ球は、ネットを越えるまで追わない（書き手と決めた 2026-11-29: 手の初めに、ペアの人のパドルの上にある球の
+					// ほうへいったん回ってから、相手へ飛ぶ球を追っていた）。球が自分の側にある間（打つ前と、打ってからネットを越えるまで）は、
+					// その球が着く所（受ける相手のパドル。失敗した球は止まる所）を指して待ち、越えてから球を追う。
+					// 「打つまで」待つだけでは足りない。球はすぐ横にいるペアの人のパドルから出るので、打った直後の球はまだ真横にあり、
+					// そこから追うと、結局ペアの人のほうへ回ってから戻る（測った: gam002 の7手目の C で 65°、spd004 もしもの場面の2手目の D で 37° 行き過ぎた）。
+					// ネットを越えた球は自分と受ける相手の間を相手へ向かうので、着く所を指していた向きから少し回るだけで追える（行き過ぎ 2〜20°）。
+					// 前の向きのまま待つ案は前の手で見ていた人（もしもの場面の2手目なら、1手目に打った C）を指したままになるので取らない。
+					// 球を2つ以上同時に使う手（dnk005 など）は、どの球を待つかが1つに決まらないので、この決まりは使わない（下の順で選ぶ）
+					const one = balls.length === 1 ? targets[0] : undefined;
+					const ownSide = (b: { y: number }) => (g.dataset.facing === 'down' ? b.y < COURT.net : b.y > COURT.net);
+					const waitAt = bystander && one?.to && isPartner(one.hitter) && shown.length === 1 && ownSide(shown[0]) ? { x: one.to[0], y: one.to[1] } : undefined;
+					// 指す先は、次の順で最初に当てはまるものにする。
+					// 決まり2の待つ所 → 自分へ来る球 → 自分が打った球 → いちばん近い球（決まり1でペアの人が受ける球は除く）→ 決まり1の打つ所
+					const target =
+						waitAt ??
+						nearest(shown.filter((b) => b.receiver === id)) ??
+						nearest(shown.filter((b) => b.hitter === id)) ??
+						nearest(shown.filter((b) => !mate(b))) ??
+						watch(nearest(shown.filter(mate)));
 					const prev = trackRot.get(id);
 					// 見えているボールがなければ、元の構えへ戻す
 					let aim: [number, number] = target ? (prev ?? [0, 0]) : [0, 0];

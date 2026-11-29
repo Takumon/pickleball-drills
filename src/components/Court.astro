@@ -681,6 +681,8 @@ if (stillPanel) {
 ---
 
 <figure class:list={['court', { multi, still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
+	{/* 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ図には、?wrist=compare のときだけ手首の案の選択欄を出す（court-anim.ts の initWristCompare） */}
+	{multi && panels.some((pn) => pn.lines.some((l) => l.type === 'speedup')) && <div class="wrist-compare" data-wrist-compare hidden />}
 	{
 		multi && (
 			<div class="anim" data-court-anim>

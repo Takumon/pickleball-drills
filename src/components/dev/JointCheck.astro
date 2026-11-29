@@ -10,7 +10,8 @@
  * 最初の1周は流し（ループで最初の手へ戻るつなぎも測るため）、2周目の最初の手から最後の手の終わり（最初の手へ戻るつなぎを含む）までを測る。
  * 同じ手・同じ人・同じ関節で続けて外れたこまは、いちばん外れたこまの1枚にまとめる。
  *
- * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=0（開いても測らない。既定は開いたらすぐ測る）
+ * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=0（開いても測らない。既定は開いたらすぐ測る）、
+ * &wcase=b（見比べ中のスピードアップの手首の案で測る。config/court.ts の WRIST_CASES。既定は案 a）
  */
 ---
 
@@ -48,6 +49,7 @@
 
 <script>
 	import { excessOf, formatAngle, formatRange, jointName, JOINT_ORDER, JOINT_RANGES, measureSide, type JointKey, type JointReading, type Pt, type SideShape } from '../../lib/joint-range';
+	import { SWING_TIMING, WRIST_CASE_DEFAULT, WRIST_CASES, WRIST_COMPARE, type WristCase } from '../../config/court';
 
 	const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 	const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,6 +58,15 @@
 	/** 数値の誤差で外れに数えないための余裕（度） */
 	const TOL = 0.5;
 	const RED = '#d62828';
+	/**
+	 * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の案。&wcase=b のときは、ドリルと図の見方を
+	 * ?wrist=compare&wcase=b で開いて、その案の形を測る。案の checkWrist が false（案 a）なら、スピードアップを振っている間
+	 * （振り始めから SWING_TIMING.swing まで。打つ瞬間を含む）の、打つ人の手首を測らない。図の見方のスピードアップのカードは、いつも測らない
+	 */
+	const WCASE: WristCase = ((c) => (c && c in WRIST_CASES ? (c as WristCase) : WRIST_CASE_DEFAULT))(new URLSearchParams(location.search).get('wcase'));
+	const caseQuery = WCASE === WRIST_CASE_DEFAULT ? '' : `?${WRIST_COMPARE.param}=${WRIST_COMPARE.value}&${WRIST_COMPARE.caseParam}=${WCASE}`;
+	const WRIST_SKIP = `案${WCASE}: スピードアップを振っている間の手首は測らない（見比べ中）`;
+	const skipWrist = (rs: JointReading[]) => rs.map((r) => (r.joint === 'wrist' && !r.skip ? { ...r, skip: WRIST_SKIP } : r));
 
 	type Hit = {
 		kind: 'anim' | 'still' | 'legend';
@@ -271,7 +282,7 @@
 
 	/** ドリル1つを測る */
 	async function measureDrill(path: string, out: Hit[]) {
-		const href = `${BASE}/drills/${path}/`;
+		const href = `${BASE}/drills/${path}/${caseQuery}`;
 		const f = await openFrame(href);
 		const w = f.contentWindow as Window & typeof globalThis;
 		const doc = f.contentDocument!;
@@ -338,7 +349,8 @@
 						if (!m) continue;
 						const pid = g.dataset.sidePlayer ?? '';
 						const input = JSON.parse(g.dataset.poseInput ?? '{}');
-						tr.see(`${a.idx}|${fi}|${pid}`, g, m.readings, m.k, {
+						const swinging = !WRIST_CASES[WCASE].checkWrist && now - a.stepStart <= SWING_TIMING.swing && !!a.frames[fi].querySelector(`path[data-kind="ball"][data-type="speedup"][data-hitter="${pid}"]`);
+						tr.see(`${a.idx}|${fi}|${pid}`, g, swinging ? skipWrist(m.readings) : m.readings, m.k, {
 							kind: 'anim',
 							drillId,
 							drillTitle,
@@ -363,12 +375,13 @@
 
 	/** 図の見方のカードを測る（止まった形と、振りの動き 3 周ぶん） */
 	async function measureLegend(out: Hit[]) {
-		const href = `${BASE}/legend/`;
+		const href = `${BASE}/legend/${caseQuery}`;
 		const f = await openFrame(href);
 		const w = f.contentWindow as Window & typeof globalThis;
 		const doc = f.contentDocument!;
 		const tr = tracker(out, makeCloner(w));
-		const cards = [...doc.querySelectorAll<HTMLElement>('.stroke-card')];
+		// 見比べ中の案のカード（data-wrist-case）は、いま測る案のものだけ
+		const cards = [...doc.querySelectorAll<HTMLElement>('.stroke-card')].filter((c) => c.dataset.wristCase === undefined || c.dataset.wristCase === WCASE);
 		const look = (now: number) => {
 			cards.forEach((card, ci) => {
 				const g = card.querySelector('.side-person');
@@ -376,7 +389,9 @@
 				const m = measureSide(readShape(g));
 				if (!m) return;
 				const name = [...card.querySelectorAll('figcaption > *')].map((e) => e.textContent?.trim()).filter(Boolean).join(' ');
-				tr.see(`legend${ci}`, g, m.readings, m.k, { kind: 'legend', drillId: '図の見方', drillTitle: '', href, diagram: `カード「${name}」`, person: '', role: card.dataset.home ? 'ホームポジション（止まった形）' : '構えと振り', t: Math.round(now % 2400), groundX: 0 });
+				// スピードアップのカード（data-wrist-case）は、案 a なら手首を測らない（カードは振っていない間も打つ瞬間の形で止まっているため、いつも）
+				const swinging = card.dataset.wristCase !== undefined && !WRIST_CASES[WCASE].checkWrist;
+				tr.see(`legend${ci}`, g, swinging ? skipWrist(m.readings) : m.readings, m.k, { kind: 'legend', drillId: '図の見方', drillTitle: '', href, diagram: `カード「${name}」`, person: '', role: card.dataset.home ? 'ホームポジション（止まった形）' : '構えと振り', t: Math.round(now % 2400), groundX: 0 });
 			});
 			tr.tick();
 		};

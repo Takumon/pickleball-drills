@@ -89,7 +89,7 @@ const strokeEntries = strokeOrder.flatMap((t): { t: typeof t; hand?: string; hig
 const strokes = strokeEntries.map(({ t, hand, high, wrist }) => {
 	const hitH = high ? heightLevels.waist.ft : heightLevels[shotHeights[t].hit].ft;
 	// 決めのポーズ（keyPoses）がある打ち方は、構えのポーズで描き、カードでもポーズのあいだを動かす（案A）
-	const kp0 = hand !== 'bh' ? keyPoseOf(t, hitH) : undefined;
+	const kp0 = hand !== 'bh' ? keyPoseOf(t, hitH, wrist) : undefined;
 	const poseInput = { x0: 0, k: 1, y: 0, toNet: 1, hitH, faceY: 1.4, shot: t, hand, wrist };
 	// ポーズは打つ高さに合わせる（fitPoses）
 	const fitted = kp0 ? fitPoses(poseInput, kp0.poses) : undefined;

@@ -5,7 +5,7 @@ import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigu
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
-import { baseShot, SWING_TIMING, WRIST_CASE_DEFAULT, WRIST_CASES, WRIST_COMPARE, wristCaseNow, wristCompareOn } from '../config/court';
+import { baseShot, keyPoseOf, SWING_TIMING, WAIST_FT, WRIST_CASE_DEFAULT, WRIST_CASES, WRIST_COMPARE, wristCaseNow, wristCompareOn } from '../config/court';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -1279,23 +1279,35 @@ function setup(root: HTMLElement) {
  * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の案（config/court.ts の WRIST_CASES）。
  * ?wrist=compare のページで既定でない案を選んでいるときだけ、動かす前に、スピードアップを打つ（受ける）人の横から見た形を
  * その案で組み立て直し（data-pose-input にも案を書くので、ホームポジションを重ねる形も同じ案になる）、
- * スピードアップの振りのパドルの回り（data-swing の 5・6 番目）を案の値にする。決まったら、この関数と initWristCompare を消す
+ * スピードアップの振りのパドルの回り（data-swing の 5・6 番目）を案の値にする。
+ * 決めのポーズがある案（案 d。WRIST_CASES の keyPoses）は、ビルドのときに決めのポーズを持つ打ち方（components/CourtFrame.astro）と
+ * 同じ印を付ける: 打つ球に data-keyposes（poseRig で動かす）、スピードアップの構えの人に、打つ高さに合わせた構えのポーズ
+ * （data-pose-static）と体の前後の位置（data-pose-body-back）。決まったら、この関数と initWristCompare を消す
  */
 function applyWristCase(root: ParentNode) {
 	const c = wristCaseNow();
 	if (c === WRIST_CASE_DEFAULT) return;
+	const kp = keyPoseOf('speedup', undefined, c);
 	root.querySelectorAll<SVGGElement>('[data-side-player][data-pose-input]').forEach((g) => {
 		const input = JSON.parse(g.dataset.poseInput!) as SideFigureInput;
 		if (!input.shot || baseShot(input.shot) !== 'speedup' || g.dataset.poseStatic !== undefined) return;
 		input.wrist = c;
 		g.dataset.poseInput = JSON.stringify(input);
-		renderSide(g, sideFigure(input));
+		if (kp && (input.hand !== 'bh' || input.hitH > WAIST_FT)) {
+			const fit = fitPoses(input, kp.poses);
+			g.dataset.poseStatic = JSON.stringify(fit.poses.ready);
+			g.dataset.poseBodyBack = String(fit.bodyBack);
+			renderSide(g, sideFigure({ ...input, angles: fit.poses.ready, bodyBack: fit.bodyBack }));
+		} else renderSide(g, sideFigure(input));
 	});
 	root.querySelectorAll<SVGPathElement>('path[data-kind="ball"][data-swing]').forEach((b) => {
 		if (baseShot(b.dataset.type ?? '') !== 'speedup') return;
 		const v = b.dataset.swing!.split(',');
 		[v[4], v[5]] = WRIST_CASES[c].turn.map(String);
 		b.dataset.swing = v.join(',');
+		// 打つ人に構えのポーズを付けたとき（上）だけ、決めのポーズで振る（poseRig は打つ人の data-pose-input を使う）
+		const hitter = b.closest('svg')?.querySelector<SVGGElement>(`[data-side-player="${b.dataset.hitter}"]`);
+		if (kp && hitter?.dataset.poseStatic !== undefined) b.dataset.keyposes = JSON.stringify(kp.poses);
 	});
 }
 

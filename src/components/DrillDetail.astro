@@ -105,19 +105,6 @@ const serviceOf = (url: string) => {
 							<span class="variant-now-note" />
 						</p>
 					)}
-					{/* もしもの場面: 基本の図から切り離して、場面ごとに短い図を出す（書き手と決めた） */}
-					{/* もしもの場面: メインの図と同じ枠（カード）に入れ、字下げした小さめの図を薄い背景で付ける。
-					    メインとセットで、メインに対するサブだと分かるように（書き手と決めた 2026-11-28。4案を見比べて案B） */}
-					{field === 'diagram' && drill.situations.length > 0 && (
-						<div class="situations">
-							{drill.situations.map((s) => (
-								<div class="situation">
-									<p class="sit-head">{s.title}</p>
-									<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
-								</div>
-							))}
-						</div>
-					)}
 					{field === 'steps' && (
 						<ol>
 							{drill.steps.map((s) => (
@@ -180,13 +167,33 @@ const serviceOf = (url: string) => {
 					)}
 				</section>
 			));
+			// もしもの場面: メインの図の枠から切り離し、最初から見せる項目のあと・トグルの前に、見出し付きの独立したセクションとして置く
+			// （書き手と決めた 2026-11-29。メインの図のすぐ下に場面の図が続くとスマホで並列に見えて分かりにくいため）
+			const situationsSection =
+				!label && drill.situations.length > 0 ? (
+					<section class="field situations-sec">
+						<h3>もしもの場面</h3>
+						<p class="sit-lead">基本の練習に慣れたら、試合でよく起きる次の場面も見てみましょう。</p>
+						<div class="situations">
+							{drill.situations.map((s) => (
+								<div class="situation">
+									<p class="sit-head">{s.title}</p>
+									<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+								</div>
+							))}
+						</div>
+					</section>
+				) : null;
 			return label ? (
 				<details class="more">
 					<summary>{label}</summary>
 					{fields.length > 0 ? body : <p class="none">なし</p>}
 				</details>
 			) : (
-				body
+				<>
+					{body}
+					{situationsSection}
+				</>
 			);
 		})
 	}
@@ -282,37 +289,35 @@ const serviceOf = (url: string) => {
 	.variants dd {
 		margin-inline-start: 1rem;
 	}
-	/* ---- もしもの場面（案B）: メインの図と同じ枠に入れ、字下げした小さめの図を薄い背景で付ける ---- */
-	.field:has(> .situations) {
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.75rem;
-		padding: 0.5rem 0.75rem 0.75rem;
+	/* ---- もしもの場面: ページの後ろの独立したセクション。区切りの線と余白でメインの図から離す ---- */
+	.situations-sec {
+		margin-top: 2rem;
+		padding-top: 0.25rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.sit-lead {
+		margin: 0.25rem 0 0.75rem;
+		color: var(--sl-color-gray-2);
 	}
 	.situations {
-		margin: 0.5rem 0 0 1.25rem;
-		width: min(70%, 100% - 1.25rem);
+		width: min(70%, 36rem);
 	}
 	@media (max-width: 50rem) {
 		.situations {
-			margin-left: 0.5rem;
-			width: calc(100% - 0.5rem);
+			width: 100%;
 		}
 	}
 	.situation {
 		background: var(--sl-color-gray-6);
 		border-radius: 0.6rem;
-		padding: 0.4rem 0.5rem 0.25rem;
+		padding: 0.5rem 0.5rem 0.25rem;
 	}
 	.situation + .situation {
-		margin-top: 0.75rem;
+		margin-top: 1rem;
 	}
 	.sit-head {
 		margin: 0 0 0.35rem;
 		font-weight: 700;
-	}
-	.sit-head::before {
-		content: '└ ';
-		color: var(--sl-color-gray-3);
 	}
 	.variant-now {
 		margin: 0.75rem 0 0;

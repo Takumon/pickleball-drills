@@ -7,7 +7,7 @@
 // 1. つながり: 1こま（約16ms）の動きが、ボール・人・パドルの先で 1.5ft、横から見た図の手・ひじで 1.2ft を超えない（スマッシュのパドルの先は1こまで約1.3ft 動く）。
 //    こまが飛んだとき（40ms 以上）、新しい球を出す手に切り替わる瞬間、ループで消したボールを出し直すときは数えない。
 // 2. 打つ瞬間（横から見た図のボールが動き出したこま）: 打つ人のパドルの面の真ん中が、ボールから 0.7ft 以内にある。
-// 3. 打つ瞬間の面の向き: 面に垂直な向きと、ボールが飛び出す向きの差が 25° 以内。
+// 3. 打つ瞬間の面の向き: 面に垂直な向きと、ボールが飛び出す向きの差が 25° 以内。面の向きは、動き出す前と動き出したこまの面を、打つ瞬間の時刻に合わせて補って測る。
 // 結果は、外れたドリルと場所の一覧。全部合っていれば「全部 OK」。
 (async (only = []) => {
 	const base = location.pathname.split('/drills/')[0].replace(/\/$/, '').replace(/\/(legend|builder|menu).*$/, '');
@@ -32,6 +32,8 @@
 			const worst = {};
 			const last = {};
 			const ballPrev = {};
+			// 打つ瞬間の面の向きを、次のこまで測るために覚えておく（ボールごと）
+			const pending = {};
 			let prevFaces = {};
 			let prevFrameForBalls = -1;
 			let prevFrame = -1;
@@ -98,7 +100,7 @@
 				}
 				// 横から見た図のボール: 止まっていたボールが、打つ高さ（data-h の最初）から動き出したこまを、打つ瞬間とみなす
 				// （ループで戻る・新しい球を出し直すときの動き出しは、打つ高さからではないので数えない）。
-				// 面は、動き出す前のこまと動き出したこまの、球に近いほうで測る（1こまのあいだにもパドルは進むため）
+				// 面の位置は、動き出す前のこまと動き出したこまの、球に近いほうで測る（1こまのあいだにもパドルは進むため）。面の向きは、2つのこまを打つ瞬間の時刻で補う
 				const paths = [...svg.querySelectorAll('path[data-kind="ball"]')];
 				const faces = {};
 				for (const g of svg.querySelectorAll('[data-side-player]')) {
@@ -114,6 +116,7 @@
 					const p = num(sb, 'cx') < -5 || sb.style.opacity === '0' || topHidden ? undefined : pt(svg, sb, num(sb, 'cx'), num(sb, 'cy'));
 					if (!p) {
 						delete ballPrev[key];
+						delete pending[key];
 						delete last[`横のボール${k}`];
 						continue;
 					}
@@ -135,17 +138,45 @@
 							const mid = midOf([a, b]);
 							const miss = Math.hypot(prev.p[0] - mid[0], prev.p[1] - mid[1]);
 							if (miss > 0.7) issues.push(`${where} ${hitter}（${path.dataset.type ?? ''}）: 打つ瞬間の面が球から ${miss.toFixed(1)}ft 離れている`);
-							// 面の向き: 面の線に垂直な向きと、ボールの飛び出す向きの差（向きの表裏は問わない）
-							const dir = Math.atan2(p[1] - prev.p[1], p[0] - prev.p[0]);
-							// 面の向きは、動き出す前のこまと動き出したこまの面の平均（打つ瞬間はその間にある）
-							const vec = ([u, w]) => [w[0] - u[0], w[1] - u[1]].map((v, _, arr) => v / Math.hypot(...arr));
-							const vs = cands.map(vec);
-							const line = Math.atan2(vs.reduce((t, v) => t + v[1], 0), vs.reduce((t, v) => t + v[0], 0));
-							let diff = Math.abs(((dir - line) * 180) / Math.PI) % 180;
-							diff = Math.abs(90 - diff);
-							// 3次元で動かす打ち方（data-lateral。フリック）は、横から見た線がパドルの軸（面の幅は描かない）なので、面の向きは測らない（2026-11-28）
-							if (diff > 25 && path.dataset.lateral === undefined) issues.push(`${where} ${hitter}（${path.dataset.type ?? ''}）: 打つ瞬間の面の向きが、球の飛ぶ向きと ${diff.toFixed(0)}° ずれている`);
+							// 面の向き: 面の線に垂直な向きと、ボールの飛び出す向きの差（向きの表裏は問わない）。
+							// 打つ瞬間は、動き出す前のこまと動き出したこまの間にある。速い振り（サーブは打つ所で1こまに約25°回る）では、
+							// 2つのこまの面をただ平均すると、打つ瞬間がどちらのこまに近いかで最大 ±12° ほどずれる（2026-11-29。gam002 のサーブは
+							// 打つ瞬間に 20° なのに、平均すると 27〜29° になって外れていた）。そこで次のこまのボールの速さから、
+							// 動き出したこまが打つ瞬間の何 ms 後かを求め、2つのこまの面の向きを、打つ瞬間の時刻に合わせて補う（次のこまで測る）
+							const angleOf = (f) => (f ? Math.atan2(f[1][1] - f[0][1], f[1][0] - f[0][0]) : undefined);
+							pending[key] = {
+								where,
+								hitter,
+								type: path.dataset.type ?? '',
+								lateral: path.dataset.lateral !== undefined,
+								p0: prev.p,
+								p1: p,
+								dt1: dt,
+								lines: [angleOf(prevFaces[hitter]), angleOf(faces[hitter])],
+							};
 						}
+					} else if (pending[key] && moving) {
+						// 動き出したこまの次のこまで、打つ瞬間の面の向きを測る
+						const q = pending[key];
+						delete pending[key];
+						const dir = Math.atan2(q.p1[1] - q.p0[1], q.p1[0] - q.p0[0]);
+						const [l0, l1] = q.lines;
+						let line = l1 ?? l0;
+						if (l0 !== undefined && l1 !== undefined) {
+							// 面の線は向きの表裏がないので、180° の範囲で近い回り方にする
+							let d = l1 - l0;
+							d -= Math.PI * Math.round(d / Math.PI);
+							// 打つ瞬間から動き出したこままでの時間 = 動き出したこまでボールが進んだ量 ÷ 次のこまのボールの速さ
+							// （ボールは打った直後がいちばん速く、ゆっくり遅くなるので、2こまの速さはほぼ同じ）。こまが飛んだときは真ん中とみなす
+							const v = Math.hypot(p[0] - q.p1[0], p[1] - q.p1[1]) / Math.max(1, dt);
+							const since = v > 0 ? Math.hypot(q.p1[0] - q.p0[0], q.p1[1] - q.p0[1]) / v : 0;
+							const u = dt < 40 && q.dt1 < 40 ? Math.max(0, Math.min(1, 1 - since / Math.max(1, q.dt1))) : 0.5;
+							line = l0 + d * u;
+						}
+						let diff = Math.abs(((dir - line) * 180) / Math.PI) % 180;
+						diff = Math.abs(90 - diff);
+						// 3次元で動かす打ち方（data-lateral。フリック）は、横から見た線がパドルの軸（面の幅は描かない）なので、面の向きは測らない（2026-11-28）
+						if (diff > 25 && !q.lateral) issues.push(`${q.where} ${q.hitter}（${q.type}）: 打つ瞬間の面の向きが、球の飛ぶ向きと ${diff.toFixed(0)}° ずれている`);
 					}
 					ballPrev[key] = { p, still: moving ? 0 : (prev?.still ?? 0) + 1, checked: moving ? (prev?.checked ?? false) : false };
 				}

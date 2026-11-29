@@ -10,7 +10,7 @@
  * 最初の1周は流し（ループで最初の手へ戻るつなぎも測るため）、2周目の最初の手から最後の手の終わり（最初の手へ戻るつなぎを含む）までを測る。
  * 同じ手・同じ人・同じ関節で続けて外れたこまは、いちばん外れたこまの1枚にまとめる。
  *
- * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=1（開いたらすぐ測る）
+ * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=0（開いても測らない。既定は開いたらすぐ測る）
  */
 ---
 
@@ -555,7 +555,8 @@
 		const q = new URLSearchParams(location.search);
 		if (q.get('only')) $<HTMLInputElement>('jc-only').value = q.get('only')!;
 		if (q.get('legend') === '0') $<HTMLInputElement>('jc-legend').checked = false;
-		if (q.get('auto') === '1') void run();
+		// 開いたらすぐ測り、外れた場面の切り抜きを全部並べる（書き手の指示 2026-11-29。&auto=0 で止める）
+		if (q.get('auto') !== '0') void run();
 	}
 </script>
 

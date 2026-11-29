@@ -189,14 +189,19 @@ const diagram = z.object({
 			}
 		}
 	}
-	// ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29）: 同じ側の2人がキッチン付近にいるとき、その手で打ちも受けもしない人は、
-	// 相手のどちらへ球が飛んでいるか（次に打つ相手）で立ち位置を変える。誰が打ったかでは決めない。
-	// - 次に打つ相手が正面（同じ側の半面。ストレート）: ラインを守る。基本の位置から外へ DINK_COVER.line 寄る
-	// - 次に打つ相手が斜め（クロス）: 真ん中を守る。基本の位置から真ん中へ DINK_COVER.middle 寄る
-	// - 球が味方へ飛んでいる: 基本の位置へ戻る
-	// 寄るのは球が相手へ飛んでいる手で、球が届く（相手が打つ）までに寄り終える。動き出しの遅れは Court.astro が付ける（相手が打つ手の move）。
+	// ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29）: 同じ側の2人がキッチン付近にいるとき、その手で球を受けない人は、
+	// 球がどこへ飛んでいるか（次に打つ人）で立ち位置を変える。立ち位置はボールの位置で決まり、誰が打ったかでは決めない。
+	// - 球が相手へ飛んでいる: 受ける相手（次に打つ相手）が正面（同じ側の半面。ストレート）ならラインを守り、基本の位置から外へ
+	//   DINK_COVER.line 寄る。斜め（クロス）なら真ん中を守り、基本の位置から真ん中へ DINK_COVER.middle 寄る
+	// - 球が味方へ飛んでいる（味方が受けて次に打つ）: 味方がボールに近いライン側を守るので、自分は真ん中を守り、
+	//   基本の位置から真ん中（味方の側）へ DINK_COVER.middle 寄る
+	// 打った人も同じ考え方で、自分の打った球を受ける相手（次に打つ相手）で決め、打ちながら寄る（正面へ打ったら外へ、斜めへ打ったら真ん中へ）。
+	// 受ける人は寄らない（球へ動く）。寄るのは球が飛んでいる手で、球が届く（相手が打つ）までに寄り終える。
+	// 動き出しの遅れは Court.astro が付ける（ほかの人が打つ手の move。打った人の move には付かないので、打ちながら動く）。
 	// 使わないとき: 1人で守る側、トランやベースラインにいる人、その手でその人の move をデータに書いたとき（書いた動きを優先）、
-	// 相手の2人へ同時に球が飛ぶ手（球を2つ使う）、相手に受ける人がいない手（空いた所へ決める球、ネットにかかる球）。
+	// sidestep で打ちながら基本の位置へ戻る人（sidestep を優先する。外で受けた所から戻る動きなので、寄りを足すと戻りきらずに
+	// 次の受けの基本の位置がずれる。寄りは次の手で、打ちも受けもしない人として付く）、
+	// 2つの球が同時に飛ぶ手で向きが決まらないとき、受ける人がいない球（空いた所へ決める球、ネットにかかる球）。
 	// 基本の位置: 最初は at（sidestep があっても at）。データの move で動いたら、動いた先を基本の位置にする（キッチンへ上がる、
 	// 打ちながら戻るなど）。ただし、球を受ける手でキッチン付近の中を動く move（球へ寄る動き）と、sidestep の動きは、基本の位置を変えない。
 	// ラリー（rally が数か true）で、データの動きだけなら最後に最初の立ち位置へ戻る人は、寄った分も含めて最後の立ち位置から始める
@@ -228,11 +233,13 @@ const diagram = z.object({
 					plain.set(s.from as string, to);
 					moved.add(s.from as string);
 				}
-				const involved = new Set(strokes.flatMap((s) => [s.from, s.to].filter((r): r is string => typeof r === 'string' && ids.has(r))));
-				const receivers = [...new Set(strokes.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) && !s.miss ? [s.to] : [])))];
+				// 球の行き先の人（ネットにかかる球の行き先も含む）は寄らない
+				const aimed = new Set(strokes.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) ? [s.to] : [])));
+				const receiversOf = (ss: typeof strokes) => [...new Set(ss.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) && !s.miss ? [s.to] : [])))];
+				const receivers = receiversOf(strokes);
 				const targets: [string, [number, number]][] = [];
 				for (const p of players) {
-					if (strokes.length === 0 || involved.has(p.id) || moved.has(p.id)) continue;
+					if (strokes.length === 0 || aimed.has(p.id) || moved.has(p.id)) continue;
 					const now = after.get(p.id)!;
 					const mine = sideOf(now);
 					const team = players.filter((q) => sideOf(after.get(q.id)!) === mine);
@@ -240,13 +247,17 @@ const diagram = z.object({
 					const h = home.get(p.id)!;
 					const out = Math.sign(h[0] - COURT.width / 2); // 自分の側のサイドラインの向き（x）
 					if (!nearKitchen(h[1]) || sideOf(h) !== mine || out === 0) continue;
+					// この手の球の行き先で決める。打った人は、その球が自分の打った球のときだけ（球を何個も使う手では寄らない）
 					const opp = receivers.filter((r) => sideOf(after.get(r)!) !== mine);
 					const own = receivers.filter((r) => sideOf(after.get(r)!) === mine);
+					const hitter = strokes.some((s) => s.from === p.id);
+					if (hitter && (own.length > 0 || receiversOf(strokes.filter((s) => s.from === p.id)).length !== 1)) continue;
+					const middle: [number, number] = [h[0] - out * DINK_COVER.middle, h[1]];
 					let target: [number, number];
 					if (opp.length === 1 && own.length === 0) {
 						const straight = Math.sign(after.get(opp[0])![0] - COURT.width / 2) === out;
-						target = [h[0] + out * (straight ? DINK_COVER.line : -DINK_COVER.middle), h[1]];
-					} else if (opp.length === 0 && own.length > 0) target = h;
+						target = straight ? [h[0] + out * DINK_COVER.line, h[1]] : middle;
+					} else if (opp.length === 0 && own.length > 0) target = middle;
 					else continue;
 					if (same(target, now)) continue;
 					targets.push([p.id, target]);

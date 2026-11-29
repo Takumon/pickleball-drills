@@ -402,8 +402,10 @@ export const defaultReceiveHeight: HeightLevel = 'waistToShoulder';
 /** 腰の高さ（ft、約 90cm）。打つ高さがこれより上か下かで形が変わる打ち方がある（shotSwing の high。リセット） */
 export const WAIST_FT = 2.95;
 /** 打ち方と打つ高さから、決めのポーズを選ぶ（腰より上で「打ち方:high」があればそれ） */
-export const keyPoseOf = (t0: string, hitH?: number) => {
+// 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップは、手首の案に決めのポーズがあれば（WRIST_CASES の keyPoses。案 d）、それを使う
+export const keyPoseOf = (t0: string, hitH?: number, wrist: WristCase = WRIST_CASE_DEFAULT) => {
 	const t = baseShot(t0);
+	if (t === 'speedup' && WRIST_CASES[wrist].keyPoses) return WRIST_CASES[wrist].keyPoses;
 	return (hitH !== undefined && hitH > WAIST_FT ? keyPoses[`${t}:high` as KeyPoseName] : undefined) ?? keyPoses[t as KeyPoseName];
 };
 export const swingOf = (t: Exclude<ShotType, 'move'>, hand?: string, hitH?: number, wrist: WristCase = WRIST_CASE_DEFAULT): SwingForm => {
@@ -582,21 +584,59 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
 }
 
 /**
- * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の3つの案。
+ * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の案（a〜c）と、Richard の動画を参考に作り直した形（d）。
  * 横から見た図で、スピードアップを打つ瞬間の手首が背屈 約141° に見える（可動域は背屈 60° まで）。パドルの先が前下 75°（書き手の指示）、
  * 面の真ん中が球の高さ、面の向きが球の飛ぶ向きから 25° 以内、の3つが重なると、横から見た形では範囲に入らない。
  * ページの URL に ?wrist=compare があるときだけ、図の見方とドリルのページに選択欄が出て、選んだ案で全部の図を描き直す
  * （wristCaseNow。ほかの読者・ビルド・anim-check・可動域のチェックは、いつも既定の案 a）。
- * 決まったら: 選んだ案の stance を lib/side-figure.ts の STANCE_BY_SHOT.speedup に、turn を shotSwing.speedup に戻し、
+ * 決まったら: 選んだ案の stance を lib/side-figure.ts の STANCE_BY_SHOT.speedup に、turn を shotSwing.speedup に戻し
+ * （案 d なら、keyPoses を下の keyPoses.speedup に移し、source を残す）、
  * ここ（WRIST_CASES・wristCaseNow）と、選択欄（components/Court.astro・DiagramLegend.astro の data-wrist-compare）と、
  * court-anim.ts の applyWristCase を消す。
  * - stance: 打つ瞬間の構え（lib/side-figure.ts の STANCE と同じ意味。paddleTip はパドルの先の向き、reach は体を後ろに置く量）
  * - turn: 振りかぶり・振り抜きのパドルの回り（shotSwing の turn。打つ瞬間の向きから）。構えの向き（先は前下 85°）と
  *   振り抜きの向き（前上 40°）は、どの案でも同じにする（turn = [-85 - paddleTip, 40 - paddleTip]）
  * - checkWrist: 可動域のチェックで、スピードアップを振っている間の手首を測るか（案 a は測らない）
+ * - keyPoses: 決めのポーズ（keyPoses と同じ形）。あれば、スピードアップを関節の角度のあいだで動かす（keyPoseOf。stance・turn は使わない）。
+ *   ドリルの図では、court-anim.ts の applyWristCase が、打つ球に data-keyposes を、打つ人に構えのポーズ（data-pose-static）を付ける
+ * 選択欄は、この並び（d が最初）で出る
  */
-export type WristCase = 'a' | 'b' | 'c';
-export const WRIST_CASES: Record<WristCase, { label: string; note: string; stance: { paddleTip: number; setupH: number; reach?: number }; turn: [number, number]; checkWrist: boolean }> = {
+export type WristCase = 'a' | 'b' | 'c' | 'd';
+type WristCaseForm = { label: string; note: string; stance: { paddleTip: number; setupH: number; reach?: number }; turn: [number, number]; checkWrist: boolean; keyPoses?: NonNullable<(typeof keyPoses)[KeyPoseName]> };
+export const WRIST_CASES: Record<WristCase, WristCaseForm> = {
+	// 案 d: Richard を参考にした形（書き手の指示 2026-11-29:「かなり変」「関節がはずれるような動き」「リチャードを参考に」）。
+	// お手本: Richard Pickleball「Win More Points with the Off Bounce Forehand Speed Up」（7XJnsV6dNGY）の 5:05〜5:07 の、
+	// 斜め後ろから撮ったキッチンラインでの球出しのコマ。305.4 秒 構え（パドルは体の前、先は前下）、305.9 秒 引き切り（ひざを深く曲げ、
+	// 腕を前下へ伸ばしたまま、パドルの先を真下へ落とす。引くのではなく落とす）、306.1 秒 打つ瞬間（体の前で、ひざを伸ばしながら
+	// 腕ごと前上へ）、306.3〜306.4 秒 振り抜き（手は顔の高さ、パドルの先は前上）。記事（The Dink「How to Hit a Forehand Speed Up」は
+	// Richard の教え方）: 大きく引かず、パドルを落としたところから短く上へ振る。
+	// 動画の球は弾んだ直後の低い球だが、図のスピードアップは白帯のちょい上（約1m）で打つので、打つ瞬間は腕を胸の高さで前へ伸ばす。
+	// 横から見た形のまま、関節の範囲と面の向きの決まりに入れる（どれも境目に近い）:
+	// - 面の向きを球の飛ぶ向き（前へ 0〜8° 上。spd001 は 0°）に近づけると、パドルの先は前下 約69°、面は 約21° 上を向き、手は球より 約0.7ft 上（約1.2m）
+	// - 手首の背屈を 60° までにするには、前腕を水平より下へ向ける。手がそれより上にあるので、体を起こし（ひざ 25°・上体 8°）、
+	//   腕をまっすぐ前へ伸ばす（肩 約80°・ひじ 0°）。手首の背屈は 約59°
+	// - 体を沈めたまま（ひざ 35° 以上）にすると、手首（60° を超える）か面の向き（anim-check の 25° を超える）のどちらかが外れる
+	// 4つのこまとそのあいだで、肩・ひじ・手首・上体・股関節・ひざが範囲に入る（/dev/joints/?wcase=d で測る）
+	d: {
+		label: '案d Richard の動画を参考にした形',
+		note: 'Richard の動画を参考にした形です。パドルの先を真下へ落としてから、ひざを伸ばしながら腕を前へまっすぐ伸ばして打ち、顔の高さまで振り上げます。打つ瞬間の手首の反りは約59°で、どの関節も範囲（手首は60°まで）に入ります。',
+		stance: { paddleTip: -75, setupH: heightLevels.knee.ft },
+		turn: [-10, 115],
+		checkWrist: true,
+		keyPoses: {
+			source: 'https://youtu.be/7XJnsV6dNGY?t=305',
+			poses: {
+				// 構え: ディンクと同じ（ひざを曲げて腰を落とし、パドルは体の前で、先は前下）。打つ直前までディンクに見える
+				ready: { knee: 50, lean: 20, shoulder: 35, elbow: 45, paddle: -42 },
+				// 引き切り: 腕を前下へ伸ばし、パドルの先を真下へ落とす。ひざをさらに曲げる（面は球より 約1.6ft 下、手は 約0.2ft 後ろ）
+				back: { knee: 55, lean: 22, shoulder: 30, elbow: 22, paddle: -48 },
+				// 打つ瞬間: ひざを伸ばして体を起こし、腕をまっすぐ前へ伸ばす。パドルの先は前下 約69°（面は 約21° 上。球の飛ぶ向きとの差は 13〜21°）
+				contact: { knee: 25, lean: 8, shoulder: 79, elbow: 0, paddle: -59 },
+				// 振り抜き: ひじを曲げながら手を口の高さ（約1.5m）へ上げ、パドルの先は前上 約36°
+				finish: { knee: 28, lean: 10, shoulder: 80, elbow: 50, paddle: -5 },
+			},
+		},
+	},
 	// 案 a: 今の形。実際は手首の横の曲げと前腕の回しで打ち、横から見ると反って見えるだけ、とみなして、可動域のチェックでは測らない
 	a: {
 		label: '案a 今の形（手首は測らない）',

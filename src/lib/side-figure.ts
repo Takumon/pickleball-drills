@@ -1,4 +1,4 @@
-import { baseShot, COURT, DEPTHS, heightLevels, WAIST_FT, WRIST_CASE_DEFAULT, WRIST_CASES, type Depth, type WristCase } from '../config/court';
+import { baseShot, COURT, DEPTHS, heightLevels, WAIST_FT, type Depth } from '../config/court';
 /**
  * 横から見た高さの図に描く人（棒人間）を組み立てる。
  *
@@ -112,15 +112,14 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	reset: { paddleTip: -40, kneeMax: 80, leanMax: 34 },
 	// 腰より上のリセット: パドルを上へ斜めに（先を前上 50°）、ブロックボレーのように体の前で構える
 	'reset:high': { paddleTip: 50 },
-	// スピードアップ: 浮き気味のディンク（白帯のちょい上）を、ディンクと同じ構えから打つ。少し前のめりで、ひじは体の前に置いたまま、
+	// スピードアップ: 白帯のちょい下の球を、ディンクと同じ構えから打つ。少し前のめりで、ひじは体の前に置いたまま、
 	// 手を体の前（前腕1本ぶん）に出す。打つときのパドルはほぼ水平（記事:「ヘッドを下げて構え、打つ所でほぼ水平、振り抜きで少し上」）
 	// setupH: 構えを決める高さ（ft）。スピードアップはディンクと同じ構え（ひざの高さの球を打つ構え）から打つので、
 	// 体（ひざの曲げと上体の前傾）はディンクの高さで決め、腕だけを打つ高さへ伸ばす（書き手の指摘:「ディンクと同じ構えから出す」）
 	// 打つ瞬間のパドルは、ヘッドを下げたまま（先は前下 75°。書き手の指摘「もうちょっとヘッドを下げた方が」）。面はネットへ向いて少し上へ開く。
 	// 前へ水平に伸ばした線（-5°）で描くと、面が真上を向き、球の飛ぶ向きと合わなかった（図の確かめで分かった）
-	// 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップの構えは、案ごとの値（config/court.ts の WRIST_CASES）を sideFigure が重ねる。
-	// 案 a は { paddleTip: -75, setupH: heightLevels.knee.ft }（この行と同じ）
-	speedup: { ...WRIST_CASES[WRIST_CASE_DEFAULT].stance },
+	// フォアは決めのポーズ（config/court.ts の keyPoses.speedup）で描く。ここはバックハンドで打つときの構え
+	speedup: { paddleTip: -75, setupH: heightLevels.knee.ft },
 	// スライスディンク: 面を垂直から約30°上へ開く（パドルの先は前下 60°）。振るあいだ面の角度は変えない（手首を固める）
 	sliceDink: { paddleTip: -60 },
 	// ショートホップ: すねの高さで取るので、ひざと上体を深く曲げる。パドルの先は前下 55°（面は前上へ少し開く。動画のコマ）
@@ -176,8 +175,6 @@ export interface SideFigureInput {
 	angles?: PoseAngles;
 	/** 体を後ろに置く量（ft）を決めて渡す（決めのポーズのあいだで動かすとき、体が前後に滑らないように打つ瞬間の値を使う） */
 	bodyBack?: number;
-	/** 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ形の案（config/court.ts の WRIST_CASES）。書かなければ既定の案 */
-	wrist?: WristCase;
 	/**
 	 * 2本の足を別々に描くとき（走る・踏み込む）: [ももの向き（度。真下から前へ +）, ひざの曲げ（度）]。near は手前の足、far は奥の足。
 	 * 書かなければ、2本の足は重なって1本に見える（ふつうの構え）
@@ -257,7 +254,7 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	// トラップしてから打つ打ち方は、元の打ち方の構え
 	const shot = o.shot && baseShot(o.shot);
 	const byShot = shot ? (o.hitH > WAIST_FT && STANCE_BY_SHOT[`${shot}:high`]) || (o.hand === 'bh' && STANCE_BY_SHOT[`${shot}:bh`]) || STANCE_BY_SHOT[shot] : undefined;
-	const stance = { ...STANCE, ...byShot, ...(shot === 'speedup' ? WRIST_CASES[o.wrist ?? WRIST_CASE_DEFAULT].stance : undefined) };
+	const stance = { ...STANCE, ...byShot };
 	// 図の座標へ: 高さ h（ft）→ x、前後 d（ft、ネットの側が +）→ y。前後も k 倍にして形をゆがめない
 	const X = (h: number) => x0 + h * k;
 	const Y = (d: number) => y + toNet * d * k;

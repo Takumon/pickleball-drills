@@ -406,9 +406,11 @@ export const keyPoseOf = (t0: string, hitH?: number) => {
 	const t = baseShot(t0);
 	return (hitH !== undefined && hitH > WAIST_FT ? keyPoses[`${t}:high` as KeyPoseName] : undefined) ?? keyPoses[t as KeyPoseName];
 };
-export const swingOf = (t: Exclude<ShotType, 'move'>, hand?: string, hitH?: number): SwingForm => {
+export const swingOf = (t: Exclude<ShotType, 'move'>, hand?: string, hitH?: number, wrist: WristCase = WRIST_CASE_DEFAULT): SwingForm => {
 	const sw = shotSwing[baseShot(t) as Exclude<ShotType, 'move'>] as SwingForm & { bh?: SwingForm; high?: SwingForm };
-	const form = hitH !== undefined && hitH > WAIST_FT && sw.high ? sw.high : hand === 'bh' && sw.bh ? sw.bh : sw;
+	const form0 = hitH !== undefined && hitH > WAIST_FT && sw.high ? sw.high : hand === 'bh' && sw.bh ? sw.bh : sw;
+	// スピードアップのパドルの回りは、見比べ中の案ごと（WRIST_CASES）
+	const form = baseShot(t) === 'speedup' ? { ...form0, turn: WRIST_CASES[wrist].turn } : form0;
 	// トラップしてから打つ打ち方は、振りは元の打ち方のまま、説明だけトラップのもの
 	return t in TRAP_BASE ? { ...form, note: shotSwing[t].note } : form;
 };
@@ -509,6 +511,7 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	// パンチ・ブロック: こぶしは前へ、少し下へ、まっすぐ押し出す（書き手の指摘: 上へ押し出しているように見える）
 	punch: { back: [0, -0.1], follow: [-0.35, 0.9], turn: [0, -5], straight: true, note: '胸の前から、前へ（少し下へ）まっすぐ短く押し出す（30〜45cm）' },
 	// turn: 打つ瞬間（先は前下 75°）から回す角度。構えはヘッドを真下近く（-85°）、振り抜きは前上（40°）。前は打つ瞬間を -5° にして [-80, 45] だった
+	// 見比べ中（書き手の判断待ち 2026-11-29）: turn は swingOf が WRIST_CASES の案の値に置きかえる（案 a はこの値と同じ）
 	speedup: { back: [-1.5, -0.3], follow: [0.7, 0.8], turn: [-10, 115], setup: true, note: 'ディンクと同じ構え（パドルを低く、ヘッドを下げる）から、引かずに前少し上へ短く鋭く。振り抜きは胸の高さで目標へ' },
 	// フリックはひじから先（前腕と手首）で振る（動画「フリックは肘起点、ロールは肩起点」「フリック向きの高さは胸の下から太もも」）。
 	// ヘッドは手首を折って下げて待ち（setup。書き手の指摘）、打つときに前腕を振り出しながら手首を戻す。
@@ -576,6 +579,73 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
 		volleyTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げる。弾ませずに、落ちてきた球をボレーディンクで返す',
 	}[t];
 	(shotSwing as Record<string, unknown>)[t] = { ...shotSwing[b], high: undefined, bh: undefined, note };
+}
+
+/**
+ * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の3つの案。
+ * 横から見た図で、スピードアップを打つ瞬間の手首が背屈 約141° に見える（可動域は背屈 60° まで）。パドルの先が前下 75°（書き手の指示）、
+ * 面の真ん中が球の高さ、面の向きが球の飛ぶ向きから 25° 以内、の3つが重なると、横から見た形では範囲に入らない。
+ * ページの URL に ?wrist=compare があるときだけ、図の見方とドリルのページに選択欄が出て、選んだ案で全部の図を描き直す
+ * （wristCaseNow。ほかの読者・ビルド・anim-check・可動域のチェックは、いつも既定の案 a）。
+ * 決まったら: 選んだ案の stance を lib/side-figure.ts の STANCE_BY_SHOT.speedup に、turn を shotSwing.speedup に戻し、
+ * ここ（WRIST_CASES・wristCaseNow）と、選択欄（components/Court.astro・DiagramLegend.astro の data-wrist-compare）と、
+ * court-anim.ts の applyWristCase を消す。
+ * - stance: 打つ瞬間の構え（lib/side-figure.ts の STANCE と同じ意味。paddleTip はパドルの先の向き、reach は体を後ろに置く量）
+ * - turn: 振りかぶり・振り抜きのパドルの回り（shotSwing の turn。打つ瞬間の向きから）。構えの向き（先は前下 85°）と
+ *   振り抜きの向き（前上 40°）は、どの案でも同じにする（turn = [-85 - paddleTip, 40 - paddleTip]）
+ * - checkWrist: 可動域のチェックで、スピードアップを振っている間の手首を測るか（案 a は測らない）
+ */
+export type WristCase = 'a' | 'b' | 'c';
+export const WRIST_CASES: Record<WristCase, { label: string; note: string; stance: { paddleTip: number; setupH: number; reach?: number }; turn: [number, number]; checkWrist: boolean }> = {
+	// 案 a: 今の形。実際は手首の横の曲げと前腕の回しで打ち、横から見ると反って見えるだけ、とみなして、可動域のチェックでは測らない
+	a: {
+		label: '案a 今の形（手首は測らない）',
+		note: '打つ瞬間の形は今のまま。横から見ると手首が約145°反って見えます（範囲は60°まで）。実際は手首の横の曲げと前腕の回しで打つとみなし、可動域のチェックでは測りません。',
+		stance: { paddleTip: -75, setupH: heightLevels.knee.ft },
+		turn: [-10, 115],
+		checkWrist: false,
+	},
+	// 案 b: 体を後ろに置き、腕を前へ伸ばして打つ（ひじを伸ばすと、前腕が前下を向き、手首の反りが減る）。
+	// reach 1.5 で体は 1.5ft 後ろ（これより大きくしても、腕が伸びきって変わらない）。ひじ 約27°、手首は背屈 約90°（範囲から 約30° 外れる）
+	b: {
+		label: '案b 体を後ろに置き、腕を伸ばす',
+		note: '体を約1.5ft 後ろに置き、腕を前へ伸ばして打ちます。ひじの曲げは約27°、手首の反りは約90°に減りますが、範囲（60°まで）から約30°外れます。',
+		stance: { paddleTip: -75, setupH: heightLevels.knee.ft, reach: 1.5 },
+		turn: [-10, 115],
+		checkWrist: true,
+	},
+	// 案 c: 打つ瞬間のパドルの先を前下 75° より起こす。手首の背屈は、前下 65° で約131°、45° で約96°、30° で約69°、25° で約61°、
+	// 20° で約52°（ここで範囲に入る）。面の向きは球の飛ぶ向き（上へ 約4〜8°）より、前下 65° で約17〜21° 上、20° で約62〜66° 上。
+	// 面の向きを 25° 以内に保てるのは前下 約61° まで（そこでは背屈 約125°）なので、手首と面の向きの両方を満たす向きはない
+	c: {
+		label: '案c パドルの先を起こす',
+		note: '打つ瞬間のパドルの先を、前下75°から前下20°まで起こします。手首の反りは約52°で範囲に入りますが、面が球の飛ぶ向きより約65°上を向きます（決まりは25°以内）。',
+		stance: { paddleTip: -20, setupH: heightLevels.knee.ft },
+		turn: [-65, 60],
+		checkWrist: true,
+	},
+};
+export const WRIST_CASE_DEFAULT: WristCase = 'a';
+/** 選択欄を出す URL の引数（?wrist=compare）と、選んだ案を覚える URL の引数・localStorage の名前 */
+export const WRIST_COMPARE = { param: 'wrist', value: 'compare', caseParam: 'wcase', storage: 'pb-wrist-case' } as const;
+/** 見比べるページか（?wrist=compare があるか）。ブラウザでだけ true になりうる */
+export function wristCompareOn(): boolean {
+	if (typeof location === 'undefined') return false;
+	return new URLSearchParams(location.search).get(WRIST_COMPARE.param) === WRIST_COMPARE.value;
+}
+/** いま描く案: ?wrist=compare のときだけ、URL の wcase か、localStorage に覚えた案。ほか（ビルド・ふつうのページ）は既定の案 */
+export function wristCaseNow(): WristCase {
+	if (!wristCompareOn()) return WRIST_CASE_DEFAULT;
+	const ok = (v: unknown): v is WristCase => typeof v === 'string' && v in WRIST_CASES;
+	const q = new URLSearchParams(location.search).get(WRIST_COMPARE.caseParam);
+	if (ok(q)) return q;
+	try {
+		const s = localStorage.getItem(WRIST_COMPARE.storage);
+		if (ok(s)) return s;
+	} catch {
+		// localStorage が使えないときは既定の案
+	}
+	return WRIST_CASE_DEFAULT;
 }
 
 /**

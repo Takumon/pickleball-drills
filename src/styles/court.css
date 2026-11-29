@@ -598,3 +598,40 @@
 	font-weight: 800;
 }
 
+
+/*
+ * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の案の選択欄。URL に ?wrist=compare があるときだけ出る
+ * （court-anim.ts の initWristCompare）。決まったら消す
+ */
+.wrist-compare[hidden],
+.court [data-wrist-case][hidden] {
+	display: none;
+}
+.wrist-compare {
+	margin: 0.75rem 0;
+	padding: 0.5rem 0.65rem;
+	border: 1px dashed currentColor;
+	border-radius: 0.5rem;
+	font-size: 0.85rem;
+	line-height: 1.45;
+}
+.wrist-compare label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem 0.5rem;
+	font-weight: 600;
+}
+.wrist-compare select {
+	font: inherit;
+	font-weight: 400;
+	max-width: 100%;
+	padding: 0.2rem 0.3rem;
+}
+.wrist-compare .wrist-compare-note {
+	margin: 0.35rem 0 0;
+	font-size: 0.8rem;
+}
+.legend-page .wrist-compare + .stroke-grid {
+	margin-top: 0.75rem;
+}

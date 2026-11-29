@@ -6,6 +6,8 @@ import { categoryCodes } from './config/categories';
 import {
 	COURT,
 	DINK_COVER,
+	FAST_COVER,
+	isFastShot,
 	fenceGeometry,
 	heightLevels,
 	roleLabels,
@@ -197,6 +199,10 @@ const diagram = z.object({
 	//   基本の位置から真ん中（味方の側）へ DINK_COVER.middle 寄る
 	// 打った人も同じ考え方で、自分の打った球を受ける相手（次に打つ相手）で決め、打ちながら寄る（正面へ打ったら外へ、斜めへ打ったら真ん中へ）。
 	// 受ける人は寄らない（球へ動く）。寄るのは球が飛んでいる手で、球が届く（相手が打つ）までに寄り終える。
+	// 寄りの幅はその手で飛ぶ球の速さ（config/court.ts の SHOT_PACE）で変える（書き手の指摘 2026-11-29）。柔らかい球
+	// （ディンクの仲間・リセット・ドロップ・ロブ）の手は、上の寄る先まで寄る。速い球（スピードアップ・パンチなど）の手は、
+	// 動く時間がないので、寄る先へ向かって、その手が始まったときの位置から FAST_COVER の幅までだけ動く。
+	// 速い球の手から柔らかい球の手に戻ったら、また寄る先まで寄る。
 	// 動き出しの遅れは Court.astro が付ける（ほかの人が打つ手の move。打った人の move には付かないので、打ちながら動く）。
 	// 使わないとき: 1人で守る側、トランやベースラインにいる人、その手でその人の move をデータに書いたとき（書いた動きを優先）、
 	// sidestep で打ちながら基本の位置へ戻る人（sidestep を優先する。外で受けた所から戻る動きなので、寄りを足すと戻りきらずに
@@ -205,7 +211,9 @@ const diagram = z.object({
 	// 基本の位置: 最初は at（sidestep があっても at）。データの move で動いたら、動いた先を基本の位置にする（キッチンへ上がる、
 	// 打ちながら戻るなど）。ただし、球を受ける手でキッチン付近の中を動く move（球へ寄る動き）と、sidestep の動きは、基本の位置を変えない。
 	// ラリー（rally が数か true）で、データの動きだけなら最後に最初の立ち位置へ戻る人は、寄った分も含めて最後の立ち位置から始める
-	// （繰り返したときに続けてラリーしているように見せる。sidestep の「最初の手で自分から打つ人」と同じ考え方）
+	// （繰り返したときに続けてラリーしているように見せる。sidestep の「最初の手で自分から打つ人」と同じ考え方）。
+	// 速い球の手では少しずつしか寄らず、最後の立ち位置が最初の立ち位置しだいで変わるので、1周の最後と最初がそろうまで
+	// 最初の立ち位置を最後の立ち位置に置き直して数え直す
 	{
 		const pointOf = (ref: string | [number, number]): [number, number] | undefined => (typeof ref === 'string' ? spotPoint(ref) : ref);
 		const sidestepMoves = new Set(shots.slice(base.length));
@@ -237,6 +245,8 @@ const diagram = z.object({
 				const aimed = new Set(strokes.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) ? [s.to] : [])));
 				const receiversOf = (ss: typeof strokes) => [...new Set(ss.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) && !s.miss ? [s.to] : [])))];
 				const receivers = receiversOf(strokes);
+				// 速い球が飛ぶ手か（球を何個も使う手は、どれか1つでも速い球なら速い手）
+				const fast = strokes.some((s) => isFastShot(s.type));
 				const targets: [string, [number, number]][] = [];
 				for (const p of players) {
 					if (strokes.length === 0 || aimed.has(p.id) || moved.has(p.id)) continue;
@@ -254,11 +264,23 @@ const diagram = z.object({
 					if (hitter && (own.length > 0 || receiversOf(strokes.filter((s) => s.from === p.id)).length !== 1)) continue;
 					const middle: [number, number] = [h[0] - out * DINK_COVER.middle, h[1]];
 					let target: [number, number];
+					let kind: 'line' | 'middle';
 					if (opp.length === 1 && own.length === 0) {
 						const straight = Math.sign(after.get(opp[0])![0] - COURT.width / 2) === out;
+						kind = straight ? 'line' : 'middle';
 						target = straight ? [h[0] + out * DINK_COVER.line, h[1]] : middle;
-					} else if (opp.length === 0 && own.length > 0) target = middle;
-					else continue;
+					} else if (opp.length === 0 && own.length > 0) {
+						kind = 'middle';
+						target = middle;
+					} else continue;
+					// 速い球が飛ぶ手: 寄る先へ向かって、この手が始まったときの位置から FAST_COVER の幅までだけ動く
+					if (fast) {
+						const dx = target[0] - now[0];
+						const dy = target[1] - now[1];
+						const len = Math.hypot(dx, dy);
+						const cap = FAST_COVER[kind];
+						if (len > cap) target = [now[0] + (dx / len) * cap, now[1] + (dy / len) * cap];
+					}
 					if (same(target, now)) continue;
 					targets.push([p.id, target]);
 				}
@@ -282,12 +304,16 @@ const diagram = z.object({
 		const start = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
 		let run = simulate(start);
 		if (d.rally !== false) {
-			for (let k = 0; k < 3; k++) {
-				const shifted = players.filter((p) => same(run.plain.get(p.id)!, start.get(p.id)!) && !same(run.end.get(p.id)!, start.get(p.id)!));
+			const shiftedOf = () =>
+				players.filter((p) => same(run.plain.get(p.id)!, start.get(p.id)!) && !same(run.end.get(p.id)!, start.get(p.id)!));
+			for (let k = 0; k < 30; k++) {
+				const shifted = shiftedOf();
 				if (shifted.length === 0) break;
 				for (const p of shifted) start.set(p.id, run.end.get(p.id)!);
 				run = simulate(start);
 			}
+			const left = shiftedOf();
+			if (left.length > 0) console.warn(`[図の確かめ] ディンクの打ち合いの立ち位置: ${left.map((p) => p.id).join('・')} は1周の最後と最初の立ち位置がそろわない（ループで跳ぶ）`);
 			for (const p of players) [p.x, p.y] = start.get(p.id)!;
 		}
 		shots.push(...run.added);

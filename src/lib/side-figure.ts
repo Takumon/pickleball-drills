@@ -82,6 +82,12 @@ const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: 
 /** ひじを体より前に置く量（身長の割合。0.06H ≒ 10cm）と、そのために体を後ろに置く最大（ft） */
 const ELBOW_FRONT = 0.06;
 const BACK_MAX = 1.2;
+/**
+ * ひじを曲げられる上限（度。まっすぐ 0）。lib/joint-range.ts の可動域（0〜140°）より少し内側。手が肩に近すぎてひじがこれより畳まれるときは、
+ * 体を少しずつ後ろに置いて手を体から離す（パドルの位置は球のまま。書き手と決めた 2026-11-29: 範囲から外れた関節は、隣の関節で吸収し、
+ * 打つ所は変えない）。打つ動き（scripts/court-anim.ts）の手の通り道は、可動域の上限（lib/joint-range.ts）で同じように止める
+ */
+const ELBOW_MAX_DEG = 139;
 /** 手が球に届かないときに、体を前に置く最大（ft） */
 const FORWARD_MAX = 2;
 /** ディンクの腰の落とし方（ひざの高さの球を打つ構え: ひざと上体を STANCE の最大まで曲げる） */
@@ -376,6 +382,13 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	// （手が肩より前にあるあいだだけ。真上の球のように前へ寄っても届かないときは寄らない）
 	while (!o.angles && !r.ok && r.grip.d - r.sj.d > 0.1 && r.back > Math.max(stance.reach - FORWARD_MAX, minBack + 0.05)) r = solve(r.back - 0.05);
 	if (!o.angles && r.ok) while (r.elbow.d - r.sj.d < (stance.elbowFront ?? ELBOW_FRONT) * H && r.back < BACK_MAX) r = solve(r.back + 0.05);
+	// ひじが畳まれすぎる（手が肩に近い。スピードアップの打つ瞬間で 143° だった）ときも、体を少しずつ後ろに置く（最大 BACK_MAX）
+	const bendOf = (q: typeof r) => {
+		const a = Math.atan2(q.elbow.d - q.sj.d, q.elbow.h - q.sj.h);
+		const b = Math.atan2(q.grip.d - q.elbow.d, q.grip.h - q.elbow.h);
+		return Math.abs(((((b - a) * 180) / Math.PI + 540) % 360) - 180);
+	};
+	if (!o.angles && r.ok) while (bendOf(r) > ELBOW_MAX_DEG && r.back < BACK_MAX) r = solve(r.back + 0.05);
 	const { p, grip, u, sj, elbow, back: bodyBack } = r;
 	shiftBack = bodyBack;
 	const toGrip = Math.atan2(grip.d - elbow.d, grip.h - elbow.h);

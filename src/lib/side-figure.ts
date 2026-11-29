@@ -586,15 +586,16 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 /**
  * ホームポジション（打っていない間に戻る構え。書き手の指示 2026-11-29）: パドルを体の前に出し、ひざを軽く曲げて待つ。
  * 横から見た図では、上から見た人がパドルの先でボールを指している間（court-anim.ts の trackWeight）、この構えで描く。
- * パドルの高さは前にいるほど高い（キッチンでは胸、トランでは腰、ベースラインの後ろでは太もも）ので、立つ場所ごとに分ける。
+ * パドルの高さは前にいるほど高い（キッチンではみぞおち、トランでは腰、ベースラインの後ろでは太もも）ので、立つ場所ごとに分ける。
  * 角度の意味は PoseAngles（config/court.ts の keyPoses と同じ）。パドルの向きは shoulder + elbow + paddle（真下から前へ回る角度。90 = 前へ水平）。
  * 調べた記事: Selkirk「The best ready position」「Proper paddle techniques depending on your court position」「Transition zone」、
  * The Dink「Your ready position is costing you points」、Pickleball Union「paddle position」。高さはコーチによって違うので目安
  */
 export type HomeZone = 'kitchen' | 'tran' | 'baseline';
 export const homePositions: Record<HomeZone, { label: string; height: string; pose: { knee: number; lean: number; shoulder: number; elbow: number; paddle: number } }> = {
-	// 面の真ん中は約 4.3ft（約130cm、胸）。パドルの先は前上 40°
-	kitchen: { label: 'キッチン', height: '胸の高さ', pose: { knee: 30, lean: 12, shoulder: 20, elbow: 95, paddle: 15 } },
+	// 面の真ん中は約 3.8ft（約115cm、胸の下〜みぞおち）。パドルの先は前上 29°。
+	// 前は胸の高さ（面の真ん中 約 4.3ft、先は前上 40°）だったが、書き手の指摘（2026-11-29「もうちょい低め」）で下げた。トラン（約 3.0ft）よりはっきり高い
+	kitchen: { label: 'キッチン', height: 'みぞおちの高さ', pose: { knee: 30, lean: 12, shoulder: 15, elbow: 82, paddle: 22 } },
 	// 面の真ん中は約 3.0ft（約90cm、腰）。パドルの先はほぼ前（前上 10°）
 	tran: { label: 'トラン', height: '腰の高さ', pose: { knee: 40, lean: 16, shoulder: 10, elbow: 62, paddle: 28 } },
 	// 面の真ん中は約 2.35ft（約70cm、太もも）。ひざを深めに曲げ、パドルの先は前

@@ -34,7 +34,8 @@ function hasContent(field: DrillField): boolean {
 			return !!drill[field];
 	}
 }
-const shown = visibleFields.filter(hasContent);
+// 場面ごとのコツ（もしもの場面）は「練習のコツ」の中に入れるので、箇条書きがなくても場面があれば「練習のコツ」を出す
+const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && drill.situations.length > 0));
 const groups = detailGroups
 	.map((g) => ({ label: g.label, fields: g.fields.filter(hasContent), showWhenEmpty: g.showWhenEmpty }))
 	.filter((g) => g.fields.length > 0 || g.showWhenEmpty);
@@ -105,19 +106,6 @@ const serviceOf = (url: string) => {
 							<span class="variant-now-note" />
 						</p>
 					)}
-					{/* もしもの場面: 基本の図から切り離して、場面ごとに短い図を出す（書き手と決めた） */}
-					{/* もしもの場面: メインの図と同じ枠（カード）に入れ、字下げした小さめの図を薄い背景で付ける。
-					    メインとセットで、メインに対するサブだと分かるように（書き手と決めた 2026-11-28。4案を見比べて案B） */}
-					{field === 'diagram' && drill.situations.length > 0 && (
-						<div class="situations">
-							{drill.situations.map((s) => (
-								<div class="situation">
-									<p class="sit-head">{s.title}</p>
-									<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
-								</div>
-							))}
-						</div>
-					)}
 					{field === 'steps' && (
 						<ol>
 							{drill.steps.map((s) => (
@@ -137,7 +125,7 @@ const serviceOf = (url: string) => {
 							))}
 						</ul>
 					)}
-					{field === 'points' && (
+					{field === 'points' && drill.points.length > 0 && (
 						<ul
 							data-variant-points={switchable ? JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v.points ?? drill.points]))) : undefined}
 						>
@@ -145,6 +133,20 @@ const serviceOf = (url: string) => {
 								<li>{s}</li>
 							))}
 						</ul>
+					)}
+					{/* 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない */}
+					{field === 'points' && drill.situations.length > 0 && (
+						<div class="situations-sec">
+							<h4>場面ごとのコツ</h4>
+							<div class="situations">
+								{drill.situations.map((s) => (
+									<div class="situation">
+										<p class="sit-head">{s.title}</p>
+										<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+									</div>
+								))}
+							</div>
+						</div>
 					)}
 					{field === 'variants' && (
 						<dl class="variants">
@@ -186,7 +188,7 @@ const serviceOf = (url: string) => {
 					{fields.length > 0 ? body : <p class="none">なし</p>}
 				</details>
 			) : (
-				body
+				<>{body}</>
 			);
 		})
 	}
@@ -282,37 +284,46 @@ const serviceOf = (url: string) => {
 	.variants dd {
 		margin-inline-start: 1rem;
 	}
-	/* ---- もしもの場面（案B）: メインの図と同じ枠に入れ、字下げした小さめの図を薄い背景で付ける ---- */
-	.field:has(> .situations) {
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.75rem;
-		padding: 0.5rem 0.75rem 0.75rem;
+	/* ---- 場面ごとのコツ: 練習のコツの箇条書きのあとに続く小見出し。細い線と余白で箇条書きから離し、見出しは「練習のコツ」より一段小さくする ---- */
+	.situations-sec {
+		margin-top: 1.75rem;
+		padding-top: 0.25rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.field h4 {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: var(--sl-text-base);
+		margin: 0.9rem 0 0.75rem;
+	}
+	.field h4::before {
+		content: '';
+		flex: none;
+		width: 0.22rem;
+		height: 1em;
+		border-radius: 999px;
+		background: #c6df4a;
 	}
 	.situations {
-		margin: 0.5rem 0 0 1.25rem;
-		width: min(70%, 100% - 1.25rem);
+		width: min(70%, 36rem);
 	}
 	@media (max-width: 50rem) {
 		.situations {
-			margin-left: 0.5rem;
-			width: calc(100% - 0.5rem);
+			width: 100%;
 		}
 	}
 	.situation {
 		background: var(--sl-color-gray-6);
 		border-radius: 0.6rem;
-		padding: 0.4rem 0.5rem 0.25rem;
+		padding: 0.5rem 0.5rem 0.25rem;
 	}
 	.situation + .situation {
-		margin-top: 0.75rem;
+		margin-top: 1rem;
 	}
 	.sit-head {
 		margin: 0 0 0.35rem;
 		font-weight: 700;
-	}
-	.sit-head::before {
-		content: '└ ';
-		color: var(--sl-color-gray-3);
 	}
 	.variant-now {
 		margin: 0.75rem 0 0;

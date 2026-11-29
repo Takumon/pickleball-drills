@@ -1,9 +1,10 @@
 import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
-import { blendGroup, sideBlender, snapshotGroup, snapshotSide } from '../lib/side-blend';
-import { sideFigure, type PoseAngles, type SideFigureInput } from '../lib/side-figure';
+import { BLEND_MS, baseValue, blendGroup, forgetHome, keepBase, restoreBase, sideBlender, snapshotGroup, snapshotSide, towardHome } from '../lib/side-blend';
+import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from '../lib/side-figure';
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
+import { JOINT_RANGES } from '../lib/joint-range';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -51,13 +52,39 @@ const SWING_MS = 300;
 const HOLD_MS = 220;
 const RETURN_MS = 450;
 const PREP_FROM = 0.55;
+/**
+ * 打っていない間、上から見た人をボールへ向ける（書き手と決めた 2026-11-29。全部の図に共通）。
+ * 打ったあとの基本の位置では、パドルはずっとフォアの構えのままではなく、ボールを指している。体もボールへ向けておくのがセオリー。
+ * TRACK_BACK_FROM: 次の手で打つ人が、元の構えへ戻り始める時刻（球が飛ぶ時間の割合）。TRACK_DEG_PER_MS: 向ける先が変わったときに回す速さの上限
+ */
+const TRACK_BACK_FROM = 0.4;
+const TRACK_DEG_PER_MS = 0.4;
+/** 上体をボールへ向ける角度の上限（前から左右へ）。足はネットと平行のまま、上体をひねって球を体の前に置く */
+const TRACK_TORSO_MAX_DEG = 60;
+/** パドルの先を向ける向きの上限（前から左右へ）。これより後ろの球（頭の上を越えたロブなど）は、真横を指して待つ（腕を背中へ回さない） */
+const TRACK_PADDLE_MAX_DEG = 90;
+/** 肩からこれより近い球は、向きが定まらないので、向きを変えずに待つ（ft） */
+const TRACK_NEAR_FT = 1;
 /** 振りの間に手を伸ばせる量（腕の長さとの比）。0.93 でひじは約 135° */
 const REACH_RATIO = 0.93;
 const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+/**
+ * 打っていない人がボールへ向く重み（0 = 元の構え、1 = ボールへ向く）。s: 打つ人の振り始めからの時間（ms）、t: 球が飛ぶ時間の割合。
+ * この手で打つ人（hitter）は振り終わってから 0 → 1、次の手で打つ人（prep）は TRACK_BACK_FROM から 1 → 0。両方なら小さいほう。
+ * 上から見た図でボールを指す重みと、横から見た図でホームポジションに寄せる重みは、この同じ値を使う（2つの図で切り替わる時刻をそろえる）
+ */
+const trackWeight = (hitter: boolean, prep: boolean, s: number, t: number) => {
+	const ease = (x: number) => easeInOut(Math.max(0, Math.min(1, x)));
+	return Math.min(hitter ? ease((s - SWING_MS - HOLD_MS) / RETURN_MS) : 1, prep ? 1 - ease((t - TRACK_BACK_FROM) / (1 - TRACK_BACK_FROM)) : 1);
+};
 const easeInv = (c: number) => (c < 0.5 ? Math.sqrt(c / 2) : 1 - Math.sqrt((1 - c) / 2));
 type Vec = [number, number];
 type Vec3 = [number, number, number];
 const REST: Vec3 = [0, 0, 0];
+/** 次の手の球の振りかぶりを、今の手の止まった形から始める点（hitterRig の base。形は REST と同じで、別のもの） */
+const HERE: Vec3 = [0, 0, 0];
+/** 打ったあとに戻る形を、次の手の止まった形にする点（hitterRig の base を mode 'home' で使うとき。形は REST と同じで、別のもの） */
+const NEXT: Vec3 = [0, 0, 0];
 /** 線を引き直す（元の端を data-o* に覚えておき、restoreLine で戻す）。3次元で動かすフリックで使う */
 function setLine(el: SVGLineElement, [x1, y1, x2, y2]: number[]) {
 	if (el.dataset.ox1 === undefined) for (const k of ['x1', 'y1', 'x2', 'y2']) el.dataset[`o${k}`] = el.getAttribute(k) ?? '0';
@@ -73,11 +100,94 @@ function restoreLine(el: Element) {
 	for (const k of ['x1', 'y1', 'x2', 'y2']) el.setAttribute(k, d[`o${k}`]!);
 	for (const k of ['ox1', 'oy1', 'ox2', 'oy2']) delete d[k];
 }
+/** 上から見た1人の腕とパドルの線の端を、体の中心からの距離で覚える（パドルは打つ動きで動かした分も足す） */
+function topOf(g: Element) {
+	const body = g.querySelector('circle.body');
+	const arm = g.querySelector('.arm');
+	const paddle = g.querySelector('.paddle');
+	if (!body || !arm || !paddle) return undefined;
+	const c = [Number(body.getAttribute('cx')), Number(body.getAttribute('cy'))];
+	const m = paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+	const t = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(el.getAttribute(k)) + d[i % 2] - c[i % 2]);
+	return { c, arm: ends(arm), paddle: ends(paddle, t) };
+}
+type TopSnap = Map<string, NonNullable<ReturnType<typeof topOf>>>;
+function snapshotTop(frame: Element): TopSnap {
+	const snap: TopSnap = new Map();
+	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
+		const s = topOf(g);
+		if (s) snap.set(g.dataset.playerId ?? '', s);
+	}
+	return snap;
+}
+/**
+ * 上から見た人の構えが手の切り替わりで変わるとき（フォアの構えからバックの構えへなど）、前の手の終わりの腕とパドルから、
+ * この手の形へ BLEND_MS かけてつなぐ（横から見た図と同じ決まり: 切り替わりでパドルや腕が跳ばないように。2026-11-29 に足した）。
+ * この手で打つ人（hitters: id → 混ぜ終える時間 ms）は、打つ動きが毎こま腕とパドルを動かすので、構えの差（前の手の終わり − この手の初め）
+ * だけを、打つ動きの上に足して減らしていき、打つ前に混ぜ終える（ループで最初の手へ戻るとき、最後の手をバックで打った人が
+ * 最初の手をフォアで打つと、パドルの先が1こまで約3.5ft 跳んでいた）。返す関数は ms を受け取り、混ぜ終えたら true
+ */
+function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>) {
+	const items: { el: SVGLineElement; from: number[]; to: number[] }[] = [];
+	const hits: { arm: SVGLineElement; paddle: SVGLineElement; arm0: number[]; paddle0: number[]; dArm: number[]; dPaddle: number[]; ms: number }[] = [];
+	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
+		const id = g.dataset.playerId ?? '';
+		const old = prev.get(id);
+		const now = topOf(g);
+		if (!old || !now) continue;
+		const c = now.c;
+		const same = (k: 'arm' | 'paddle') => old[k].every((v, i) => Math.abs(v - now[k][i]) < 0.05);
+		if (hitters.has(id)) {
+			if (same('arm') && same('paddle')) continue;
+			const arm = g.querySelector<SVGLineElement>('.arm')!;
+			const paddle = g.querySelector<SVGLineElement>('.paddle')!;
+			const ends = (el: Element) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(el.getAttribute(k)));
+			hits.push({
+				arm,
+				paddle,
+				// 腕の手の先は、打つ動きが「元の端（data-x2）＋パドルを動かした分」に置き直すので、元の端から足す
+				arm0: ['x1', 'y1', 'x2', 'y2'].map((k) => Number(arm.dataset[k] ?? arm.getAttribute(k))),
+				paddle0: ends(paddle),
+				dArm: old.arm.map((v, i) => v - now.arm[i]),
+				dPaddle: old.paddle.map((v, i) => v - now.paddle[i]),
+				ms: Math.max(1, Math.min(BLEND_MS, hitters.get(id) ?? BLEND_MS)),
+			});
+			continue;
+		}
+		for (const k of ['arm', 'paddle'] as const) {
+			if (same(k)) continue;
+			items.push({ el: g.querySelector<SVGLineElement>(`.${k}`)!, from: old[k].map((v, i) => v + c[i % 2]), to: now[k].map((v, i) => v + c[i % 2]) });
+		}
+	}
+	const eased = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+	return (ms: number) => {
+		const t = Math.min(1, ms / BLEND_MS);
+		const e = eased(t);
+		for (const it of items) {
+			if (t >= 1) restoreLine(it.el);
+			else setLine(it.el, it.from.map((v, i) => v + (it.to[i] - v) * e));
+		}
+		let all = t >= 1;
+		for (const h of hits) {
+			const th = Math.min(1, ms / h.ms);
+			const left = 1 - eased(th);
+			if (th < 1) all = false;
+			const m = h.paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+			const tr = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+			['x1', 'y1', 'x2', 'y2'].forEach((k, i) => {
+				h.paddle.setAttribute(k, String(h.paddle0[i] + h.dPaddle[i] * left));
+				h.arm.setAttribute(k, String(h.arm0[i] + (i >= 2 ? tr[i % 2] : 0) + h.dArm[i] * left));
+			});
+		}
+		return all;
+	};
+}
 /**
  * 打つ人のパドルと腕を、打つ所からのずれ [上へ, 前へ]（ft）だけ動かす道具。上から見た図は前へのずれだけを、打球の向きに動かす。
  * 横から見た図は、手を肩を中心にした弧で動かし、パドルを手のまわりに回し、腕は長さを変えずに曲げ直す
  */
-function hitterRig(frame: SVGSVGElement, ball: SVGPathElement) {
+function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElement | null, mode: 'prep' | 'home' = 'prep') {
 	const id = ball.dataset.hitter;
 	if (!id) return undefined;
 	const g = frame.querySelector<SVGGElement>(`[data-player-id="${id}"]`);
@@ -132,10 +242,84 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement) {
 	const sy0 = n0(upperArm, 'y1');
 	const rx = n0(forearm, 'x2');
 	const ry = n0(forearm, 'y2');
+	/**
+	 * 次の手の球を打つ人の振りかぶり（base: 次の手の、同じ人の横から見た形）: 振りかぶりの手の位置とパドルの向きは、次の手の止まった形
+	 * （その球の打つ所）から決める。今の手の止まった形は、別の打ち方・別の高さの形のことがある（ループで最初の手へ戻るとき、
+	 * スピードアップを打った人が最初の手でディンクを打つなど）。その形に次の球の振りの値を当てると、手が肩の近くへ来て、
+	 * ひじが畳まれすぎ、肩も後ろへ回りすぎていた（関節の可動域のチェックで分かった 2026-11-29）。
+	 * 腕の形（肩から見た手の位置）とパドルの向き（今の形からの回り turn）だけを次の形に合わせ、肩は今の形のまま
+	 * （体の形の違いは、手が切り替わるときの混ぜ（lib/side-blend.ts）がつなぐ）。肩から見た手の位置を合わせるので、関節の角度は次の形と同じになる
+	 */
+	const baseRig = (() => {
+		if (!base || !side || base === side || ball.dataset.lateral !== undefined || ball.dataset.pivot) return undefined;
+		const v = (g: Element, sel: string, a: string) => Number(baseValue(g, sel, a));
+		const hx2 = sx0 + v(base, '.side-arm', 'x2') - v(base, '.side-upperarm', 'x1');
+		const hy2 = sy0 + v(base, '.side-arm', 'y2') - v(base, '.side-upperarm', 'y1');
+		const ang = (g: Element) => (Math.atan2(v(g, '.side-paddle', 'y2') - v(g, '.side-paddle', 'y1'), v(g, '.side-paddle', 'x2') - v(g, '.side-paddle', 'x1')) * 180) / Math.PI;
+		const turn = ((((ang(base) - ang(side)) % 360) + 540) % 360) - 180;
+		return [hx2, hy2, turn].every(Number.isFinite) ? { rx: hx2, ry: hy2, turn } : undefined;
+	})();
+	const rtx = baseRig?.rx ?? rx;
+	const rty = baseRig?.ry ?? ry;
 	// 手を伸ばせる所: 腕をいっぱいに伸ばさず、ひじが少し曲がった所まで（REACH_RATIO。テニスのフォアハンドの研究では、
-	// 振りかぶりでひじ 120°、打つ所で 130〜140°）。構えのほうが遠ければ構えの所まで
-	const reach = Math.max((armLen.upper + armLen.lower) * REACH_RATIO, Math.hypot(rx - sx0, ry - sy0) + 1e-6);
-	const handAt = ([up, fwd]: Vec3): [number, number] => clampReach(sx0, sy0, rx + up * sideK, ry + Math.sign(uy) * fwd, reach);
+	// 振りかぶりでひじ 120°、打つ所で 130〜140°）。構えのほうが遠ければ構えの所まで。
+	// 次の形に合わせる（base）ときは、構えの所は、今の形と次の形を合わせる割合（w）で混ぜた所
+	const dCur = Math.hypot(rx - sx0, ry - sy0);
+	const dBase = Math.hypot(rtx - sx0, rty - sy0);
+	const dAt = (w: number) => dCur + (dBase - dCur) * w;
+	const reachAt = (w: number) => Math.max((armLen.upper + armLen.lower) * REACH_RATIO, dAt(w) + 1e-6);
+	/**
+	 * 手を肩に近づけられる所: ひじの曲げが可動域の上限（lib/joint-range.ts の JOINT_RANGES）になる距離まで。それより近い所へ動かすときは、
+	 * 肩からの向きはそのままで、その距離まで離す（ひじが畳まれすぎないように。書き手と決めた 2026-11-29: 範囲から外れる関節は
+	 * 隣の関節で吸収する）。構え（打つ所の形）のほうが近ければ構えの所まで（打つ瞬間の形は変えない）
+	 */
+	const elbowMax = JOINT_RANGES.elbow.max;
+	const nearMax = Math.sqrt(armLen.upper ** 2 + armLen.lower ** 2 - 2 * armLen.upper * armLen.lower * Math.cos(((180 - elbowMax) * Math.PI) / 180));
+	const nearAt = (w: number) => Math.min(nearMax, dAt(w) - 1e-6);
+	// 手首の角度（lib/joint-range.ts と同じ測り方: 前腕の延長に対するパドルの向き。掌屈 +・背屈 −）。rot はパドルを手のまわりに回した角度（度）
+	const front = Math.sign(uy || 1);
+	const fromDown = (vx: number, vy: number) => (Math.atan2(vy * front, -vx) * 180) / Math.PI;
+	const pad0 = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(side ? baseValue(side, '.side-paddle', a) : NaN));
+	const wristAt = (hx2: number, hy2: number, rot: number) => {
+		if (!pad0.every(Number.isFinite)) return 0;
+		const [ex, ey] = solveElbow(sx0, sy0, hx2, hy2, armLen.upper, armLen.lower, armSide);
+		const q = (rot * Math.PI) / 180;
+		const [vx, vy] = [pad0[2] - pad0[0], pad0[3] - pad0[1]];
+		const pad = fromDown(vx * Math.cos(q) - vy * Math.sin(q), vx * Math.sin(q) + vy * Math.cos(q));
+		return ((((pad - fromDown(hx2 - ex, hy2 - ey)) % 360) + 540) % 360) - 180;
+	};
+	const { min: wMin, max: wMax } = JOINT_RANGES.wrist;
+	/**
+	 * 手を肩から離す（ひじが畳まれすぎるとき）: ひじの曲げが可動域の上限（lib/joint-range.ts）になる距離まで離し、それでも手首が範囲
+	 * （1° 内側）から外れるときは、同じ向きにもう少し離す（ひじを伸ばして前腕の向きを変え、手首の曲げを吸収する）。離すほど手首が
+	 * 範囲に近づく間だけ離す。手が肩に近すぎない所では何もしない
+	 */
+	const wristOver = (w: number) => Math.max(0, wMin + 1 - w, w - (wMax - 1));
+	const keepOff = ([x, y]: [number, number], rot: number, w: number): [number, number] => {
+		const near = nearAt(w);
+		const reach = reachAt(w);
+		const d = Math.hypot(x - sx0, y - sy0);
+		if (d >= near || d < 1e-6) return [x, y];
+		const at = (r: number): [number, number] => [sx0 + ((x - sx0) / d) * r, sy0 + ((y - sy0) / d) * r];
+		let r = near;
+		let over = wristOver(wristAt(...at(r), rot));
+		while (over > 0 && r < reach * 0.995) {
+			const r2 = Math.min(reach * 0.995, r + 0.02);
+			const o2 = wristOver(wristAt(...at(r2), rot));
+			if (o2 >= over) break;
+			[r, over] = [r2, o2];
+		}
+		return at(r);
+	};
+	// 次の形に合わせる割合。振りかぶり（mode 'prep'）: 振りかぶり始めの点（HERE: 今の止まった形）は 0、ほかの点は 1（今の形から、次の形の振りかぶりへ動く）。
+	// 打ったあと（mode 'home'。ループの最後の手で打ち、最初の手でまた打つ人）: 戻る点（NEXT）だけ 1。振りと打つ瞬間は今の形のまま、
+	// 振り抜いたあと、最初の手の止まった形へ戻る（今の形の止まった形へ戻ると、別の打ち方の構え（スピードアップの打つ瞬間など）が見えるため）
+	const baseW = (v: Vec3) => (!baseRig ? 0 : mode === 'home' ? (v === NEXT ? 1 : 0) : v !== HERE ? 1 : 0);
+	const handAt = (v: Vec3): [number, number] => {
+		const [up, fwd] = v;
+		const w = baseW(v);
+		return clampReach(sx0, sy0, rx + (rtx - rx) * w + up * sideK, ry + (rty - ry) * w + Math.sign(uy) * fwd, reachAt(w));
+	};
 	/**
 	 * 関節を軸に回す振り（data-pivot）: 腕とパドルを1つのかたまりとして、肩（ロールボレー）かひじ（フリック）のまわりに回す。
 	 * 手首の角度は変えない（パドルの回りは、腕の回りと同じ）。振りかぶりと振り抜きは、回す角度（turn）だけで決まる
@@ -161,6 +345,8 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement) {
 	 * 打つ所からのずれ p → q の途中（t）の形にする。上から見た図は前へのずれをまっすぐ、
 	 * 横から見た図は手を肩を中心にした弧で動かす（lib/arm-ik.ts の arcLerp。ひじが急に曲がらないように）
 	 */
+	// パドルを手のまわりに回す角度（図の向き。次の形に合わせるときは、その形のパドルの向きへの回りも足す）
+	const rotAt = (p: Vec3, q: Vec3, t: number) => turnSign * (p[2] + (q[2] - p[2]) * t) + (baseRig ? baseRig.turn * (baseW(p) + (baseW(q) - baseW(p)) * t) : 0);
 	const apply = (p: Vec3, q: Vec3 = p, t = 0) => {
 		const fwd = p[1] + (q[1] - p[1]) * t;
 		const turn = p[2] + (q[2] - p[2]) * t;
@@ -176,11 +362,14 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement) {
 			const a = handAt(p);
 			const b = handAt(q);
 			const path: [number, number] = straight ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] : arcLerp(pcx, pcy, a, b, t);
-			const [cx, cy] = limitShoulder(sx0, sy0, ...clampReach(sx0, sy0, ...path, reach), Math.sign(uy || 1));
+			const w = baseW(p) + (baseW(q) - baseW(p)) * t;
+			const lim = limitShoulder(sx0, sy0, ...clampReach(sx0, sy0, ...path, reachAt(w)), Math.sign(uy || 1));
+			// 3次元で動かす振り（フリック）は、ひじの曲げ方を振りの中で変える（elbowBend）ので、離す決まりを当てない
+			const [cx, cy] = lateral ? lim : keepOff(lim, rotAt(p, q, t), w);
 			sx = cx - rx;
 			sy = cy - ry;
 		}
-		const rot = turnSign * turn;
+		const rot = rotAt(p, q, t);
 		if (lateral && sideGrip && sideFace) {
 			const ln = flickLines(turn, hx + sx, hy + sy, ftK, Math.sign(uy || 1), latStart, latEnd, Number.isFinite(latBulge) ? latBulge : undefined);
 			// 図の見方のカードと同じ描き方: 面の幅は描かず、パドルの軸の線（グリップとつながる。35% より短くしない）
@@ -228,7 +417,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement) {
 	// （パドルの先が上）から、ヘッドを下げた構えへ戻ると、打ったあとにパドルが垂れ下がって見えた（書き手の指摘 2026-11-28）
 	// 振り終わりで止める打ち方（data-hold。フリック）は、打ったあとも振り終わりの形のまま（手を戻さない）
 	const hold = ball.dataset.hold !== undefined;
-	return { apply, back, follow, contact: path.contact, at: path.at, home: hold ? follow : REST, prepFrom: REST, setup };
+	return { apply, back, follow, contact: path.contact, at: path.at, home: hold ? follow : baseRig && mode === 'home' ? NEXT : REST, prepFrom: baseRig && mode === 'prep' ? HERE : REST, setup };
 }
 /**
  * 決めのポーズで動かす道具: 構え（ready）→ 引き切り（back）→ 打つ瞬間（contact）→ 振り抜き（finish）→ 構え の角度のあいだを混ぜ、
@@ -276,8 +465,12 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	return { apply, back, follow, contact: path.contact, at: path.at, home: [3, 0, 0] as Vec3, prepFrom: [3, 0, 0] as Vec3, setup: false };
 }
 type Rig = NonNullable<ReturnType<typeof hitterRig>>;
+/** 手の位置の振り（shotSwing）だけで動かす打ち方か（決めのポーズ・3次元の振り・関節を軸に回す振りでない）。次の手の形に合わせる（hitterRig の base）のは、この打ち方だけ */
+const plainSwing = (b: SVGPathElement) => !b.dataset.keyposes && b.dataset.lateral === undefined && !b.dataset.pivot;
 /** 走るときの1歩の時間（ミリ秒） */
 const RUN_STEP_MS = 260;
+/** 走る人が後ろへ向きを変える割合（動きのはじめ）。この間に、ホームポジションから走る形へ移る */
+const RUN_TURN = 0.15;
 /**
  * ロブに下がって、弾んでから打つ人（data-run の動き）の横から見た形（書き手と決めた）:
  * 相手がロブを打ったら後ろ（ベースラインの側）へ向きを変え、まっすぐ走る（足を交互に出し、腕を振る。パドルは持ったまま）。
@@ -299,7 +492,7 @@ function runnerRig(side: SVGGElement) {
 	// 構えの形（パドルを前に立てる）で止めると、次の手で振りかぶるときにパドルが一気に動いて跳ぶ
 	const stepFig = sideFigure({ ...input, bodyBack: 0, angles: { knee: 35, lean: 20, shoulder: -5, elbow: 20, paddle: -25 }, legs: { near: [28, 25], far: [-18, 12] } });
 	// 向きを変える割合（はじめ）と、踏み込んで前を向き直り始める割合（おわり）
-	const TURN = 0.15;
+	const TURN = RUN_TURN;
 	const STEP = 0.8;
 	let fromShape: Map<string, string> | undefined;
 	let runShape: Map<string, string> | undefined;
@@ -343,6 +536,8 @@ const BALL_FADE_MS = 300;
 
 function setup(root: HTMLElement) {
 	const frames = [...root.querySelectorAll<SVGSVGElement>('svg.frame')];
+	// 横から見た人の止まった形を、動かす前に覚えておく（ホームポジションを毎コマこの形の上に重ねる）
+	frames.forEach((f) => f.querySelectorAll('[data-side-player]').forEach(keepBase));
 	const dots = [...root.querySelectorAll<HTMLElement>('[data-step-dot]')];
 	// ゲーム形式の点の目盛り: 手の始まりは「前の点」、手が終わったら「後の点」へ印を動かす
 	const track = root.querySelector<HTMLElement>('[data-score-track]');
@@ -361,11 +556,16 @@ function setup(root: HTMLElement) {
 	let playing = !reduce;
 	let raf = 0;
 	let blendRaf = 0;
+	let topRaf = 0;
+	// 上から見た人をボールへ向ける: 人ごとの向ける角度（上体・腕。打つ前後に弱める前の角度）と、最後に回した時刻
+	const trackRot = new Map<string, [number, number]>();
+	let trackT = 0;
 	let timer = 0;
 
 	const stop = () => {
 		cancelAnimationFrame(raf);
 		cancelAnimationFrame(blendRaf);
+		cancelAnimationFrame(topRaf);
 		clearTimeout(timer);
 	};
 
@@ -408,6 +608,7 @@ function setup(root: HTMLElement) {
 		stop();
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
 		const prevSnap = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotSide(frames[current]) : undefined;
+		const prevTop = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotTop(frames[current]) : undefined;
 		// 前の手の終わりのボールの位置（トラップは、球が届いた所から始める。線の先はパドルの少し手前で終わるため）
 		const prevBall = (() => {
 			if (!animate || current === i) return undefined;
@@ -566,8 +767,8 @@ function setup(root: HTMLElement) {
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
 			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => g.setAttribute('transform', ''));
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
-			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand').forEach((p) => p.removeAttribute('transform'));
-			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip').forEach(restoreLine);
+			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
+			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
 				const hand = g.querySelector('.side-hand');
@@ -590,6 +791,8 @@ function setup(root: HTMLElement) {
 					sideFigure({ ...(JSON.parse(g.dataset.poseInput!) as SideFigureInput), angles: JSON.parse(g.dataset.poseStatic!) as PoseAngles, bodyBack: Number(g.dataset.poseBodyBack) }),
 				),
 			);
+			// ホームポジションを重ねた形も、止まった形に戻す
+			frame.querySelectorAll('[data-side-player]').forEach(restoreBase);
 			// 打つ手なら打つ人のパドルから、人が動くだけの手なら前の手の終わりの位置にボールを置く
 			setPreRings(!animate && !!preOf(0));
 			if (!balls.length) drawBall(startBall[i]);
@@ -619,8 +822,15 @@ function setup(root: HTMLElement) {
 		// トラップしてから打つ球（data-pre-from-h）: 打つ人は、球が来た所でパドルを球に当てて受け（打つ所の形）、
 		// 球がポンと上がって落ちる間に振りかぶってから打つ（前は振りかぶった形のまま受けていて、パドルが球に触れずに球だけが跳ねていた）
 		const trapped = (b: SVGPathElement) => b.dataset.preFromH !== undefined;
+		// ループの最後の手で打ち、最初の手でもまた打つ人は、振り抜いたあと、最初の手の止まった形へ戻る（hitterRig の mode 'home'）
+		// （最初の手の球が、手の位置の振りで動かす打ち方のときだけ。決めのポーズ・3次元の振り・関節を軸に回す振りは、構えから振りかぶるので、
+		// 打つ所の止まった形へ戻すと、かえって振りかぶりの始まりとつながらない）
+		const loopBase = (id?: string) => {
+			const fb = i === frames.length - 1 && frames.length > 1 ? frames[0].querySelector<SVGPathElement>(`path[data-kind="ball"][data-hitter="${id}"]`) : null;
+			return fb && plainSwing(fb) ? frames[0].querySelector<SVGGElement>(`[data-side-player="${id}"]`) : undefined;
+		};
 		const rigs = balls.flatMap((b) => {
-			const r = hitterRig(frame, b);
+			const r = hitterRig(frame, b, loopBase(b.dataset.hitter), 'home');
 			return r ? [Object.assign(r, { trap: trapped(b) })] : [];
 		});
 		const next = frames[i + 1];
@@ -631,10 +841,137 @@ function setup(root: HTMLElement) {
 					if (runners.has(nb.dataset.hitter)) return [];
 					// 次の手でトラップする人は、振りかぶらずに、打つ所の形で球を待つ
 					if (trapped(nb)) return [];
-					const r = hitterRig(frame, nb);
+					const r = hitterRig(frame, nb, next.querySelector<SVGGElement>(`[data-side-player="${nb.dataset.hitter}"]`));
 					return r ? [r] : [];
 				})
 			: [];
+		// この手で打つ人と、次の手（最後の手なら最初の手）で打つ人。上から見た図の向きと、横から見た図のホームポジションで同じものを使う
+		const hitterIds = new Set(balls.map((b) => b.dataset.hitter));
+		const prepIds = new Set([...(next ?? frames[0]).querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].map((b) => b.dataset.hitter));
+		const weightOf = (id: string, s: number, t: number) => trackWeight(hitterIds.has(id), prepIds.has(id), s, t);
+		// 上から見た人をボールへ向ける（全部の図に共通。書き手と決めた 2026-11-29）: 打っていない人は、上体を体の中心を軸にボールへ向け
+		// （前から左右 TRACK_TORSO_MAX_DEG まで）、残りは腕とパドルを肩を軸に回して、パドルの先でボールを指す。
+		// この手で打つ人は振り終わってから向け始め、次の手で打つ人は、この手の後半で元の構えへ戻す（次の手の始まりとつながる）。
+		// 向ける角度（trackRot）は回す速さに上限を付けて追い、打つ前後に弱める割合（w）は時刻で決めて、あとから掛ける
+		// （打つ人は、打つ瞬間に必ず元の構えにいる。速さの上限のせいで戻りきらないことがない）
+		const track = (() => {
+			if (!animate) return undefined;
+			const groups = [...frame.querySelectorAll<SVGGElement>('[data-player-id]')];
+			// どのボールを指すか（球を2つ以上同時に使う手）: 自分へ来る球 → 自分が打った球 → いちばん近い球。
+			// 人が動くだけの手は、前の手の終わりに置いたボール（.ball）
+			const targets = balls.length
+				? balls.map((b, k) => ({ el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver }))
+				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined }];
+			const wrap = (d: number) => ((((d + 540) % 360) + 360) % 360) - 180;
+			const deg = (y: number, x: number) => (Math.atan2(y, x) * 180) / Math.PI;
+			const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+			return (s: number, t: number) => {
+				const now = performance.now();
+				const maxStep = TRACK_DEG_PER_MS * Math.min(20, now - trackT);
+				trackT = now;
+				// 見えているボールだけ（ループで消している間、まだ出していない球は数えない）
+				const shown = targets.flatMap((tg) => {
+					if (tg.el.style.opacity === '0' || /translate\(-10 -10\)/.test(tg.el.getAttribute('transform') ?? '')) return [];
+					const [x, y] = translateOf(tg.el);
+					return [{ ...tg, x, y }];
+				});
+				for (const g of groups) {
+					const id = g.dataset.playerId ?? '';
+					const set = g.querySelector('.arm-set');
+					const arm = g.querySelector('.arm');
+					const paddle = g.querySelector('.paddle');
+					const body = g.querySelector('circle.body');
+					if (!set || !arm || !paddle || !body) continue;
+					// この手で打ち、次の手でも打つ人（ループの最後の手で打ち、最初の手で球出しする人など）は、小さいほうに合わせる（trackWeight）
+					const w = weightOf(id, s, t);
+					const [gx, gy] = translateOf(g);
+					const [px, py] = translateOf(paddle);
+					const cx = Number(body.getAttribute('cx'));
+					const cy = Number(body.getAttribute('cy'));
+					const sx = Number(arm.getAttribute('x1'));
+					const sy = Number(arm.getAttribute('y1'));
+					const tx = Number(paddle.getAttribute('x2')) + px;
+					const ty = Number(paddle.getAttribute('y2')) + py;
+					const dist = (b: { x: number; y: number }) => Math.hypot(b.x - gx - cx, b.y - gy - cy);
+					const nearest = (bs: typeof shown) => bs.reduce<(typeof shown)[number] | undefined>((a, b) => (!a || dist(b) < dist(a) ? b : a), undefined);
+					const target = nearest(shown.filter((b) => b.receiver === id)) ?? nearest(shown.filter((b) => b.hitter === id)) ?? nearest(shown);
+					const prev = trackRot.get(id);
+					// 見えているボールがなければ、元の構えへ戻す
+					let aim: [number, number] = target ? (prev ?? [0, 0]) : [0, 0];
+					if (target) {
+						// 人の g の中の座標にしたボール
+						const bx = target.x - gx;
+						const by = target.y - gy;
+						// 前（ネットの向き）からのボールの向き。後ろの球は、TRACK_PADDLE_MAX_DEG の向きにあるとみなす
+						const fwd = g.dataset.facing === 'down' ? 90 : -90;
+						const phi = clamp(wrap(deg(by - cy, bx - cx) - fwd), TRACK_PADDLE_MAX_DEG);
+						const r = Math.hypot(bx - cx, by - cy);
+						const ax = cx + r * Math.cos(((fwd + phi) * Math.PI) / 180);
+						const ay = cy + r * Math.sin(((fwd + phi) * Math.PI) / 180);
+						// 1. 上体: 体の中心を軸に、前からボールの向きへ回す
+						const torso = clamp(phi, TRACK_TORSO_MAX_DEG);
+						// 2. 残りは腕で: 回したあとの肩から見て、パドルの先がボールを指すように、肩を軸に回す
+						const rot = (x: number, y: number, a: number): [number, number] => {
+							const q = (a * Math.PI) / 180;
+							return [cx + (x - cx) * Math.cos(q) - (y - cy) * Math.sin(q), cy + (x - cx) * Math.sin(q) + (y - cy) * Math.cos(q)];
+						};
+						const [s2x, s2y] = rot(sx, sy, torso);
+						const [t2x, t2y] = rot(tx, ty, torso);
+						// 肩のすぐ近くの球（受けたパドルの上など）は、向きが定まらないので前の向きのまま
+						if (Math.hypot(ax - s2x, ay - s2y) > TRACK_NEAR_FT) aim = [torso, wrap(deg(ay - s2y, ax - s2x) - deg(t2y - s2y, t2x - s2x))];
+					}
+					// 向ける先が変わったとき（新しい球が別の所から出る、手の切り替わり、どの球を指すかが変わる）に跳ばないよう、回す速さに上限を付ける
+					if (prev) aim = [prev[0] + clamp(aim[0] - prev[0], maxStep), prev[1] + clamp(aim[1] - prev[1], maxStep)];
+					trackRot.set(id, aim);
+					const torso = aim[0] * w;
+					const armD = aim[1] * w;
+					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
+					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
+					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
+				}
+			};
+		})();
+		/**
+		 * 横から見た人のホームポジション（書き手の指示 2026-11-29）: 上から見た人がボールを指している間（trackWeight の重み w）、
+		 * 横から見た人はホームポジションで構える。毎コマ、止まった形に戻して打つ動きを描き（restoreBase → 打つ動きの道具）、
+		 * その上にホームポジションを w だけ重ねる（towardHome）。打つ瞬間（w = 0）は今までどおりの形。決まり:
+		 * - 振り終わりで止める打ち方（フリック）を打った人は、この手の間は重ねない（振り終わりの形のまま止める決まりのほうを取る）
+		 * - ロブに下がって走る人は、走り出したら重ねない（走る形を取る）。走り出す瞬間の形（ホームポジションを重ねた形）から、
+		 *   向きを変える間（RUN_TURN）に走る形へ移る（runnerRig が、走り出す瞬間に描いてある形を覚えて混ぜる）
+		 * - ホームポジションは、今いる奥行き（動いている人は動いた先までの途中）で決める（lib/side-figure.ts の homePoseAt）。
+		 *   体の前後の位置は止まった形と同じにし、足が前後に滑らないようにする
+		 */
+		const holdIds = new Set(balls.filter((b) => b.dataset.hold !== undefined).map((b) => b.dataset.hitter));
+		const running = new Set<string>();
+		const homes = animate
+			? [...frame.querySelectorAll<SVGGElement>('[data-side-player]')].map((g) => {
+					const input = JSON.parse(g.dataset.poseInput!) as SideFigureInput;
+					const bodyBack = g.dataset.poseBodyBack !== undefined ? Number(g.dataset.poseBodyBack) : sideFigure(input).bodyBack;
+					let cache: { key: string; fig: SideFigure } | undefined;
+					const figAt = (y: number) => {
+						const angles = homePoseAt(y);
+						const key = Object.values(angles).map((v) => v.toFixed(2)).join(',');
+						if (cache?.key !== key) cache = { key, fig: sideFigure({ ...input, angles, bodyBack }) };
+						return cache.fig;
+					};
+					// 今いる奥行き: 立つ位置に、この手で動いた量（data-move-ty）を足す。手の切り替わりの混ぜ残り（data-blend-ty）は、
+					// 形の数のずれを打ち消すための移動なので足さない
+					const depth = () => input.y + Number(g.dataset.moveTy ?? 0);
+					return { g, id: g.dataset.sidePlayer ?? '', depth, figAt };
+				})
+			: [];
+		const restoreSide = () => homes.forEach((h) => restoreBase(h.g));
+		const homeOf = (id: string) => homes.find((h) => h.id === id);
+		const homeMix = (s: number, t: number) => {
+			for (const h of homes) {
+				const w = holdIds.has(h.id) || running.has(h.id) ? 0 : weightOf(h.id, s, t);
+				if (w <= 0.001) {
+					forgetHome(h.g);
+					continue;
+				}
+				towardHome(h.g, h.figAt(h.depth()), w);
+			}
+		};
 		// 動かす手は、振りかぶった形から始める（前の手の後半で振りかぶってある）
 		const AT_BALL: Vec3 = [0, 0, 0];
 		if (animate) rigs.forEach((r) => r.apply(r.trap ? AT_BALL : r.back));
@@ -651,6 +988,8 @@ function setup(root: HTMLElement) {
 		const t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
+			// 横から見た人を止まった形に戻してから、打つ動きを描く（ホームポジションは最後に重ねる）
+			restoreSide();
 			if (preMs > 0 && elapsed < preMs) {
 				rigs.forEach((r) => {
 					// トラップする人: 球を受けた形から、振り始めまでに振りかぶる
@@ -680,6 +1019,8 @@ function setup(root: HTMLElement) {
 						drawBall({ x: pr.x + (start.x - pr.x) * u, y: pr.y + (start.y - pr.y) * u, h: start.h * up }, k);
 					}
 				});
+				track?.(elapsed - swingStart, 0);
+				homeMix(elapsed - swingStart, 0);
 				raf = requestAnimationFrame(tick);
 				return;
 			}
@@ -707,8 +1048,8 @@ function setup(root: HTMLElement) {
 				const e = Math.min(1, eb / span);
 				setReveal(k, e);
 				drawBall(ballAt(b, e), k);
-
 			});
+			track?.(s, t);
 			movers.forEach(({ g, sg, dx, dy, delay, run }) => {
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く
 				const tm = Math.min(1, Math.max(0, (flight - delay) / (duration - delay)));
@@ -720,8 +1061,17 @@ function setup(root: HTMLElement) {
 					sg.dataset.moveTy = String(dy * em);
 					sg.setAttribute('transform', `translate(0 ${dy * em + Number(sg.dataset.blendTy ?? 0)})`);
 				}
+				// 走る人: 走り出すこまでは、ホームポジションを重ねた形を先に描いてから走る形へ移す（runnerRig がその形を覚えて、そこから混ぜる）
+				const id = sg?.dataset.sidePlayer ?? '';
+				if (run && sg && tm > 0 && !running.has(id)) {
+					const h = homeOf(id);
+					const w = weightOf(id, s, t);
+					if (h && w > 0.001) towardHome(sg, h.figAt(h.depth()), w);
+					running.add(id);
+				}
 				run?.(tm, flight - delay);
 			});
+			homeMix(s, t);
 			// 振り抜いて元の構えに戻るまでは、手を終えない（途中で次の手に切り替わると、パドルが跳ぶため）
 			if (t < 1 || (rigs.length > 0 && s < SWING_MS + HOLD_MS + RETURN_MS)) raf = requestAnimationFrame(tick);
 			else {
@@ -739,6 +1089,8 @@ function setup(root: HTMLElement) {
 			}
 		};
 		raf = requestAnimationFrame(tick);
+		// 横から見た人: 切り替えた瞬間から、ホームポジションを重ねた形で見せる（前の手の終わりの形とつなぐ前に重ねる）
+		homeMix(-Infinity, 0);
 		// 横から見た人: 前の手の終わりの形から、この手の形へ BLEND_MS でつなぐ（打つ動きのあとに混ぜるので、tick より後に呼ぶ）
 		if (prevSnap) {
 			// この手で打つ人は、打つ瞬間（hitAt）の 8 割までに混ぜ終える
@@ -752,6 +1104,20 @@ function setup(root: HTMLElement) {
 			};
 			blendRaf = requestAnimationFrame(blend);
 		}
+		// 上から見た人: 構えが変わった人の腕とパドルを、前の手の終わりからつなぐ
+		if (prevTop) {
+			// この手で打つ人は、打つ瞬間（hitAt）の 8 割までに混ぜ終える（横から見た図と同じ）
+			const step = topBlender(frame, prevTop, new Map(balls.flatMap((b) => (b.dataset.hitter ? [[b.dataset.hitter, hitAt * 0.8] as [string, number]] : []))));
+			step(0);
+			const t0 = performance.now();
+			const blend = (now: number) => {
+				if (!step(now - t0)) topRaf = requestAnimationFrame(blend);
+			};
+			topRaf = requestAnimationFrame(blend);
+		}
+		// 上から見た人を、切り替えた瞬間から前の手の終わりの向きで見せる（次の描画を待つと、一瞬だけ元の構えが見えるため）。
+		// 構えをつなぐ（topBlender の step(0)）より後に呼ぶ: 腕を回す軸の肩は、つないだ形の肩にする
+		track?.(-Infinity, 0);
 	}
 
 	/** 要素の translate(x y) を読む */
@@ -803,7 +1169,16 @@ function setup(root: HTMLElement) {
 		const fade = !!start && (fresh || !end || Math.hypot(start.x - end.x, start.y - end.y) > 0.5 || Math.abs(start.h - end.h) > 0.5);
 		const balls = [...frame.querySelectorAll<SVGElement>('.ball, .side-ball')];
 		// 最初の手で打つ人は、戻る間に振りかぶる（最初の手は振りかぶった形から始まる）
-		const preps0 = [...first.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].flatMap((nb) => hitterRig(frame, nb) ?? []);
+		const firstHitters: (string | undefined)[] = [];
+		const preps0 = [...first.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].flatMap((nb) => {
+			const r = hitterRig(frame, nb, first.querySelector<SVGGElement>(`[data-side-player="${nb.dataset.hitter}"]`));
+			if (r) firstHitters.push(nb.dataset.hitter);
+			return r ?? [];
+		});
+		// 最後の手で打ち、最初の手の止まった形へ戻った人（hitterRig の mode 'home' が効く打ち方: 決めのポーズ・3次元の振り・関節を軸に回す振り・振り終わりで止める振りでないもの）
+		const lastHitters = new Set(
+			[...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].filter((b) => plainSwing(b) && b.dataset.hold === undefined).map((b) => b.dataset.hitter),
+		);
 		// 振り終わりで止めた人（data-hold。フリック）は、戻る間に振り終わりの形から止まった形へ戻す（一瞬で切り替わって見えないように。
 		// コードレビューの指摘 2026-11-28）。最初の手で打つ人は、そのあとで振りかぶりへ動かす（preps0 が上書きする）
 		const holds0 = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"][data-hold]')].flatMap((nb) => hitterRig(frame, nb) ?? []);
@@ -816,7 +1191,8 @@ function setup(root: HTMLElement) {
 			for (const m of moves) m.g.setAttribute('transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * e} ${m.from[1] + (m.to[1] - m.from[1]) * e})`);
 			if (fade) balls.forEach((b) => (b.style.opacity = String(Math.max(0, 1 - (now - t0) / BALL_FADE_MS))));
 			holds0.forEach((r) => r.apply(r.follow, REST, e));
-			preps0.forEach((r) => r.apply(r.prepFrom, r.back, e));
+			// 最後の手で打った人は、もう最初の手の止まった形にいる（hitterRig の mode 'home'）ので、そこから振りかぶる（REST は次の形の止まった形）
+			preps0.forEach((r, k) => r.apply(r.prepFrom === HERE && lastHitters.has(firstHitters[k]) ? REST : r.prepFrom, r.back, e));
 			if (t < 1) raf = requestAnimationFrame(tick);
 			else done();
 		};

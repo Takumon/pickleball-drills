@@ -1,4 +1,4 @@
-import { baseShot, COURT, heightLevels, WAIST_FT } from '../config/court';
+import { baseShot, COURT, DEPTHS, heightLevels, WAIST_FT, type Depth } from '../config/court';
 /**
  * 横から見た高さの図に描く人（棒人間）を組み立てる。
  *
@@ -82,6 +82,12 @@ const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: 
 /** ひじを体より前に置く量（身長の割合。0.06H ≒ 10cm）と、そのために体を後ろに置く最大（ft） */
 const ELBOW_FRONT = 0.06;
 const BACK_MAX = 1.2;
+/**
+ * ひじを曲げられる上限（度。まっすぐ 0）。lib/joint-range.ts の可動域（0〜140°）より少し内側。手が肩に近すぎてひじがこれより畳まれるときは、
+ * 体を少しずつ後ろに置いて手を体から離す（パドルの位置は球のまま。書き手と決めた 2026-11-29: 範囲から外れた関節は、隣の関節で吸収し、
+ * 打つ所は変えない）。打つ動き（scripts/court-anim.ts）の手の通り道は、可動域の上限（lib/joint-range.ts）で同じように止める
+ */
+const ELBOW_MAX_DEG = 139;
 /** 手が球に届かないときに、体を前に置く最大（ft） */
 const FORWARD_MAX = 2;
 /** ディンクの腰の落とし方（ひざの高さの球を打つ構え: ひざと上体を STANCE の最大まで曲げる） */
@@ -376,6 +382,13 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	// （手が肩より前にあるあいだだけ。真上の球のように前へ寄っても届かないときは寄らない）
 	while (!o.angles && !r.ok && r.grip.d - r.sj.d > 0.1 && r.back > Math.max(stance.reach - FORWARD_MAX, minBack + 0.05)) r = solve(r.back - 0.05);
 	if (!o.angles && r.ok) while (r.elbow.d - r.sj.d < (stance.elbowFront ?? ELBOW_FRONT) * H && r.back < BACK_MAX) r = solve(r.back + 0.05);
+	// ひじが畳まれすぎる（手が肩に近い。スピードアップの打つ瞬間で 143° だった）ときも、体を少しずつ後ろに置く（最大 BACK_MAX）
+	const bendOf = (q: typeof r) => {
+		const a = Math.atan2(q.elbow.d - q.sj.d, q.elbow.h - q.sj.h);
+		const b = Math.atan2(q.grip.d - q.elbow.d, q.grip.h - q.elbow.h);
+		return Math.abs(((((b - a) * 180) / Math.PI + 540) % 360) - 180);
+	};
+	if (!o.angles && r.ok) while (bendOf(r) > ELBOW_MAX_DEG && r.back < BACK_MAX) r = solve(r.back + 0.05);
 	const { p, grip, u, sj, elbow, back: bodyBack } = r;
 	shiftBack = bodyBack;
 	const toGrip = Math.atan2(grip.d - elbow.d, grip.h - elbow.h);
@@ -581,4 +594,64 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 			forearm: DEPTH.forearm * H * k,
 		},
 	};
+}
+
+/**
+ * ホームポジション（打っていない間に戻る構え。書き手の指示 2026-11-29）: パドルを体の前に出し、ひざを軽く曲げて待つ。
+ * 横から見た図では、上から見た人がパドルの先でボールを指している間（court-anim.ts の trackWeight）、この構えで描く。
+ * パドルの高さは前にいるほど高い（キッチンではみぞおち、トランでは腰、ベースラインの後ろでは太もも）ので、立つ場所ごとに分ける。
+ * 角度の意味は PoseAngles（config/court.ts の keyPoses と同じ）。パドルの向きは shoulder + elbow + paddle（真下から前へ回る角度。90 = 前へ水平）。
+ * 調べた記事: Selkirk「The best ready position」「Proper paddle techniques depending on your court position」「Transition zone」、
+ * The Dink「Your ready position is costing you points」、Pickleball Union「paddle position」。高さはコーチによって違うので目安
+ */
+export type HomeZone = 'kitchen' | 'tran' | 'baseline';
+export const homePositions: Record<HomeZone, { label: string; height: string; pose: { knee: number; lean: number; shoulder: number; elbow: number; paddle: number } }> = {
+	// 面の真ん中は約 3.8ft（約115cm、胸の下〜みぞおち）。パドルの先は前上 29°。
+	// 前は胸の高さ（面の真ん中 約 4.3ft、先は前上 40°）だったが、書き手の指摘（2026-11-29「もうちょい低め」）で下げた。トラン（約 3.0ft）よりはっきり高い
+	kitchen: { label: 'キッチン', height: 'みぞおちの高さ', pose: { knee: 30, lean: 12, shoulder: 15, elbow: 82, paddle: 22 } },
+	// 面の真ん中は約 3.0ft（約90cm、腰）。パドルの先はほぼ前（前上 10°）
+	tran: { label: 'トラン', height: '腰の高さ', pose: { knee: 40, lean: 16, shoulder: 10, elbow: 62, paddle: 28 } },
+	// 面の真ん中は約 2.35ft（約70cm、太もも）。ひざを深めに曲げ、パドルの先は前
+	baseline: { label: 'ベースラインの後ろ', height: '太ももの高さ', pose: { knee: 50, lean: 22, shoulder: 8, elbow: 40, paddle: 45 } },
+};
+/** 立ち位置の深さの名前（DEPTHS）ごとの、ホームポジションの場所 */
+export const HOME_ZONE_OF_DEPTH: Record<Depth, HomeZone> = {
+	netSide: 'kitchen',
+	inKitchen: 'kitchen',
+	kitchen: 'kitchen',
+	kitchenBack: 'kitchen',
+	kitchenTran: 'tran',
+	tran: 'tran',
+	baseline: 'baseline',
+};
+/**
+ * 場所ごとの、ネットからの距離の範囲（ft）。その場所に入る深さ（DEPTHS）のうち、ネットにいちばん近い所から遠い所まで。
+ * ネットに近い順に、キッチン 3〜9.5、トラン 10.75〜14.5、ベースラインの後ろ 24.5
+ */
+export const homeSpans = (['kitchen', 'tran', 'baseline'] as const).map((zone) => {
+	const ds = (Object.keys(HOME_ZONE_OF_DEPTH) as Depth[]).filter((d) => HOME_ZONE_OF_DEPTH[d] === zone).map((d) => Math.abs(DEPTHS.near[d] - COURT.net));
+	return { zone, from: Math.min(...ds), to: Math.max(...ds) };
+});
+type HomePose = (typeof homePositions)[HomeZone]['pose'];
+/**
+ * 奥行き y（図の y）に立つ人のホームポジションの角度。範囲の中ではその場所の構えにする。範囲と範囲の間（キッチンとトランの間の
+ * 9.5〜10.75ft、トランとベースラインの間の 14.5〜24.5ft）では、2つの構えをなめらかに混ぜる（走って場所が変わる途中で跳ばないように）
+ */
+export function homePoseAt(y: number): HomePose {
+	const dist = Math.abs(y - COURT.net);
+	const pose = (z: HomeZone) => homePositions[z].pose;
+	if (dist <= homeSpans[0].to) return { ...pose(homeSpans[0].zone) };
+	for (let i = 1; i < homeSpans.length; i++) {
+		const a = homeSpans[i - 1];
+		const b = homeSpans[i];
+		if (dist > b.to) continue;
+		if (dist >= b.from) return { ...pose(b.zone) };
+		const u = (dist - a.to) / (b.from - a.to);
+		const e = u * u * (3 - 2 * u);
+		const pa = pose(a.zone);
+		const pb = pose(b.zone);
+		const k = Object.keys(pa) as (keyof HomePose)[];
+		return Object.fromEntries(k.map((n) => [n, pa[n] + (pb[n] - pa[n]) * e])) as HomePose;
+	}
+	return { ...pose(homeSpans[homeSpans.length - 1].zone) };
 }

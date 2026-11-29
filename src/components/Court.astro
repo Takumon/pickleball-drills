@@ -65,7 +65,7 @@ function figureOf(p: Player, pos: Point) {
 	const tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
 	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
-	return { ...p, x, y, shoulder, hand, tip, face };
+	return { ...p, facing, x, y, shoulder, hand, tip, face };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -400,6 +400,47 @@ function bowLine<L extends { d: string; mid: Point; bounces?: { pt: Point; at: n
 		bounces: l.bounces?.map((b) => ({ ...b, pt: [b.pt[0] + nx * ramp(b.at), b.pt[1] + ny * ramp(b.at)] as Point })),
 	};
 }
+/**
+ * バックで取る手（書き手と決めた 2026-11-29）: 球に合わせて横に動く手で、動く先がバックの側（右利きなら本人から見て左）なら、
+ * その手と、続けて打ち返す手（次に自分が打つ手）をバックの構えで描く。フォアの側へ動くときは、今までの構えのまま
+ */
+const BH_MOVE_MIN = 0.3; // ft。これより小さい横の動きは向きを見ない
+const backhandAt: Set<string>[] = (() => {
+	const pos = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
+	const receivedBh = groups.map((g) => {
+		const ids = new Set<string>();
+		for (const s of g.shots) {
+			if (s.type !== 'move' || typeof s.from !== 'string' || typeof s.to === 'string') continue;
+			const id = s.from;
+			const p = diagram.players.find((q) => q.id === id);
+			const from = pos.get(id);
+			const receives = g.shots.some((h) => h.type !== 'move' && h.to === id && !h.miss);
+			if (p && from && receives) {
+				const facing = p.facing ?? (from[1] < COURT.net ? 'down' : 'up');
+				const right = (facing === 'up' ? 1 : -1) * (p.lefty ? -1 : 1); // 本人から見た右の、x の向き
+				if ((s.to[0] - from[0]) * right < -BH_MOVE_MIN) ids.add(id);
+			}
+		}
+		for (const s of g.shots) if (s.type === 'move' && typeof s.from === 'string' && typeof s.to !== 'string') pos.set(s.from, s.to);
+		return ids;
+	});
+	return groups.map((g, i) => {
+		const ids = new Set(receivedBh[i]);
+		// 打ち返す手: バックで受けたあと、次に自分が打つ手（繰り返すので、最初の手は最後の手から続く）
+		for (const s of g.shots) {
+			if (s.type === 'move' || typeof s.from !== 'string' || ids.has(s.from)) continue;
+			for (let k = 1; k < groups.length; k++) {
+				const j = (i - k + groups.length) % groups.length;
+				if (receivedBh[j].has(s.from)) {
+					ids.add(s.from);
+					break;
+				}
+				if (groups[j].shots.some((h) => h.type !== 'move' && h.from === s.from)) break;
+			}
+		}
+		return ids;
+	});
+})();
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
 const panels = groups.map((g) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
@@ -428,9 +469,10 @@ const panels = groups.map((g) => {
 		return ng.shots.some((s) => s.to === id && !s.miss) ? later[0]?.type : undefined;
 	};
 	// リセットはバックハンドで取ることが多いので、リセットを打つ人（受ける手も含む）は、バックハンドの構えで描く（書き手と決めた）
+	// バックの側へ動いて取る人も、受ける手と打ち返す手をバックの構えで描く（backhandAt）
 	const paddleOf = (p: Player): Player => {
 		const t = sideType(p.id);
-		return t === 'reset' || t === 'resetTrap' ? { ...p, paddle: 'bh' } : p;
+		return t === 'reset' || t === 'resetTrap' || backhandAt[groups.indexOf(g)].has(p.id) ? { ...p, paddle: 'bh' } : p;
 	};
 	const figures = diagram.players.map((p) => figureOf(paddleOf(p), positions.get(p.id)!));
 	const byId = new Map(figures.map((f) => [f.id, f]));

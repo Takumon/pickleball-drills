@@ -12,10 +12,21 @@ const drillCount = (code) => {
 	return existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).length : 0;
 };
 
+/** この設定が、エージェントの作業ツリー（.claude/worktrees/ の中）にあるか */
+const inWorktree = new URL('.', import.meta.url).pathname.includes('/.claude/worktrees/');
+
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://takumon.github.io',
 	base: '/pickleball-drills',
+	vite: {
+		server: {
+			// エージェントの作業ツリー（.claude/worktrees/）は見張らない。そこでのビルドや設定の変更で、
+			// 手元の開発サーバーが読み込み直しをして、ページが開けなくなったことがある（2026-11-29）。
+			// 作業ツリーの中で動かす開発サーバーは、自分のファイルも同じ形の道にあるので外さない（外すと、ドリルを直しても反映されない）
+			watch: { ignored: inWorktree ? [] : ['**/.claude/worktrees/**'] },
+		},
+	},
 	integrations: [
 		// ビルダー（/builder/）の画面部品にだけ使う
 		preact(),

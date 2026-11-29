@@ -4,12 +4,17 @@ import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
 import { categoryCodes } from './config/categories';
 import {
+	COURT,
+	DINK_COVER,
+	FAST_COVER,
+	isFastShot,
 	fenceGeometry,
 	heightLevels,
 	roleLabels,
 	shotLabels,
 	spotPoint,
 	landInFront,
+	nearKitchen,
 	zoneRects,
 	type HeightLevel,
 	type Role,
@@ -185,6 +190,133 @@ const diagram = z.object({
 				atSide = false;
 			}
 		}
+	}
+	// ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29）: 同じ側の2人がキッチン付近にいるとき、その手で球を受けない人は、
+	// 球がどこへ飛んでいるか（次に打つ人）で立ち位置を変える。立ち位置はボールの位置で決まり、誰が打ったかでは決めない。
+	// - 球が相手へ飛んでいる: 受ける相手（次に打つ相手）が正面（同じ側の半面。ストレート）ならラインを守り、基本の位置から外へ
+	//   DINK_COVER.line 寄る。斜め（クロス）なら真ん中を守り、基本の位置から真ん中へ DINK_COVER.middle 寄る
+	// - 球が味方へ飛んでいる（味方が受けて次に打つ）: 味方がボールに近いライン側を守るので、自分は真ん中を守り、
+	//   基本の位置から真ん中（味方の側）へ DINK_COVER.middle 寄る
+	// 打った人も同じ考え方で、自分の打った球を受ける相手（次に打つ相手）で決め、打ちながら寄る（正面へ打ったら外へ、斜めへ打ったら真ん中へ）。
+	// 受ける人は寄らない（球へ動く）。寄るのは球が飛んでいる手で、球が届く（相手が打つ）までに寄り終える。
+	// 寄りの幅はその手で飛ぶ球の速さ（config/court.ts の SHOT_PACE）で変える（書き手の指摘 2026-11-29）。柔らかい球
+	// （ディンクの仲間・リセット・ドロップ・ロブ）の手は、上の寄る先まで寄る。速い球（スピードアップ・パンチなど）の手は、
+	// 動く時間がないので、寄る先へ向かって、その手が始まったときの位置から FAST_COVER の幅までだけ動く。
+	// 速い球の手から柔らかい球の手に戻ったら、また寄る先まで寄る。
+	// 動き出しの遅れは Court.astro が付ける（ほかの人が打つ手の move。打った人の move には付かないので、打ちながら動く）。
+	// 使わないとき: 1人で守る側、トランやベースラインにいる人、その手でその人の move をデータに書いたとき（書いた動きを優先）、
+	// sidestep で打ちながら基本の位置へ戻る人（sidestep を優先する。外で受けた所から戻る動きなので、寄りを足すと戻りきらずに
+	// 次の受けの基本の位置がずれる。寄りは次の手で、打ちも受けもしない人として付く）、
+	// 2つの球が同時に飛ぶ手で向きが決まらないとき、受ける人がいない球（空いた所へ決める球、ネットにかかる球）。
+	// 基本の位置: 最初は at（sidestep があっても at）。データの move で動いたら、動いた先を基本の位置にする（キッチンへ上がる、
+	// 打ちながら戻るなど）。ただし、球を受ける手でキッチン付近の中を動く move（球へ寄る動き）と、sidestep の動きは、基本の位置を変えない。
+	// ラリー（rally が数か true）で、データの動きだけなら最後に最初の立ち位置へ戻る人は、寄った分も含めて最後の立ち位置から始める
+	// （繰り返したときに続けてラリーしているように見せる。sidestep の「最初の手で自分から打つ人」と同じ考え方）。
+	// 速い球の手では少しずつしか寄らず、最後の立ち位置が最初の立ち位置しだいで変わるので、1周の最後と最初がそろうまで
+	// 最初の立ち位置を最後の立ち位置に置き直して数え直す
+	{
+		const pointOf = (ref: string | [number, number]): [number, number] | undefined => (typeof ref === 'string' ? spotPoint(ref) : ref);
+		const sidestepMoves = new Set(shots.slice(base.length));
+		const sideOf = (pt: [number, number]) => pt[1] < COURT.net;
+		const steps = [...new Set(shots.map((s) => s.n ?? 0))].sort((a, b) => a - b);
+		const same = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
+		const simulate = (start: Map<string, [number, number]>) => {
+			const pos = new Map(start);
+			// データの動きだけで動いたときの位置（最後に最初の立ち位置へ戻るかを見る）
+			const plain = new Map(start);
+			const home = new Map(
+				d.players.map((p) => [p.id, (p.at ? spotPoint(p.at) : undefined) ?? ([p.x ?? 0, p.y ?? 0] as [number, number])]),
+			);
+			const added: typeof shots = [];
+			for (const n of steps) {
+				const g = shots.filter((s) => (s.n ?? 0) === n);
+				const strokes = g.filter((s) => s.type !== 'move');
+				// この手のデータの move（と sidestep）で動いたあとの位置。球を受ける人は、動いた先で受ける
+				const after = new Map(pos);
+				const moved = new Set<string>();
+				for (const s of g) {
+					const to = s.type === 'move' && typeof s.from === 'string' ? pointOf(s.to) : undefined;
+					if (!to) continue;
+					after.set(s.from as string, to);
+					plain.set(s.from as string, to);
+					moved.add(s.from as string);
+				}
+				// 球の行き先の人（ネットにかかる球の行き先も含む）は寄らない
+				const aimed = new Set(strokes.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) ? [s.to] : [])));
+				const receiversOf = (ss: typeof strokes) => [...new Set(ss.flatMap((s) => (typeof s.to === 'string' && ids.has(s.to) && !s.miss ? [s.to] : [])))];
+				const receivers = receiversOf(strokes);
+				// 速い球が飛ぶ手か（球を何個も使う手は、どれか1つでも速い球なら速い手）
+				const fast = strokes.some((s) => isFastShot(s.type));
+				const targets: [string, [number, number]][] = [];
+				for (const p of players) {
+					if (strokes.length === 0 || aimed.has(p.id) || moved.has(p.id)) continue;
+					const now = after.get(p.id)!;
+					const mine = sideOf(now);
+					const team = players.filter((q) => sideOf(after.get(q.id)!) === mine);
+					if (team.length !== 2 || !team.every((q) => nearKitchen(after.get(q.id)![1]))) continue;
+					const h = home.get(p.id)!;
+					const out = Math.sign(h[0] - COURT.width / 2); // 自分の側のサイドラインの向き（x）
+					if (!nearKitchen(h[1]) || sideOf(h) !== mine || out === 0) continue;
+					// この手の球の行き先で決める。打った人は、その球が自分の打った球のときだけ（球を何個も使う手では寄らない）
+					const opp = receivers.filter((r) => sideOf(after.get(r)!) !== mine);
+					const own = receivers.filter((r) => sideOf(after.get(r)!) === mine);
+					const hitter = strokes.some((s) => s.from === p.id);
+					if (hitter && (own.length > 0 || receiversOf(strokes.filter((s) => s.from === p.id)).length !== 1)) continue;
+					const middle: [number, number] = [h[0] - out * DINK_COVER.middle, h[1]];
+					let target: [number, number];
+					let kind: 'line' | 'middle';
+					if (opp.length === 1 && own.length === 0) {
+						const straight = Math.sign(after.get(opp[0])![0] - COURT.width / 2) === out;
+						kind = straight ? 'line' : 'middle';
+						target = straight ? [h[0] + out * DINK_COVER.line, h[1]] : middle;
+					} else if (opp.length === 0 && own.length > 0) {
+						kind = 'middle';
+						target = middle;
+					} else continue;
+					// 速い球が飛ぶ手: 寄る先へ向かって、この手が始まったときの位置から FAST_COVER の幅までだけ動く
+					if (fast) {
+						const dx = target[0] - now[0];
+						const dy = target[1] - now[1];
+						const len = Math.hypot(dx, dy);
+						const cap = FAST_COVER[kind];
+						if (len > cap) target = [now[0] + (dx / len) * cap, now[1] + (dy / len) * cap];
+					}
+					if (same(target, now)) continue;
+					targets.push([p.id, target]);
+				}
+				for (const [id, target] of targets) {
+					added.push({ from: id, to: target, type: 'move', n, feed: false, afterBounce: false, fall: false });
+					after.set(id, target);
+				}
+				// 基本の位置を、この手のデータの move で更新する
+				for (const s of g) {
+					if (s.type !== 'move' || typeof s.from !== 'string' || sidestepMoves.has(s)) continue;
+					const to = pointOf(s.to);
+					const from = pos.get(s.from);
+					if (!to || !from) continue;
+					const toBall = strokes.some((t) => t.to === s.from) && nearKitchen(from[1]) && nearKitchen(to[1]);
+					if (!toBall) home.set(s.from, to);
+				}
+				for (const [id, pt] of after) pos.set(id, pt);
+			}
+			return { added, end: pos, plain };
+		};
+		const start = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
+		let run = simulate(start);
+		if (d.rally !== false) {
+			const shiftedOf = () =>
+				players.filter((p) => same(run.plain.get(p.id)!, start.get(p.id)!) && !same(run.end.get(p.id)!, start.get(p.id)!));
+			for (let k = 0; k < 30; k++) {
+				const shifted = shiftedOf();
+				if (shifted.length === 0) break;
+				for (const p of shifted) start.set(p.id, run.end.get(p.id)!);
+				run = simulate(start);
+			}
+			const left = shiftedOf();
+			if (left.length > 0) console.warn(`[図の確かめ] ディンクの打ち合いの立ち位置: ${left.map((p) => p.id).join('・')} は1周の最後と最初の立ち位置がそろわない（ループで跳ぶ）`);
+			for (const p of players) [p.x, p.y] = start.get(p.id)!;
+		}
+		shots.push(...run.added);
 	}
 	// スピードアップやカウンター（パンチボレー）を受けて打つリセットは、腰より上の球を取る（書き手と決めた規則）。hit を書いたときはそのまま
 	const ordered = [...shots].filter((s) => s.type !== 'move').sort((a, b) => (a.n ?? 0) - (b.n ?? 0));

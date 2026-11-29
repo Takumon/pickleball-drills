@@ -25,10 +25,14 @@ interface Figure {
 	sideType?: string;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
+	/** 向き（up / down）。アニメーションで上体をボールへ向けるとき（court-anim.ts の track）に、体の前の向きに使う */
+	facing?: string;
 }
 interface Line {
 	type: string;
 	from: string | Point;
+	/** 受ける人（人の id）。ミスの球などは場所 */
+	to?: string | Point;
 	d: string;
 	mid: Point;
 	label?: string;
@@ -212,6 +216,7 @@ const isSub = (t: string) => t === 'move';
 						data-kind={animated ? (l.type === 'move' ? 'move' : 'ball') : undefined}
 						data-player={animated && l.type === 'move' && typeof l.from === 'string' ? l.from : undefined}
 						data-hitter={animated && l.type !== 'move' && typeof l.from === 'string' ? l.from : undefined}
+						data-receiver={animated && l.type !== 'move' && typeof l.to === 'string' && !l.miss ? l.to : undefined}
 						data-type={animated && l.type !== 'move' ? l.type : undefined}
 						data-swing={animated && l.type !== 'move' && l.type in shotSwing ? ((sw) => [...sw.back, ...sw.follow, ...sw.turn, ...(sw.via ? sw.via.flat() : [])].join(','))(swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l))) : undefined}
 						data-setup={animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).setup ? '' : undefined}
@@ -259,9 +264,12 @@ const isSub = (t: string) => t === 'move';
 
 	{
 		figures.map((p) => (
-			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined}>
-				<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
-				<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
+				<g class="arm-set">
+					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
+					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
 				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}

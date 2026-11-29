@@ -349,6 +349,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	import { syncArm } from '../lib/arm-shape';
 	import { sideFigure, type PoseAngles, type SideFigureInput } from '../lib/side-figure';
 	import { mixPose, renderSide } from '../lib/side-render';
+	import { SWING_TIMING } from '../config/court';
 	/**
 	 * 打ち方の一覧を動かす: 振りかぶった所から、打つ所を通って振り抜き、元の構えに戻る。パドルが打つ所を通る瞬間に、
 	 * ボールが振り抜く向きへ飛んでいく。値は実際のアニメーションと同じ shotSwing（data-swing）。「視差効果を減らす」設定では動かさない
@@ -356,9 +357,10 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	const PREP_MS = 450;
 	/** 決めのポーズの振りで、打つ瞬間が来る割合（引き切り → 打つ瞬間 → 振り抜き） */
 	const POSE_CONTACT = 0.4;
-	const SWING_MS = 300;
-	const HOLD_MS = 220;
-	const RETURN_MS = 450;
+	// 振る・止める・戻る時間は、ドリルの図と同じ（config/court.ts の SWING_TIMING）
+	const SWING_MS = SWING_TIMING.swing;
+	const HOLD_MS = SWING_TIMING.hold;
+	const RETURN_MS = SWING_TIMING.ret;
 	const PERIOD_MS = 2400;
 	/**
 	 * トラップしてから打つ打ち方（data-trap）: 振る前に、来た球を面でポンと上げる（court-anim.ts のトラップと同じ高さ）。

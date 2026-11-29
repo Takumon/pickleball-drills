@@ -5,6 +5,7 @@ import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigu
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
+import { SWING_TIMING } from '../config/court';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -47,10 +48,10 @@ const LOOP_PAUSE_MS = 1600;
  * RETURN_MS で元の構えへ戻る。ボールは、パドルが打つ所を通る瞬間に飛び出す。SWING_SCALE を 0 にすると打つ動きはなくなる（振りの大きさ・腕を回す角度・決めのポーズのどれも）
  */
 const SWING_SCALE: number = 1;
-const SWING_MS = 300;
-/** 振り抜いた形で少し止める時間（振り抜き＝フォロースルーが見えるように） */
-const HOLD_MS = 220;
-const RETURN_MS = 450;
+/** 振る時間・振り抜いた形で少し止める時間（フォロースルーが見えるように）・構えへ戻る時間。値は config/court.ts の SWING_TIMING */
+const SWING_MS = SWING_TIMING.swing;
+const HOLD_MS = SWING_TIMING.hold;
+const RETURN_MS = SWING_TIMING.ret;
 const PREP_FROM = 0.55;
 /**
  * 打っていない間、上から見た人をボールへ向ける（書き手と決めた 2026-11-29。全部の図に共通）。

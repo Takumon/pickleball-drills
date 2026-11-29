@@ -267,6 +267,15 @@ export const ANIM_SLOWDOWN = 1.7;
  */
 export const REACTION_S = 0.3;
 export const reactionMs = Math.round(REACTION_S * 1000 * ANIM_SLOWDOWN);
+/**
+ * 打つ動きの時間（ミリ秒。上から見た図・横から見た図・図の見方のカードで共通。scripts/court-anim.ts と components/DiagramLegend.astro）:
+ * 振りかぶり → 打つ所 → 振り抜き（swing）、振り抜いた形で止める（hold）、パドルと腕の構えを戻す（ret）。
+ * 上から見た図でボールを指し始めるのと、横から見た図でホームポジションへ移るのも、ret のあいだに同じ速さで進む（court-anim.ts の trackWeight）。
+ * 打ってから戻り終わるまでを約0.5秒にする（書き手の指摘 2026-11-29:「打った後にホームポジションに戻るのが遅い」。
+ * 前は hold 220・ret 450 で約0.8秒）。hold 80（約5こま）は振り抜いた形が見えるいちばん短い長さ、ret 250 は速い球の打ち合いで
+ * 次の球までに構え直せる速さ。人がコートの上を動く速さは変えない
+ */
+export const SWING_TIMING = { swing: 300, hold: 80, ret: 250 } as const;
 /** 1手の時間の下限・上限（ミリ秒）。短すぎて見えない・長すぎて待たされることがないようにする */
 export const ANIM_MS_MIN = 400;
 export const ANIM_MS_MAX = 2000;

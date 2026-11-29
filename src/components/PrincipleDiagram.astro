@@ -1,0 +1,46 @@
+---
+/**
+ * 「大原則」のページに差し込むコート図（アニメーション）。
+ * 図のデータはドリルの frontmatter の diagram と同じ形で書き、content.config.ts の図の schema（位置の名前を座標にする、
+ * sidestep から動きを足す、ディンクの打ち合いの立ち位置を足す、など）をそのまま通してから Court に渡す。
+ * ドリルのページと同じ決まりで描くため、ここでは座標や動きを手で足さない。
+ */
+import { z } from 'astro/zod';
+import { collections, type Diagram } from '../content.config';
+import Court from './Court.astro';
+
+interface Props {
+	/** ドリルの frontmatter の diagram と同じ形のデータ */
+	diagram: unknown;
+	title: string;
+}
+const { diagram, title } = Astro.props;
+
+// docs の schema（Starlight の frontmatter + drill）から、drill.diagram の schema を取り出す。
+// Starlight の schema は画像の helper を受け取る関数なので、ここでは使わない画像の欄に文字列の schema を渡す
+type Obj = z.ZodObject<Record<string, z.ZodType>>;
+const docs = (collections.docs.schema as unknown as (ctx: { image: () => z.ZodType }) => Obj)({ image: () => z.string() });
+const drill = (docs.shape.drill as unknown as z.ZodOptional<Obj>).unwrap();
+const schema = (drill.shape.diagram as unknown as z.ZodOptional<z.ZodType<Diagram>>).unwrap();
+const parsed = schema.safeParse(diagram);
+if (!parsed.success) throw new Error(`大原則の図（${title}）: ${parsed.error.issues.map((i) => i.message).join(' / ')}`);
+---
+
+<figure class="principle-diagram">
+	<Court diagram={parsed.data} title={title} />
+	<figcaption><slot /></figcaption>
+</figure>
+
+<style>
+	.principle-diagram {
+		margin: 1rem 0 1.5rem;
+	}
+	.principle-diagram figcaption {
+		font-size: 0.85rem;
+		color: var(--sl-color-gray-3);
+		margin-top: 0.4rem;
+	}
+	.principle-diagram figcaption:empty {
+		display: none;
+	}
+</style>

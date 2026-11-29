@@ -38,6 +38,24 @@ export function spotPoint(name: string): [number, number] | undefined {
 }
 
 /**
+ * ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29。The Dink・pickleball.com の記事の目安）。
+ * 同じ側の2人がキッチン付近にいるとき、球を打ちも受けもしない人は、相手のどちらが次に打つかで立ち位置を変える。
+ * - line: 次に打つ相手が正面（同じ側の半面。ストレート）なら、基本の位置から外（自分の側のサイドライン寄り）へ寄る幅（ft。約60cm）。
+ *   記事の目安は約45cm だが、gam002 で C を約60cm 寄せた形を見て、書き手が「ちょうどいい」と決めた（2026-11-29）
+ * - middle: 次に打つ相手が斜め（クロス）なら、基本の位置から真ん中へ寄る幅（ft。約30cm）
+ * 球が味方へ飛ぶ手では、基本の位置へ戻る。動きは content.config.ts の図の読み込みでコードが足す（データには書かない）
+ */
+export const DINK_COVER = { line: 2, middle: 1 } as const;
+/** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */
+const KITCHEN_DEPTHS = ['netSide', 'inKitchen', 'kitchen', 'kitchenBack'] as const;
+export function nearKitchen(y: number): boolean {
+	return (['far', 'near'] as const).some((side) => {
+		const ys = KITCHEN_DEPTHS.map((d) => DEPTHS[side][d]);
+		return y >= Math.min(...ys) - 0.01 && y <= Math.max(...ys) + 0.01;
+	});
+}
+
+/**
  * ドロップの的にする柵（L字）。相手のキッチンに、サイドラインから 40cm、キッチンラインからパドル1本分の位置に置く。
  * データでは `fence: far-left` のように「奥/手前・左/右」で書く（左右は図で見た左右。柵はそのレーンのサイドライン側に置く）。
  */

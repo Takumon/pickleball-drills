@@ -185,6 +185,11 @@ export function keepBase(g: Element) {
 	}
 	bases.set(g, list);
 }
+/** 止まった形の属性の値（覚えていなければ undefined）。別の手の人の止まった形を読むときに使う（その手が前に動いて書き換わっていても読める） */
+export function baseValue(g: Element, sel: string, attr: string): string | undefined {
+	const el = g.querySelector(sel);
+	return bases.get(g)?.find(([e, a]) => e === el && a === attr)?.[2];
+}
 /** 止まった形に戻す */
 export function restoreBase(g: Element) {
 	for (const [el, a, v] of bases.get(g) ?? []) {

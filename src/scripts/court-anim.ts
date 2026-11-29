@@ -5,7 +5,7 @@ import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigu
 import { fitPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
-import { baseShot, keyPoseOf, SWING_TIMING, WAIST_FT, WRIST_CASE_DEFAULT, WRIST_CASES, WRIST_COMPARE, wristCaseNow, wristCompareOn } from '../config/court';
+import { SWING_TIMING } from '../config/court';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -1276,112 +1276,12 @@ function setup(root: HTMLElement) {
 }
 
 /**
- * 見比べ中（書き手の判断待ち 2026-11-29）: スピードアップを打つ瞬間の手首の案（config/court.ts の WRIST_CASES）。
- * ?wrist=compare のページで既定でない案を選んでいるときだけ、動かす前に、スピードアップを打つ（受ける）人の横から見た形を
- * その案で組み立て直し（data-pose-input にも案を書くので、ホームポジションを重ねる形も同じ案になる）、
- * スピードアップの振りのパドルの回り（data-swing の 5・6 番目）を案の値にする。
- * 決めのポーズがある案（案 d。WRIST_CASES の keyPoses）は、ビルドのときに決めのポーズを持つ打ち方（components/CourtFrame.astro）と
- * 同じ印を付ける: 打つ球に data-keyposes（poseRig で動かす）、スピードアップの構えの人に、打つ高さに合わせた構えのポーズ
- * （data-pose-static）と体の前後の位置（data-pose-body-back）。決まったら、この関数と initWristCompare を消す
- */
-function applyWristCase(root: ParentNode) {
-	const c = wristCaseNow();
-	if (c === WRIST_CASE_DEFAULT) return;
-	const kp = keyPoseOf('speedup', undefined, c);
-	root.querySelectorAll<SVGGElement>('[data-side-player][data-pose-input]').forEach((g) => {
-		const input = JSON.parse(g.dataset.poseInput!) as SideFigureInput;
-		if (!input.shot || baseShot(input.shot) !== 'speedup' || g.dataset.poseStatic !== undefined) return;
-		input.wrist = c;
-		g.dataset.poseInput = JSON.stringify(input);
-		if (kp && (input.hand !== 'bh' || input.hitH > WAIST_FT)) {
-			const fit = fitPoses(input, kp.poses);
-			g.dataset.poseStatic = JSON.stringify(fit.poses.ready);
-			g.dataset.poseBodyBack = String(fit.bodyBack);
-			renderSide(g, sideFigure({ ...input, angles: fit.poses.ready, bodyBack: fit.bodyBack }));
-		} else renderSide(g, sideFigure(input));
-	});
-	root.querySelectorAll<SVGPathElement>('path[data-kind="ball"][data-swing]').forEach((b) => {
-		if (baseShot(b.dataset.type ?? '') !== 'speedup') return;
-		const v = b.dataset.swing!.split(',');
-		[v[4], v[5]] = WRIST_CASES[c].turn.map(String);
-		b.dataset.swing = v.join(',');
-		// 打つ人に構えのポーズを付けたとき（上）だけ、決めのポーズで振る（poseRig は打つ人の data-pose-input を使う）
-		const hitter = b.closest('svg')?.querySelector<SVGGElement>(`[data-side-player="${b.dataset.hitter}"]`);
-		if (kp && hitter?.dataset.poseStatic !== undefined) b.dataset.keyposes = JSON.stringify(kp.poses);
-	});
-}
-
-/** 選び直したときに、読み込み直す前のスクロールの位置を覚えておく名前（sessionStorage） */
-const WRIST_SCROLL_KEY = 'pb-wrist-scroll';
-let wristCompareReady = false;
-/**
- * 見比べ中（書き手の判断待ち 2026-11-29）: ?wrist=compare のページだけ、選択欄（data-wrist-compare）を出す。
- * 選ぶと案を覚え（URL の wcase と localStorage）、同じ所までスクロールした状態で読み込み直す（ページの全部の図が選んだ案で描き直される）。
- * 図の見方のカード（data-wrist-case）は、選んだ案のものだけを出す。サイトの中へのリンクにも ?wrist=compare と案を付け、
- * 図の見方からドリルのページへ移っても見比べを続けられるようにする
- */
-function initWristCompare() {
-	if (wristCompareReady || !wristCompareOn()) return;
-	wristCompareReady = true;
-	const now = wristCaseNow();
-	document.querySelectorAll<HTMLElement>('[data-wrist-case]').forEach((el) => (el.hidden = el.dataset.wristCase !== now));
-	document.querySelectorAll<HTMLElement>('[data-wrist-compare]').forEach((box) => {
-		const label = document.createElement('label');
-		const title = document.createElement('span');
-		title.textContent = 'スピードアップを打つ瞬間の手首（見比べ）';
-		const select = document.createElement('select');
-		for (const [key, v] of Object.entries(WRIST_CASES)) select.add(new Option(v.label, key, false, key === now));
-		label.append(title, select);
-		const note = document.createElement('p');
-		note.className = 'wrist-compare-note';
-		note.textContent = `${WRIST_CASES[now].note}選ぶと、このページの全部の図が描き直されます。`;
-		box.replaceChildren(label, note);
-		box.hidden = false;
-		select.addEventListener('change', () => {
-			try {
-				localStorage.setItem(WRIST_COMPARE.storage, select.value);
-			} catch {
-				// 覚えられなくても、URL の wcase で選んだ案を描く
-			}
-			try {
-				sessionStorage.setItem(WRIST_SCROLL_KEY, String(window.scrollY));
-			} catch {
-				// 戻せなければ、ページの上から見せる
-			}
-			const u = new URL(location.href);
-			u.searchParams.set(WRIST_COMPARE.caseParam, select.value);
-			location.replace(u.toString());
-		});
-	});
-	const base = import.meta.env.BASE_URL;
-	document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((a) => {
-		if (a.getAttribute('href')!.startsWith('#')) return;
-		const u = new URL(a.href, location.href);
-		if (u.origin !== location.origin || !u.pathname.startsWith(base)) return;
-		u.searchParams.set(WRIST_COMPARE.param, WRIST_COMPARE.value);
-		u.searchParams.set(WRIST_COMPARE.caseParam, now);
-		a.href = u.toString();
-	});
-	try {
-		const y = sessionStorage.getItem(WRIST_SCROLL_KEY);
-		if (y !== null) {
-			sessionStorage.removeItem(WRIST_SCROLL_KEY);
-			requestAnimationFrame(() => window.scrollTo(0, Number(y)));
-		}
-	} catch {
-		// 戻せなければ、ページの上から見せる
-	}
-}
-
-/**
  * まだ動かしていないコート図のアニメーションを動かす。
  * ページを開いたときのほか、メニュー表示のように、あとからドリルの中身を差し込んだときにも呼ぶ。
  */
 export function setupCourtAnimations(root: ParentNode = document) {
-	initWristCompare();
 	root.querySelectorAll<HTMLElement>('[data-court-anim]:not([data-court-ready])').forEach((el) => {
 		el.dataset.courtReady = '';
-		applyWristCase(el);
 		setup(el);
 	});
 }

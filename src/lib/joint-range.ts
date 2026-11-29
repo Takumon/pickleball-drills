@@ -51,7 +51,9 @@ export const JOINT_RANGES: Record<JointKey, { label: string; min: number; max: n
 	ankle: { label: '足首', min: -40, max: 20, pos: '背屈', neg: '底屈', what: '足首（背屈 +、底屈 −）' },
 	trunk: { label: '上体', min: -25, max: 40, pos: '前へ', neg: '後ろへ', what: '上体の傾き（前へ +、後ろへ −）' },
 };
-export const JOINT_ORDER: JointKey[] = ['shoulder', 'elbow', 'wrist', 'trunk', 'hip', 'knee', 'ankle'];
+/** 足首を測るか（いったん測らない。書き手と決めた 2026-11-29） */
+export const CHECK_ANKLE = false;
+export const JOINT_ORDER: JointKey[] = ['shoulder', 'elbow', 'wrist', 'trunk', 'hip', 'knee', ...(CHECK_ANKLE ? (['ankle'] as const) : [])];
 
 /** 体の寸法（lib/side-figure.ts と同じ値。身長 5.58ft に対する割合） */
 const H = 5.58;
@@ -224,7 +226,8 @@ export function measureSide(s: SideShape): SideMeasure | undefined {
 		const legOf = same ? undefined : L.which;
 		readings.push({ joint: 'hip', leg: legOf, value: thigh, rel: wrap(thigh + lean), center: hip, seg: [L.knee, hip], ref: down });
 		readings.push({ joint: 'knee', leg: legOf, value: wrap(thigh - shank), center: L.knee, seg: [hip, L.knee, L.ankle] });
-		if (L.foot && L.toe) {
+		// 足首は測らない（書き手と決めた 2026-11-29: この図の見せ方では足首は大事でないので、いったん無視する。靴は地面と平行のまま）
+		if (CHECK_ANKLE && L.foot && L.toe) {
 			const up2 = sub(L.knee, L.ankle);
 			const cos = (up2[0] * L.foot[0] + up2[1] * L.foot[1]) / ((len(up2) || 1) * (len(L.foot) || 1));
 			const between = Math.acos(Math.max(-1, Math.min(1, cos))) * DEG;

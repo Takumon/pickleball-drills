@@ -10,7 +10,7 @@
  * 最初の1周は流し（ループで最初の手へ戻るつなぎも測るため）、2周目の最初の手から最後の手の終わり（最初の手へ戻るつなぎを含む）までを測る。
  * 同じ手・同じ人・同じ関節で続けて外れたこまは、いちばん外れたこまの1枚にまとめる。
  *
- * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=1（開いたらすぐ測る）
+ * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=0（開いても測らない。既定は開いたらすぐ測る）
  */
 ---
 
@@ -33,6 +33,16 @@
 	</div>
 	<section id="jc-list"></section>
 	<section id="jc-legend-list"></section>
+	<section class="jc-pick" id="jc-pick" hidden>
+		<h3>「直す」にチェックした場面</h3>
+		<p>切り抜きごとの「直す」にチェックを付けてから、画面の下の「コピー」を押して Claude に貼ってください（チェックはこの端末に覚えます）。</p>
+		<textarea id="jc-picked" rows="6" readonly></textarea>
+	</section>
+	<div class="jc-bar" id="jc-bar" hidden>
+		<span id="jc-count">直す 0件</span>
+		<button type="button" id="jc-copy">コピー</button>
+		<span id="jc-copied" class="status"></span>
+	</div>
 	<div class="stage" id="jc-stage" aria-hidden="true"></div>
 </div>
 
@@ -390,6 +400,32 @@
 		out.splice(0, out.length, ...best.values());
 	}
 
+	/** 「直す」にチェックした場面（この端末に覚える。読めないときは覚えない） */
+	const PICK_KEY = 'joint-check-fix';
+	function picked(): Set<string> {
+		try {
+			return new Set(JSON.parse(localStorage.getItem(PICK_KEY) ?? '[]') as string[]);
+		} catch {
+			return new Set();
+		}
+	}
+	function savePicked(set: Set<string>) {
+		try {
+			localStorage.setItem(PICK_KEY, JSON.stringify([...set]));
+		} catch {}
+	}
+	/** チェックした場面を、貼りつけやすい文にする（並んでいる順） */
+	function showPicked() {
+		const boxes = [...document.querySelectorAll<HTMLInputElement>('.jc-fix input:checked')];
+		$('jc-pick').hidden = false;
+		$('jc-bar').hidden = false;
+		$('jc-count').textContent = `直す ${boxes.length}件`;
+		$('jc-copied').textContent = '';
+		$<HTMLTextAreaElement>('jc-picked').value = boxes.length
+			? `可動域のチェックで「直す」にした場面（${boxes.length}件）:\n` + boxes.map((b, i) => `${i + 1}. ${b.dataset.text}`).join('\n')
+			: '（まだチェックがありません）';
+	}
+
 	/** 切り抜き1枚 */
 	function card(h: Hit) {
 		const fig = document.createElement('figure');
@@ -410,6 +446,26 @@
 		const where = h.kind === 'legend' ? `${h.diagram}・${h.role}` : `${h.diagram}・${h.step ? `${h.step}手目（全${h.steps}手）・手の始まりから ${(h.t / 1000).toFixed(2)}秒` : ''}・${h.person}${h.role ? `（${h.role}）` : ''}`;
 		cap.innerHTML = `<b>${jointName(h)} ${formatAngle(h.joint, h.value)}</b> <span class="ex">範囲 ${formatRange(h.joint)} から ${Math.round(h.excess)}° 外れ</span>${h.rel !== undefined ? `<span class="rel">上体に対しては ${Math.round(h.rel)}°</span>` : ''}<span class="where">${h.kind === 'legend' ? '' : `<a href="${h.href}" target="_blank">${h.drillId}</a> `}${where}</span><span class="all">${h.all}</span>`;
 		fig.appendChild(cap);
+		// 「直す」のチェック（書き手の指示 2026-11-29: 見てチェックを付け、結果をまとめてコピーする）
+		const key = [h.drillId, h.diagram, h.step ?? '', h.person, h.joint, h.leg ?? ''].join('|');
+		const text = `${h.kind === 'legend' ? '図の見方' : h.drillId}・${where}／${jointName(h)} ${formatAngle(h.joint, h.value)}（範囲 ${formatRange(h.joint)} から ${Math.round(h.excess)}° 外れ）`;
+		const pick = document.createElement('label');
+		pick.className = 'jc-fix';
+		pick.innerHTML = `<input type="checkbox" /> 直す`;
+		const box = pick.querySelector('input')!;
+		box.dataset.key = key;
+		box.dataset.text = text;
+		box.checked = picked().has(key);
+		fig.classList.toggle('picked', box.checked);
+		box.addEventListener('change', () => {
+			const set = picked();
+			if (box.checked) set.add(key);
+			else set.delete(key);
+			savePicked(set);
+			fig.classList.toggle('picked', box.checked);
+			showPicked();
+		});
+		fig.insertBefore(pick, fig.firstChild);
 		// 大きさは、のちに画面に入れてから決める（getBBox は画面に入れてから測れる）
 		requestAnimationFrame(() => fit(svg, outer, rot, h));
 		return fig;
@@ -474,6 +530,7 @@
 			</tbody></table>`;
 		// 絞り込み
 		$('jc-filters').hidden = false;
+		requestAnimationFrame(showPicked);
 		$('jc-joint-filters').innerHTML = JOINT_ORDER.map((j) => `<label><input type="checkbox" data-jf="${j}" checked /> ${JOINT_RANGES[j].label}</label>`).join(' ');
 		// 一覧: ドリル → 図 → 切り抜き
 		const list = $('jc-list');
@@ -519,6 +576,16 @@
 		document.querySelectorAll<HTMLElement>('#jc-list > section').forEach((s) => (s.hidden = !s.querySelector('.jc-card:not([hidden])')));
 	}
 	$('jc-filters').addEventListener('change', applyFilter);
+	$('jc-copy').addEventListener('click', async () => {
+		const ta = $<HTMLTextAreaElement>('jc-picked');
+		try {
+			await navigator.clipboard.writeText(ta.value);
+			$('jc-copied').textContent = 'コピーしました';
+		} catch {
+			ta.select();
+			$('jc-copied').textContent = '選択しました。⌘C でコピーしてください';
+		}
+	});
 
 	async function run() {
 		const btn = $<HTMLButtonElement>('jc-run');
@@ -555,7 +622,8 @@
 		const q = new URLSearchParams(location.search);
 		if (q.get('only')) $<HTMLInputElement>('jc-only').value = q.get('only')!;
 		if (q.get('legend') === '0') $<HTMLInputElement>('jc-legend').checked = false;
-		if (q.get('auto') === '1') void run();
+		// 開いたらすぐ測り、外れた場面の切り抜きを全部並べる（書き手の指示 2026-11-29。&auto=0 で止める）
+		if (q.get('auto') !== '0') void run();
 	}
 </script>
 
@@ -673,5 +741,44 @@
 		overflow: visible;
 		pointer-events: none;
 		opacity: 0.6;
+	}
+	.jc-fix {
+		display: flex;
+		gap: 0.35rem;
+		align-items: center;
+		font-weight: 700;
+		font-size: 0.9rem;
+		padding: 0.2rem 0.4rem;
+	}
+	.jc-card.picked {
+		outline: 3px solid #c0392b;
+	}
+	.jc-pick {
+		padding: 0.5rem 0 4rem;
+	}
+	/* 画面の下に小さく残る帯: チェックした数とコピーのボタン */
+	.jc-bar {
+		position: sticky;
+		bottom: 0.5rem;
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		width: fit-content;
+		margin-left: auto;
+		padding: 0.35rem 0.7rem;
+		border-radius: 999px;
+		background: var(--sl-color-bg, #fff);
+		border: 1px solid var(--sl-color-gray-5, #ccc);
+		box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+		z-index: 2;
+		font-size: 0.9rem;
+	}
+	.jc-bar[hidden] {
+		display: none;
+	}
+	.jc-pick textarea {
+		width: 100%;
+		font-size: 0.8rem;
+		margin-top: 0.4rem;
 	}
 </style>

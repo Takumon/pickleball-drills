@@ -44,9 +44,56 @@ export function spotPoint(name: string): [number, number] | undefined {
  * - line: 次に打つ相手が正面（同じ側の半面。ストレート）なら、基本の位置から外（自分の側のサイドライン寄り）へ寄る幅（ft。約60cm）。
  *   記事の目安は約45cm だが、gam002 で C を約60cm 寄せた形を見て、書き手が「ちょうどいい」と決めた（2026-11-29）
  * - middle: 次に打つ相手が斜め（クロス）のときと、球が味方へ飛ぶ（味方が受けて次に打つ）ときに、基本の位置から真ん中へ寄る幅（ft。約30cm）
+ * 柔らかい球が飛ぶ手（SHOT_PACE が soft）で使う。速い球が飛ぶ手では FAST_COVER を使う。
  * 動きは content.config.ts の図の読み込みでコードが足す（データには書かない）
  */
 export const DINK_COVER = { line: 2, middle: 1 } as const;
+/**
+ * 速い球が飛ぶ手（SHOT_PACE が fast。スピードアップ・パンチの打ち合いなど）で、1手のあいだに寄れる幅（ft）。
+ * 速い球が続けて来るときは動く時間がないので、移動はディンクの打ち合いより少なくする（書き手の指摘 2026-11-29）。
+ * 寄る向き（正面なら外、斜めや味方なら真ん中。打った人も寄る）はディンクのときと同じにする。DINK_COVER で決まる寄る先へ向かって、
+ * その手が始まったときの位置からこの幅までだけ動き、寄る先は越えない。ディンクで外へ寄った所から速い球の手に入っても、
+ * 1手で寄る先まで戻らず、少しずつ寄る。
+ * - line: 約15cm、middle: 約8cm（DINK_COVER の4分の1）。速い球（60〜70km/h）はディンク（25km/h）の2〜3倍の速さで届き、
+ *   そのあいだにできるのは構え直しの小さな足の踏みかえぐらいなので、ディンクの4分の1にした
+ */
+export const FAST_COVER = { line: 0.5, middle: 0.25 } as const;
+/**
+ * 打球の種類ごとの球の速さの分け方。立ち位置の寄りの幅を決めるのに使う（soft: DINK_COVER、fast: FAST_COVER）。
+ * soft は球が飛ぶあいだに動く時間がある球（ディンクの仲間・リセット・ドロップ・ロブ）、fast は動く時間がない球。
+ * shotSpeedKmh とそろえてある（soft は 31km/h 以下、fast は 40km/h 以上）。迷ったもの:
+ * - shortHop: 速い球を足元で弾んだ直後に取る打ち方だが、打った球はキッチンへ落とす柔らかい球（20km/h）なので soft
+ * - rollDink: ディンクの仲間でいちばん速い（31km/h）が、山なりにキッチンへ落とす球なので soft
+ * - lob: 球は速くないうえに高く上がって時間がかかる（30km/h）ので soft（下がる人の動きはデータの move で書く）
+ * - block: 速い球の勢いを面で止めて返す球で、速い打ち合いの中で打つ（40km/h）ので fast
+ * - flick: 手首で速く払うスピードアップの仲間（65km/h）なので fast
+ * - serve・return: ベースラインから打つ速い球（50km/h）なので fast（キッチン付近に2人いる側は、ふつうはない）
+ */
+export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
+	dink: 'soft',
+	rollDink: 'soft',
+	sliceDink: 'soft',
+	dinkTrap: 'soft',
+	sliceDinkTrap: 'soft',
+	shortHop: 'soft',
+	volleyDink: 'soft',
+	volleyTrap: 'soft',
+	reset: 'soft',
+	resetTrap: 'soft',
+	drop: 'soft',
+	lob: 'soft',
+	speedup: 'fast',
+	flick: 'fast',
+	punch: 'fast',
+	block: 'fast',
+	roll: 'fast',
+	drive: 'fast',
+	smash: 'fast',
+	serve: 'fast',
+	return: 'fast',
+};
+/** 速い球か（SHOT_PACE が fast）。move は球ではないので false */
+export const isFastShot = (t: string): boolean => (SHOT_PACE as Record<string, string>)[t] === 'fast';
 /** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */
 const KITCHEN_DEPTHS = ['netSide', 'inKitchen', 'kitchen', 'kitchenBack'] as const;
 export function nearKitchen(y: number): boolean {

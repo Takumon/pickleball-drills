@@ -16,6 +16,13 @@ const drillCount = (code) => {
 export default defineConfig({
 	site: 'https://takumon.github.io',
 	base: '/pickleball-drills',
+	vite: {
+		server: {
+			// エージェントの作業ツリー（.claude/worktrees/）は見張らない。そこでのビルドや設定の変更で、
+			// 手元の開発サーバーが読み込み直しをして、ページが開けなくなったことがある（2026-11-29）
+			watch: { ignored: ['**/.claude/worktrees/**'] },
+		},
+	},
 	integrations: [
 		// ビルダー（/builder/）の画面部品にだけ使う
 		preact(),

@@ -1,0 +1,677 @@
+---
+/**
+ * 関節の可動域のチェック（開発用。src/content/docs/dev/joints.mdx の draft: true のページから使う。本番のビルドには入らない）:
+ * 全部のドリルの全部の図（メイン・派生形・もしもの場面）のアニメーションを1周ずつ再生しながら、毎こま、横から見た図の人の
+ * 関節の角度を測り（src/lib/joint-range.ts）、人の動く範囲から外れた場面を「切り抜き」にして並べる（書き手の希望 2026-11-29）。
+ * 図の見方のページのカード（構えと振り、ホームポジション）も測る。範囲に寄せる直しはしない（見つけるだけ）。
+ *
+ * 再生のしかた: 各ドリルのページを画面の隅の小さな枠（iframe）で開き、枠の中の時計（requestAnimationFrame・setTimeout・
+ * performance.now）を作り物に置きかえて、1こま 1/60 秒ずつ進める。こまを飛ばさずに全部のこまを測れ、実際の時間を待たない。
+ * 最初の1周は流し（ループで最初の手へ戻るつなぎも測るため）、2周目の最初の手から最後の手の終わり（最初の手へ戻るつなぎを含む）までを測る。
+ * 同じ手・同じ人・同じ関節で続けて外れたこまは、いちばん外れたこまの1枚にまとめる。
+ *
+ * URL の引数: ?only=gam002,dnk001（そのドリルだけ）、&legend=0（図の見方を測らない）、&auto=1（開いたらすぐ測る）
+ */
+---
+
+<div class="joint-check not-content">
+	<p class="lead">
+		横から見た図の人の関節が、人の動く範囲（<code>src/lib/joint-range.ts</code> の <code>JOINT_RANGES</code>）から外れる場面を集めます。「チェック」を押すと、全部のドリルのアニメーションを1周ずつ測ります（数十秒〜数分）。切り抜きでは人を立てて（上が頭、右か左が前）描き、外れた関節に赤い丸と線を付けています。灰色の破線は角度を測る基準（真下・真上）です。
+	</p>
+	<div class="bar">
+		<button type="button" id="jc-run">チェック</button>
+		<label>ドリルの ID（空なら全部）<input id="jc-only" placeholder="例: gam002 dnk001" /></label>
+		<label><input type="checkbox" id="jc-legend" checked /> 図の見方のカードも測る</label>
+		<span id="jc-status" class="status"></span>
+	</div>
+	<table class="ranges" id="jc-ranges"></table>
+	<section id="jc-summary"></section>
+	<div class="filters" id="jc-filters" hidden>
+		<span>関節:</span>
+		<span id="jc-joint-filters"></span>
+		<label>外れた量 <select id="jc-min"><option value="0">すべて</option><option value="5">5°以上</option><option value="10">10°以上</option><option value="20">20°以上</option></select></label>
+	</div>
+	<section id="jc-list"></section>
+	<section id="jc-legend-list"></section>
+	<div class="stage" id="jc-stage" aria-hidden="true"></div>
+</div>
+
+<script>
+	import { excessOf, formatAngle, formatRange, jointName, JOINT_ORDER, JOINT_RANGES, measureSide, type JointKey, type JointReading, type Pt, type SideShape } from '../../lib/joint-range';
+
+	const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+	const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+	const FRAME_MS = 1000 / 60;
+	/** 数値の誤差で外れに数えないための余裕（度） */
+	const TOL = 0.5;
+	const RED = '#d62828';
+
+	type Hit = {
+		kind: 'anim' | 'still' | 'legend';
+		drillId: string;
+		drillTitle: string;
+		href: string;
+		diagram: string;
+		step?: number;
+		steps?: number;
+		person: string;
+		role: string;
+		joint: JointKey;
+		leg?: 'near' | 'far';
+		value: number;
+		excess: number;
+		rel?: number;
+		t: number;
+		reading: JointReading;
+		all: string;
+		k: number;
+		groundX?: number;
+		clone: Element;
+	};
+
+	// 範囲の表
+	{
+		const t = $<HTMLTableElement>('jc-ranges');
+		t.innerHTML = `<thead><tr><th>関節</th><th>測る角度</th><th>許す範囲</th></tr></thead><tbody>${JOINT_ORDER.map((j) => `<tr><td>${JOINT_RANGES[j].label}</td><td>${JOINT_RANGES[j].what}</td><td>${formatRange(j)}</td></tr>`).join('')}</tbody>`;
+	}
+
+	/** 枠の中の時計を作り物に置きかえる（こまを1つずつ進める） */
+	function installClock(w: Window & typeof globalThis) {
+		const realCaf = w.cancelAnimationFrame.bind(w);
+		const realCT = w.clearTimeout.bind(w);
+		let vt = w.performance.now();
+		let seq = 1e9;
+		const rafs = new Map<number, FrameRequestCallback>();
+		const timers = new Map<number, { at: number; cb: () => void }>();
+		w.requestAnimationFrame = (cb: FrameRequestCallback) => {
+			rafs.set(++seq, cb);
+			return seq;
+		};
+		w.cancelAnimationFrame = (id: number) => {
+			if (!rafs.delete(id)) realCaf(id);
+		};
+		(w as any).setTimeout = (cb: unknown, ms = 0, ...args: unknown[]) => {
+			timers.set(++seq, { at: vt + Math.max(0, Number(ms) || 0), cb: typeof cb === 'function' ? () => cb(...args) : () => {} });
+			return seq;
+		};
+		(w as any).clearTimeout = (id: number) => {
+			if (!timers.delete(id)) realCT(id);
+		};
+		Object.defineProperty(w.performance, 'now', { configurable: true, value: () => vt });
+		const step = () => {
+			vt += FRAME_MS;
+			for (let guard = 0; guard < 1000; guard++) {
+				let best: [number, { at: number; cb: () => void }] | undefined;
+				for (const e of timers) if (e[1].at <= vt && (!best || e[1].at < best[1].at)) best = e;
+				if (!best) break;
+				timers.delete(best[0]);
+				try {
+					best[1].cb();
+				} catch (e) {
+					console.error(e);
+				}
+			}
+			const list = [...rafs.values()];
+			rafs.clear();
+			for (const cb of list)
+				try {
+					cb(vt);
+				} catch (e) {
+					console.error(e);
+				}
+		};
+		return { step, now: () => vt };
+	}
+
+	/** 線の両端（線の transform を当てた座標） */
+	const ends = (el: SVGLineElement | null): [Pt, Pt] | undefined => {
+		if (!el) return undefined;
+		const n = (a: string) => Number(el.getAttribute(a));
+		const p: [Pt, Pt] = [
+			[n('x1'), n('y1')],
+			[n('x2'), n('y2')],
+		];
+		const m = el.transform?.baseVal?.consolidate()?.matrix;
+		return m ? (p.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]) as [Pt, Pt]) : p;
+	};
+	/** 1人分の描いてある形を読む */
+	function readShape(g: Element): SideShape {
+		const a = (sel: string, at: string) => g.querySelector(sel)?.getAttribute(at) ?? '';
+		const grip = ends(g.querySelector<SVGLineElement>('.side-grip'));
+		const face = ends(g.querySelector<SVGLineElement>('.side-paddle'));
+		return {
+			torso: a('.side-torso', 'd'),
+			lower: a('.side-lower', 'd'),
+			lower2: a('.side-lower2', 'd'),
+			shoe: a('.side-shoe', 'points'),
+			shoe2: a('.side-shoe2', 'points'),
+			upperArm: a('.side-upperarm-shape', 'd'),
+			forearm: a('.side-forearm-shape', 'd'),
+			paddle: grip && face ? { butt: grip[0], faceStart: grip[1], tip: face[1] } : undefined,
+		};
+	}
+	const allText = (rs: JointReading[]) =>
+		rs.map((r) => `${jointName(r)} ${r.skip ? '測らない' : formatAngle(r.joint, r.value)}${r.rel !== undefined ? `（上体に対して ${Math.round(r.rel)}°）` : ''}`).join('、');
+
+	/** 切り抜きの色: 測る枠の中の見え方（計算した色）を、写した形に直接書く */
+	const STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'stroke-opacity', 'display'];
+	function makeCloner(w: Window) {
+		const cache = new Map<string, string>();
+		return (g: Element) => {
+			const clone = g.cloneNode(true) as Element;
+			clone.removeAttribute('transform');
+			const src = [...g.querySelectorAll('*')];
+			const dst = [...clone.querySelectorAll('*')];
+			src.forEach((el, i) => {
+				const key = `${g.getAttribute('class')}|${el.getAttribute('class')}|${el.tagName}`;
+				let css = cache.get(key);
+				if (css === undefined) {
+					const cs = w.getComputedStyle(el);
+					css = STYLE_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';');
+					cache.set(key, css);
+				}
+				dst[i]?.setAttribute('style', css);
+			});
+			return clone;
+		};
+	}
+
+	/** 枠を作ってページを開く */
+	async function openFrame(url: string): Promise<HTMLIFrameElement> {
+		const stage = $('jc-stage');
+		const f = document.createElement('iframe');
+		f.style.cssText = 'position:absolute;top:0;left:0;width:400px;height:16000px;border:0;transform-origin:0 0;transform:scale(0.03)';
+		stage.appendChild(f);
+		await new Promise<void>((res) => {
+			f.onload = () => res();
+			f.src = url;
+		});
+		// 中身の高さに合わせ、全部の図が画面の隅の枠に見えるように縮める（見えていないとアニメーションが止まるため）
+		const h = Math.max(800, (f.contentDocument?.documentElement.scrollHeight ?? 16000) + 200);
+		f.style.height = `${h}px`;
+		f.style.transform = `scale(${460 / h})`;
+		await sleep(600);
+		return f;
+	}
+
+	type Run = { hit: Hit; last: number };
+	/** 外れたこまを、同じ場面・同じ関節で続くものにまとめる道具 */
+	function tracker(out: Hit[], cloneOf: (g: Element) => Element) {
+		const runs = new Map<string, Run>();
+		let frameNo = 0;
+		return {
+			tick: () => frameNo++,
+			see: (key: string, g: Element, rs: JointReading[], k: number, base: Omit<Hit, 'joint' | 'leg' | 'value' | 'excess' | 'rel' | 'reading' | 'all' | 'k' | 'clone'>) => {
+				for (const r of rs) {
+					if (r.skip) continue;
+					const ex = excessOf(r.joint, r.value);
+					if (ex.excess <= TOL) continue;
+					const id = `${key}|${r.joint}|${r.leg ?? ''}`;
+					const run = runs.get(id);
+					const cont = run && run.last >= frameNo - 1;
+					if (cont && ex.excess <= run.hit.excess) {
+						run.last = frameNo;
+						continue;
+					}
+					const hit: Hit = { ...base, joint: r.joint, leg: r.leg, value: ex.value, excess: ex.excess, rel: r.rel, reading: r, all: allText(rs), k, clone: cloneOf(g) };
+					if (cont) {
+						Object.assign(run.hit, hit);
+						run.last = frameNo;
+					} else {
+						runs.set(id, { hit, last: frameNo });
+						out.push(hit);
+					}
+				}
+			},
+		};
+	}
+
+	/** 図の種類の名前（メイン・派生形・もしもの場面） */
+	function diagramName(el: Element) {
+		const sit = el.closest('.situation');
+		if (sit) return `もしもの場面「${sit.querySelector('.sit-head')?.textContent?.trim() ?? ''}」`;
+		const panel = el.closest<HTMLElement>('.vs-panel');
+		if (panel) {
+			const sw = panel.closest<HTMLElement>('[data-variant-switch]');
+			const key = panel.dataset.v ?? '';
+			const name = sw?.querySelector(`button[data-v="${key}"]`)?.textContent?.trim() ?? key;
+			return `派生形「${name}」${sw?.dataset.default === key ? '（初めに出る図）' : ''}`;
+		}
+		return 'メイン';
+	}
+
+	/** 手の中の人の役（打つ人・次に打つ人・動く人） */
+	function rolesOf(frames: SVGSVGElement[], fi: number) {
+		const f = frames[fi];
+		const next = frames[fi + 1] ?? frames[0];
+		const balls = [...f.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')];
+		const moves = [...f.querySelectorAll<SVGPathElement>('path[data-kind="move"]')];
+		const hit = new Set(balls.map((b) => b.dataset.hitter));
+		const prep = new Set([...next.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].map((b) => b.dataset.hitter));
+		return (id: string) => {
+			const out: string[] = [];
+			if (hit.has(id)) out.push(`打つ人（${balls.find((b) => b.dataset.hitter === id)?.dataset.type ?? ''}）`);
+			const m = moves.find((x) => x.dataset.player === id);
+			if (m) out.push(m.dataset.run !== undefined ? '走って下がる人' : '動く人');
+			if (prep.has(id)) out.push(`次の手で打つ人（${[...next.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].find((b) => b.dataset.hitter === id)?.dataset.type ?? ''}）`);
+			return out.length ? out.join('・') : '待つ人';
+		};
+	}
+
+	/** ドリル1つを測る */
+	async function measureDrill(path: string, out: Hit[]) {
+		const href = `${BASE}/drills/${path}/`;
+		const f = await openFrame(href);
+		const w = f.contentWindow as Window & typeof globalThis;
+		const doc = f.contentDocument!;
+		const drillId = path.split('/')[1];
+		const drillTitle = doc.querySelector('h1')?.textContent?.trim() ?? '';
+		const cloneOf = makeCloner(w);
+		const tr = tracker(out, cloneOf);
+		// 止まった図（1手だけの図）
+		doc.querySelectorAll('figure.court').forEach((court, ci) => {
+			if (court.querySelector('[data-court-anim]')) return;
+			court.querySelectorAll('.side-person').forEach((g, pi) => {
+				const m = measureSide(readShape(g));
+				if (!m) return;
+				tr.see(`still${ci}|${pi}`, g, m.readings, m.k, { kind: 'still', drillId, drillTitle, href, diagram: `${diagramName(court)}（止まった図）`, person: `${pi + 1}人目`, role: '', t: 0 });
+			});
+			tr.tick();
+		});
+		const clock = installClock(w);
+		const anims = [...doc.querySelectorAll<HTMLElement>('[data-court-anim]')].map((el, idx) => {
+			const frames = [...el.querySelectorAll<SVGSVGElement>('svg.frame')];
+			return { el, idx, frames, n: frames.length, fi: -1, phase: 'warm' as 'warm' | 'measure' | 'done', seenLast: false, stepStart: 0, start: 0, diagram: diagramName(el), roles: new Map<number, (id: string) => string>() };
+		});
+		// 一度止めてから、作り物の時計で最初の手から再生し直す
+		for (const a of anims) {
+			const toggle = a.el.querySelector<HTMLButtonElement>('[data-act="toggle"]');
+			if (toggle && !toggle.classList.contains('paused')) toggle.click();
+			a.el.querySelector<HTMLButtonElement>('[data-step-dot="0"]')?.click();
+			toggle?.click();
+			a.start = clock.now();
+		}
+		const LIMIT_MS = 240000;
+		const t0 = clock.now();
+		while (anims.some((a) => a.phase !== 'done') && clock.now() - t0 < LIMIT_MS) {
+			for (let i = 0; i < 90; i++) {
+				clock.step();
+				tr.tick();
+				const now = clock.now();
+				for (const a of anims) {
+					if (a.phase === 'done') continue;
+					const fi = a.frames.findIndex((fr) => fr.style.display !== 'none');
+					if (fi < 0) continue;
+					if (fi !== a.fi) {
+						a.fi = fi;
+						a.stepStart = now;
+					}
+					if (a.n <= 1) {
+						// 1手だけ: 始めから 8 秒（ループを含む）
+						a.phase = now - a.start < 8000 ? 'measure' : 'done';
+					} else if (a.phase === 'warm') {
+						if (fi === a.n - 1) a.seenLast = true;
+						else if (a.seenLast && fi === 0) {
+							a.phase = 'measure';
+							a.seenLast = false;
+						}
+					} else {
+						if (fi === a.n - 1) a.seenLast = true;
+						else if (a.seenLast && fi === 0) a.phase = 'done';
+					}
+					if (a.phase !== 'measure') continue;
+					let role = a.roles.get(fi);
+					if (!role) a.roles.set(fi, (role = rolesOf(a.frames, fi)));
+					for (const g of a.frames[fi].querySelectorAll<HTMLElement>('[data-side-player]')) {
+						const m = measureSide(readShape(g));
+						if (!m) continue;
+						const pid = g.dataset.sidePlayer ?? '';
+						const input = JSON.parse(g.dataset.poseInput ?? '{}');
+						tr.see(`${a.idx}|${fi}|${pid}`, g, m.readings, m.k, {
+							kind: 'anim',
+							drillId,
+							drillTitle,
+							href,
+							diagram: a.diagram,
+							step: fi + 1,
+							steps: a.n,
+							person: pid,
+							role: role(pid),
+							t: Math.round(now - a.stepStart),
+							groundX: input.x0,
+						});
+					}
+				}
+			}
+			await sleep(0);
+		}
+		const unfinished = anims.filter((a) => a.phase !== 'done').map((a) => a.diagram);
+		f.remove();
+		return unfinished;
+	}
+
+	/** 図の見方のカードを測る（止まった形と、振りの動き 3 周ぶん） */
+	async function measureLegend(out: Hit[]) {
+		const href = `${BASE}/legend/`;
+		const f = await openFrame(href);
+		const w = f.contentWindow as Window & typeof globalThis;
+		const doc = f.contentDocument!;
+		const tr = tracker(out, makeCloner(w));
+		const cards = [...doc.querySelectorAll<HTMLElement>('.stroke-card')];
+		const look = (now: number) => {
+			cards.forEach((card, ci) => {
+				const g = card.querySelector('.side-person');
+				if (!g) return;
+				const m = measureSide(readShape(g));
+				if (!m) return;
+				const name = [...card.querySelectorAll('figcaption > *')].map((e) => e.textContent?.trim()).filter(Boolean).join(' ');
+				tr.see(`legend${ci}`, g, m.readings, m.k, { kind: 'legend', drillId: '図の見方', drillTitle: '', href, diagram: `カード「${name}」`, person: '', role: card.dataset.home ? 'ホームポジション（止まった形）' : '構えと振り', t: Math.round(now % 2400), groundX: 0 });
+			});
+			tr.tick();
+		};
+		const clock = installClock(w);
+		const t0 = clock.now();
+		look(0);
+		while (clock.now() - t0 < 7300) {
+			for (let i = 0; i < 60; i++) {
+				clock.step();
+				look(clock.now() - t0);
+			}
+			await sleep(0);
+		}
+		f.remove();
+		// カードは同じ動きを繰り返すので、カード・関節ごとに、いちばん外れた1枚だけを残す
+		const best = new Map<string, Hit>();
+		for (const h of out) {
+			const key = `${h.diagram}|${h.joint}|${h.leg ?? ''}`;
+			if ((best.get(key)?.excess ?? -1) < h.excess) best.set(key, h);
+		}
+		out.splice(0, out.length, ...best.values());
+	}
+
+	/** 切り抜き1枚 */
+	function card(h: Hit) {
+		const fig = document.createElement('figure');
+		fig.className = 'jc-card';
+		fig.dataset.joint = h.joint;
+		fig.dataset.excess = String(h.excess);
+		const NS = 'http://www.w3.org/2000/svg';
+		const svg = document.createElementNS(NS, 'svg');
+		const outer = document.createElementNS(NS, 'g');
+		const rot = document.createElementNS(NS, 'g');
+		rot.setAttribute('transform', 'rotate(-90)');
+		svg.appendChild(outer);
+		outer.appendChild(rot);
+		const clone = document.adoptNode(h.clone);
+		rot.appendChild(clone);
+		fig.appendChild(svg);
+		const cap = document.createElement('figcaption');
+		const where = h.kind === 'legend' ? `${h.diagram}・${h.role}` : `${h.diagram}・${h.step ? `${h.step}手目（全${h.steps}手）・手の始まりから ${(h.t / 1000).toFixed(2)}秒` : ''}・${h.person}${h.role ? `（${h.role}）` : ''}`;
+		cap.innerHTML = `<b>${jointName(h)} ${formatAngle(h.joint, h.value)}</b> <span class="ex">範囲 ${formatRange(h.joint)} から ${Math.round(h.excess)}° 外れ</span>${h.rel !== undefined ? `<span class="rel">上体に対しては ${Math.round(h.rel)}°</span>` : ''}<span class="where">${h.kind === 'legend' ? '' : `<a href="${h.href}" target="_blank">${h.drillId}</a> `}${where}</span><span class="all">${h.all}</span>`;
+		fig.appendChild(cap);
+		// 大きさは、のちに画面に入れてから決める（getBBox は画面に入れてから測れる）
+		requestAnimationFrame(() => fit(svg, outer, rot, h));
+		return fig;
+	}
+	function fit(svg: SVGSVGElement, outer: SVGGElement, rot: SVGGElement, h: Hit) {
+		const NS = 'http://www.w3.org/2000/svg';
+		// 見える形だけの外枠（位置のデータだけを持つ腕の線 .side-upperarm・.side-arm は、混ぜている間は古い位置のままのため除く）。
+		// in: その要素の座標から、枠（within）の座標へ
+		const boxOf = (within: SVGGraphicsElement) => {
+			const inv = within.getCTM()?.inverse();
+			let b: { x0: number; y0: number; x1: number; y1: number } | undefined;
+			for (const e of rot.querySelectorAll<SVGGraphicsElement>('*')) {
+				if (e.matches('.side-upperarm, .side-arm, g') || getComputedStyle(e).display === 'none') continue;
+				const bb = e.getBBox();
+				const m = inv && e.getCTM() ? inv.multiply(e.getCTM()!) : undefined;
+				for (const [x, y] of [
+					[bb.x, bb.y],
+					[bb.x + bb.width, bb.y],
+					[bb.x, bb.y + bb.height],
+					[bb.x + bb.width, bb.y + bb.height],
+				]) {
+					const px = m ? m.a * x + m.c * y + m.e : x;
+					const py = m ? m.b * x + m.d * y + m.f : y;
+					b = b ? { x0: Math.min(b.x0, px), y0: Math.min(b.y0, py), x1: Math.max(b.x1, px), y1: Math.max(b.y1, py) } : { x0: px, y0: py, x1: px, y1: py };
+				}
+			}
+			return b ?? { x0: 0, y0: 0, x1: 1, y1: 1 };
+		};
+		const lb = boxOf(rot);
+		const local = { x: lb.x0, y: lb.y0, width: lb.x1 - lb.x0, height: lb.y1 - lb.y0 };
+		const s = 5.58 * h.k;
+		const el = (tag: string, attrs: Record<string, string | number>) => {
+			const e = document.createElementNS(NS, tag);
+			for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+			rot.appendChild(e);
+			return e;
+		};
+		if (h.groundX !== undefined && Number.isFinite(h.groundX)) el('line', { x1: h.groundX, y1: local.y - 0.1 * s, x2: h.groundX, y2: local.y + local.height + 0.1 * s, stroke: '#999', 'stroke-width': 0.008 * s });
+		const r = h.reading;
+		if (r.ref) el('line', { x1: r.center[0], y1: r.center[1], x2: r.center[0] + r.ref[0] * 0.3 * s, y2: r.center[1] + r.ref[1] * 0.3 * s, stroke: '#888', 'stroke-width': 0.01 * s, 'stroke-dasharray': `${0.03 * s} ${0.02 * s}` });
+		el('polyline', { points: r.seg.map((p) => p.join(',')).join(' '), fill: 'none', stroke: RED, 'stroke-width': 0.014 * s, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.85 });
+		el('circle', { cx: r.center[0], cy: r.center[1], r: 0.05 * s, fill: 'none', stroke: RED, 'stroke-width': 0.016 * s });
+		const ob = boxOf(outer);
+		const b = { x: ob.x0, y: ob.y0, width: ob.x1 - ob.x0, height: ob.y1 - ob.y0 };
+		const pad = 0.06 * s;
+		svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+	}
+
+	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+	/** 集計と一覧を描く */
+	function render(hits: Hit[], legendHits: Hit[], meta: { drills: number; unfinished: string[] }) {
+		const sum = $('jc-summary');
+		const byDrill = new Map<string, Hit[]>();
+		for (const h of hits) (byDrill.get(h.drillId) ?? byDrill.set(h.drillId, []).get(h.drillId)!).push(h);
+		const countRow = (hs: Hit[]) => JOINT_ORDER.map((j) => `<td>${hs.filter((h) => h.joint === j).length || ''}</td>`).join('');
+		const head = `<tr><th>ドリル</th><th>合計</th>${JOINT_ORDER.map((j) => `<th>${JOINT_RANGES[j].label}</th>`).join('')}</tr>`;
+		sum.innerHTML = `<h2>集計</h2><p>${meta.drills} ドリルを測りました。外れた場面は ${hits.length} 件（同じ手・同じ人・同じ関節で続けて外れたこまは1件）。図の見方のカードは ${legendHits.length} 件。${meta.unfinished.length ? `<br>1周を測りきれなかった図: ${esc(meta.unfinished.join('、'))}` : ''}</p>
+			<table class="sum"><thead>${head}</thead><tbody>
+			<tr class="total"><th>全部</th><td>${hits.length}</td>${countRow(hits)}</tr>
+			${[...byDrill].sort((a, b) => a[0].localeCompare(b[0])).map(([id, hs]) => `<tr><th><a href="#jc-${id}">${id}</a> <small>${esc(hs[0].drillTitle)}</small></th><td>${hs.length}</td>${countRow(hs)}</tr>`).join('')}
+			${legendHits.length ? `<tr class="total"><th>図の見方のカード</th><td>${legendHits.length}</td>${countRow(legendHits)}</tr>` : ''}
+			</tbody></table>`;
+		// 絞り込み
+		$('jc-filters').hidden = false;
+		$('jc-joint-filters').innerHTML = JOINT_ORDER.map((j) => `<label><input type="checkbox" data-jf="${j}" checked /> ${JOINT_RANGES[j].label}</label>`).join(' ');
+		// 一覧: ドリル → 図 → 切り抜き
+		const list = $('jc-list');
+		list.innerHTML = '<h2>外れた場面</h2>';
+		for (const [id, hs] of [...byDrill].sort((a, b) => a[0].localeCompare(b[0]))) {
+			const sec = document.createElement('section');
+			sec.id = `jc-${id}`;
+			sec.innerHTML = `<h3>${id} ${esc(hs[0].drillTitle)}（${hs.length}件）</h3>`;
+			const byDiagram = new Map<string, Hit[]>();
+			for (const h of hs) (byDiagram.get(h.diagram) ?? byDiagram.set(h.diagram, []).get(h.diagram)!).push(h);
+			for (const [d, ds] of byDiagram) {
+				const h4 = document.createElement('h4');
+				h4.textContent = `${d}（${ds.length}件）`;
+				sec.appendChild(h4);
+				const grid = document.createElement('div');
+				grid.className = 'grid';
+				ds.sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.person.localeCompare(b.person) || JOINT_ORDER.indexOf(a.joint) - JOINT_ORDER.indexOf(b.joint) || a.t - b.t).forEach((h) => grid.appendChild(card(h)));
+				sec.appendChild(grid);
+			}
+			list.appendChild(sec);
+		}
+		const ll = $('jc-legend-list');
+		ll.innerHTML = legendHits.length ? '<h2>図の見方のカード</h2>' : '';
+		if (legendHits.length) {
+			const grid = document.createElement('div');
+			grid.className = 'grid';
+			legendHits.sort((a, b) => a.diagram.localeCompare(b.diagram) || JOINT_ORDER.indexOf(a.joint) - JOINT_ORDER.indexOf(b.joint)).forEach((h) => grid.appendChild(card(h)));
+			ll.appendChild(grid);
+		}
+		applyFilter();
+	}
+	function applyFilter() {
+		const on = new Set([...document.querySelectorAll<HTMLInputElement>('[data-jf]')].filter((c) => c.checked).map((c) => c.dataset.jf));
+		const min = Number($<HTMLSelectElement>('jc-min').value);
+		document.querySelectorAll<HTMLElement>('.jc-card').forEach((c) => (c.hidden = !on.has(c.dataset.joint) || Number(c.dataset.excess) < min));
+		// 切り抜きが1枚も見えない図・ドリルは、見出しごと隠す
+		document.querySelectorAll<HTMLElement>('#jc-list .grid, #jc-legend-list .grid').forEach((g) => {
+			const empty = !g.querySelector('.jc-card:not([hidden])');
+			g.hidden = empty;
+			const h = g.previousElementSibling as HTMLElement | null;
+			if (h?.tagName === 'H4') h.hidden = empty;
+		});
+		document.querySelectorAll<HTMLElement>('#jc-list > section').forEach((s) => (s.hidden = !s.querySelector('.jc-card:not([hidden])')));
+	}
+	$('jc-filters').addEventListener('change', applyFilter);
+
+	async function run() {
+		const btn = $<HTMLButtonElement>('jc-run');
+		const status = $('jc-status');
+		btn.disabled = true;
+		const only = $<HTMLInputElement>('jc-only').value.split(/[\s,、]+/).filter(Boolean);
+		// ドリルの一覧: ドリル一覧のページ（/drills/）のリンクから集める（anim-check.js と同じ）
+		const html = await fetch(`${BASE}/drills/`).then((r) => (r.ok ? r.text() : ''));
+		const ids = new Set<string>();
+		for (const m of html.matchAll(/\/drills\/([a-z0-9]{3})\/([a-z0-9]{3}\d{3})\//g)) ids.add(`${m[1]}/${m[2]}`);
+		const list = [...ids].filter((p) => only.length === 0 || only.includes(p.split('/')[1])).sort();
+		const hits: Hit[] = [];
+		const legendHits: Hit[] = [];
+		const unfinished: string[] = [];
+		const started = performance.now();
+		for (const [i, p] of list.entries()) {
+			status.textContent = `測っています ${i + 1}/${list.length}: ${p}（外れ ${hits.length} 件）`;
+			const u = await measureDrill(p, hits);
+			unfinished.push(...u.map((d) => `${p.split('/')[1]} ${d}`));
+		}
+		if ($<HTMLInputElement>('jc-legend').checked) {
+			status.textContent = '図の見方のカードを測っています';
+			await measureLegend(legendHits);
+		}
+		status.textContent = `終わりました（${((performance.now() - started) / 1000).toFixed(0)}秒）`;
+		render(hits, legendHits, { drills: list.length, unfinished });
+		// 自動で読むとき用（切り抜きの形は除く）
+		const plain = (h: Hit) => ({ ...h, clone: undefined, reading: { center: h.reading.center, seg: h.reading.seg } });
+		(window as any).__jointCheck = { drills: list.length, unfinished, hits: hits.map(plain), legend: legendHits.map(plain) };
+		btn.disabled = false;
+	}
+	$('jc-run').addEventListener('click', () => void run());
+	{
+		const q = new URLSearchParams(location.search);
+		if (q.get('only')) $<HTMLInputElement>('jc-only').value = q.get('only')!;
+		if (q.get('legend') === '0') $<HTMLInputElement>('jc-legend').checked = false;
+		if (q.get('auto') === '1') void run();
+	}
+</script>
+
+<style is:global>
+	.joint-check {
+		--jc-line: color-mix(in srgb, currentColor 18%, transparent);
+	}
+	.joint-check .lead {
+		max-width: 60rem;
+	}
+	.joint-check .bar,
+	.joint-check .filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem 1rem;
+		align-items: center;
+		margin: 1rem 0;
+	}
+	.joint-check button {
+		font: inherit;
+		padding: 0.4rem 1.2rem;
+		border-radius: 0.4rem;
+		border: 1px solid var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+		cursor: pointer;
+	}
+	.joint-check button:disabled {
+		opacity: 0.5;
+	}
+	.joint-check input:not([type]),
+	.joint-check select {
+		font: inherit;
+		margin-left: 0.4rem;
+	}
+	.joint-check .status {
+		color: var(--sl-color-gray-3);
+	}
+	.joint-check table {
+		border-collapse: collapse;
+		font-size: 0.85rem;
+		margin: 0.5rem 0 1rem;
+		display: block;
+		overflow-x: auto;
+	}
+	.joint-check th,
+	.joint-check td {
+		border: 1px solid var(--jc-line);
+		padding: 0.2rem 0.5rem;
+		text-align: left;
+	}
+	.joint-check .sum td {
+		text-align: right;
+		min-width: 2.5rem;
+	}
+	.joint-check .sum tr.total {
+		font-weight: bold;
+	}
+	.joint-check h2 {
+		font-size: 1.3rem;
+		margin: 1.5rem 0 0.5rem;
+	}
+	.joint-check h3 {
+		font-size: 1.1rem;
+		margin: 1.5rem 0 0.3rem;
+	}
+	.joint-check h4 {
+		font-size: 0.95rem;
+		margin: 0.8rem 0 0.3rem;
+	}
+	.joint-check .grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+		gap: 0.6rem;
+	}
+	.joint-check .jc-card {
+		margin: 0;
+		border: 1px solid var(--jc-line);
+		border-radius: 0.4rem;
+		padding: 0.4rem;
+		background: var(--sl-color-bg);
+	}
+	.joint-check [hidden] {
+		display: none !important;
+	}
+	.joint-check .jc-card svg {
+		width: 100%;
+		height: 10rem;
+		display: block;
+		background: color-mix(in srgb, currentColor 4%, transparent);
+		border-radius: 0.3rem;
+	}
+	.joint-check .jc-card figcaption {
+		font-size: 0.75rem;
+		line-height: 1.4;
+		margin-top: 0.3rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.joint-check .jc-card figcaption b {
+		color: #d62828;
+		font-size: 0.85rem;
+	}
+	.joint-check .jc-card .all,
+	.joint-check .jc-card .rel {
+		color: var(--sl-color-gray-3);
+	}
+	.joint-check .stage {
+		position: fixed;
+		right: 4px;
+		bottom: 4px;
+		width: 14px;
+		height: 470px;
+		overflow: visible;
+		pointer-events: none;
+		opacity: 0.6;
+	}
+</style>

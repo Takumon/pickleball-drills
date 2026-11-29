@@ -118,11 +118,6 @@ const diagram = z.object({
 	}),
 	/** 共有のプレビュー画像に描く手（番号 n）。書かなければ決まりで選ぶ（src/lib/og.ts） */
 	ogSteps: z.array(z.number().int()).optional(),
-	/**
-	 * 打っていない間、上から見た人のパドルをボールへ向ける（試し。書き手の指示 2026-11-29。まず dnk003 だけで試す）。
-	 * 打ったあとは振り終わってから向け始め、次に打つ手では振りかぶりに合わせて元の構えへ戻す
-	 */
-	trackBall: z.boolean().default(false),
 }).refine(
 	// 番号（n）のある打球とない打球が混ざると、番号のない打球はどのコマにも入らず描かれない
 	(d) => d.shots.every((s) => s.n !== undefined) || d.shots.every((s) => s.n === undefined),

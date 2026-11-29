@@ -683,7 +683,7 @@ if (stillPanel) {
 <figure class:list={['court', { multi, still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
-			<div class="anim" data-court-anim data-track-ball={diagram.trackBall ? '' : undefined}>
+			<div class="anim" data-court-anim>
 				<div class="anim-stage">
 					{panels.map((pn, i) => (
 						<CourtFrame

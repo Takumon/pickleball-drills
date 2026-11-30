@@ -184,6 +184,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	smash: 'fast',
 	serve: 'fast',
 	return: 'fast',
+	// 手で投げる球（toss）: 山なりにゆっくり飛ぶ柔らかい球
+	toss: 'soft',
 };
 /**
  * バックハンドで打つのを基本にする打ち方（打ち方で決まるバック）。この打ち方を打つ人は受ける手も含めてバックの構えで描く
@@ -231,7 +233,11 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, 'front' | 'reach'>
 	smash: 'reach',
 	serve: 'reach',
 	return: 'reach',
+	// 手で投げる球（toss）は素手で投げるので、バックの構えにはならない（Court.astro の paddleOf は素手の人の構えを変えない）
+	toss: 'front',
 };
+/** 素手で投げる打ち方（パドルを持たない人 paddle: none だけが投げる。図の見方のカードも素手で描く） */
+export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss']);
 /** 速い球か（SHOT_PACE が fast）。move は球ではないので false */
 export const isFastShot = (t: string): boolean => (SHOT_PACE as Record<string, string>)[t] === 'fast';
 /** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */
@@ -329,6 +335,9 @@ export const shotLabels = {
 	smash: 'スマッシュ',
 	serve: 'サーブ',
 	return: 'リターン',
+	// 手で投げる（書き手 2026-12-01: リセットキャッチボール。rst001）: パドルを持たない人（paddle: none）が、両手を水をすくう形にして
+	// 球を乗せ、下半身の動きで下から前上へふわっと投げる。受ける人は下半身を落として、両手で勢いを吸収して受ける
+	toss: '手で投げる',
 	move: '人の動き',
 } as const;
 export type ShotType = keyof typeof shotLabels;
@@ -371,6 +380,7 @@ export const shotCurve: Record<ShotType, number> = {
 	block: 0,
 	roll: 0,
 	punch: 0,
+	toss: 0,
 	move: 0,
 };
 
@@ -404,6 +414,8 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	reset: 30,
 	lob: 30,
 	dink: 25,
+	// 手で投げる球: キッチンの中どうし（約3.4m）を、山なりにふわっと投げる（実際の空を飛ぶ時間 約0.8秒から）
+	toss: 12,
 	move: 12,
 };
 /** アニメーションをどれだけゆっくり再生するか（実際の何倍の時間をかけるか） */
@@ -460,13 +472,13 @@ export const heightLevels = {
 	thigh: { label: '太ももの高さ', note: 'サーブ・リターンの打点（サーブはおへそより下で打つ決まり）', ft: 2.4 },
 	underTape: { label: '白帯のちょい下', note: 'スピードアップの打点（ネットより少し低い球）', ft: 2.5 },
 	tape: { label: 'ネットの白帯', note: 'ネットの高さ', ft: 2.9 },
-	waist: { label: '腰の高さ', note: '腰より上のリセット・ボレーの打点', ft: 3.2 },
+	waist: { label: '腰の高さ', note: '腰より上のリセット・ボレーの打点。手で投げる・受ける高さ', ft: 3.2 },
 	overTape: { label: '白帯のちょい上', note: 'フリックの打点', ft: 3.3 },
 	// ディンクはネットぎりぎりを通さない（ネットにかけやすい）。ネットの上は余裕を持って通し、相手が打つところで低くなればよい（書き手の指摘、2026-11-28）
 	dinkArc: { label: '白帯の約30cm上', note: 'ディンク・ボレーディンク・リセットの頂点（打つ人の側で山になり、ネットを越えたら下がる）。ボレーの頂点（真ん中で山になる）', ft: 3.9 },
 	waistToShoulder: { label: '腰上〜肩下', note: 'ボレーの打点', ft: 4.0 },
 	head: { label: '肩より上・頭付近', note: '強めのボレーの打点', ft: 5.5 },
-	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップの頂点', ft: 6.0 },
+	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップ・手で投げる球の頂点', ft: 6.0 },
 	// 腕とパドルをいっぱいに伸ばして届く高さ（図の人で、パドルの面の真ん中が約 6.8ft まで届く。届かない高さにすると、面が球に当たらない）
 	overhead: { label: '頭より上', note: 'スマッシュの打点', ft: 6.7 },
 	highArc: { label: '頭のかなり上', note: '下がって打つボレーで、キッチンへ落とす球の頂点', ft: 10 },
@@ -523,6 +535,9 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	flick: { hit: 'overTape', peak: 'overTape' },
 	smash: { hit: 'overhead', peak: 'overhead' },
 	lob: { hit: 'belowWaist', peak: 'sky' },
+	// 手で投げる球（書き手 2026-12-01）: 腰の高さで手から離れ、ネットの上を余裕を持って越える山なり（白帯から上）で、相手の腰の高さで受ける
+	// （受ける高さは受けた人が次に打つ球の打点なので、キャッチボールでは投げる高さと同じ）
+	toss: { hit: 'waist', peak: 'aboveTape' },
 };
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
@@ -790,6 +805,8 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	// リターン（はるきコーチの動画「リターンの打ち方 3STEP」: 助走をつけて後ろから前に動きながら打つ、テイクバックは最小限、
 	// フォロースルーを前に大きく。よくない例は「テイクバックが大きい」）
 	return: { back: [-0.3, -0.8], follow: [1.4, 2.0], turn: [-30, 60], note: 'テイクバックは腰の横まで小さく、後ろから前へ動きながら、体の前の太ももの高さで打つ。フォロースルーは前へ大きく、腕を目標へ伸ばす' },
+	// 手で投げる（素手。動きは決めのポーズ keyPoses.toss で動かす。ここは「図の見方」の説明の文と、決めのポーズが使えないときの手の位置の振り）
+	toss: { back: [-1.2, -0.3], follow: [1.3, 0.6], turn: [0, 0], straight: true, note: '両手を水をすくう形にして球を乗せる。ひざを曲げて腰を落とした所から、ひざを伸ばしながら両手で下から前上へふわっと送り出す。腕では振らない' },
 };
 // トラップしてから打つ打ち方は、元の打ち方と同じ振り（説明だけ変える）
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) {
@@ -809,7 +826,14 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
  */
 /** 決めのポーズの名前: 打ち方、または「打ち方:high」（打つ高さが腰より上のときの形） */
 export type KeyPoseName = Exclude<ShotType, 'move'> | `${Exclude<ShotType, 'move'>}:high`;
-export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Record<'ready' | 'back' | 'contact' | 'finish', { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number; tilt?: number }> }>> = {
+type KeyPoseAngles = { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number; tilt?: number };
+/**
+ * catch: 受ける形（手で投げる球だけ。書き手 2026-12-01）。球を待つ人は、相手の球が飛んでくる間に構え（ready）からこの形へ移り、
+ * 来た球を両手で受ける。投げる手の初めに、この形から引き切り（back。ひざを深く曲げて腰を落とした形）へ、球を手に乗せたまま下がって
+ * 勢いを吸収し、そこから投げる（court-anim.ts の運ぶ球 data-carry）。手のひらは打つ瞬間と同じ所（球を受ける所）に来るよう、
+ * 肩とひじの角度をコードが合わせる（lib/side-render.ts の fitPoses）
+ */
+export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Record<'ready' | 'back' | 'contact' | 'finish', KeyPoseAngles> & { catch?: KeyPoseAngles } }>> = {
 	// Richard Pickleball「ドライブをマスター！」3:38〜（正面から撮った動画。横から見た角度は読み取り）
 	drive: {
 		source: 'https://youtu.be/ZhiDMU3nemg?t=218',
@@ -910,6 +934,23 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 35, lean: 20, shoulder: -40, elbow: 15, paddle: -40 },
 			contact: { knee: 30, lean: 15, shoulder: 45, elbow: 10, paddle: -15 },
 			finish: { knee: 25, lean: 10, shoulder: 100, elbow: 20, paddle: 20 },
+		},
+	},
+	// 手で投げる（素手。書き手 2026-12-01: リセットキャッチボール）: 素手の人（paddle: none）は、paddle の角度を手のひらの向き
+	// （前腕に対する、手のひらに垂直な向き。球が乗る側）として読む（lib/side-figure.ts の bare）。
+	// 構え（ready）: キッチンのホームポジションに近い、両手を胸の前に出した形。
+	// 受ける形（catch）: ひざを曲げて腰を落とし、上体を少し前へ倒して、両手を体の前へ出す（手のひらは前上）。
+	// 引き切り（back）: 受けた球の勢いを吸収して、ひざを深く曲げて腰を落とし、両手はひざの少し上（手のひらは上）。
+	// 打つ瞬間（back → contact）: 腕は振らずに、ひざを伸ばしながら体ごと持ち上げ、腰の高さで両手から離す（手のひらは前上）。
+	// 振り抜き（finish）: ひざがほぼ伸び、両手は胸の高さで前へ。上体の前傾はひざの曲げの半分以下（すねの前傾より大きくしない）
+	toss: {
+		source: '',
+		poses: {
+			ready: { knee: 30, lean: 12, shoulder: 20, elbow: 70, paddle: 60 },
+			catch: { knee: 40, lean: 16, shoulder: 45, elbow: 30, paddle: 55 },
+			back: { knee: 88, lean: 32, shoulder: 18, elbow: 20, paddle: 125 },
+			contact: { knee: 35, lean: 14, shoulder: 50, elbow: 12, paddle: 70 },
+			finish: { knee: 10, lean: 5, shoulder: 92, elbow: 8, paddle: 45 },
 		},
 	},
 };

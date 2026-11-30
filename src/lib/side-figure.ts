@@ -67,6 +67,13 @@ const NECK_BASE = 0.835;
 // 手から端まで 1.5、手から面の始まりまで 3.5、面の真ん中まで 9、先まで 14.5 インチ（全長 16 インチ）
 const PADDLE = { toFace: 9 / 12, toTip: 14.5 / 12, toButt: 1.5 / 12, faceLen: 11 / 12, faceThick: 0.078, gripThick: 0.168 };
 /** 手（こぶし）の大きさ（前後の幅。身長に対する割合）。約9cm */
+/**
+ * 素手（パドルを持たない人。人の paddle: none。書き手 2026-12-01: リセットキャッチボール）: パドルは描かず、両手（横から見ると重なって1つ）に
+ * 球を乗せる。rest: 手（握る所の位置）から、手のひらに乗った球の真ん中までの長さ（ft。約9cm）。手のひらに垂直な向き（球が乗る側）へ取る。
+ * 決めのポーズでは paddle の角度を手のひらの向きとして読む。描かない面の線（.side-paddle）は、球の真ん中を通る手のひらに沿った短い線にして、
+ * 「面の真ん中が球に当たる」の決まり（ビルドの確かめと anim-check）を手のひらで測れるようにする（half: その線の半分の長さ）
+ */
+export const BARE = { rest: 0.3, half: 0.15 } as const;
 /** にぎりこぶしの大きさ（身長の割合。約9cm） */
 const FIST = 0.053;
 /** 腕の太さ（身長の割合）: 上腕 肩 0.056（約9.5cm）→ ひじ 0.044（約7.5cm）、前腕 ひじ 0.047（約8cm）→ 手首 0.032（約5.5cm） */
@@ -203,6 +210,8 @@ export interface SideFigureInput {
 	 * 書かなければ、2本の足は重なって1本に見える（ふつうの構え）
 	 */
 	legs?: { near: [number, number]; far: [number, number] };
+	/** 素手（パドルを持たない人。BARE）。パドルは描かず、手のひらに乗った球の真ん中を「面の真ん中」とする */
+	bare?: boolean;
 }
 
 /**
@@ -351,7 +360,7 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 				}
 			}
 			// 見ている人のほうへ傾けたパドル（tilt）は、横から見ると cos(tilt) に縮んで見えるので、面の真ん中もそのぶん手に近い
-			const toFace = crossing ? 0.15 : PADDLE.toFace * (own ? tiltK(stance.tilt) : 1);
+			const toFace = o.bare && own ? BARE.rest : crossing ? 0.15 : PADDLE.toFace * (own ? tiltK(stance.tilt) : 1);
 			return { grip: { h: f.h - u.h * toFace, d: f.d - u.d * toFace }, u };
 		};
 		// 構えを決める高さ: ふつうは打つ高さ。setupH があれば（ほかの球と同じ構えから打つ打ち方）、その高さで構える
@@ -407,9 +416,14 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 		const fa = dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)));
 		const gripA: P = { h: elbowA.h + lower * fa.h, d: elbowA.d + lower * fa.d };
 		// 傾けたパドル（tilt）は、絵の面の中の向きを across で決める（手首の角度 paddle では決めない）
-		const uA = A.across !== undefined && A.tilt !== undefined ? dir(A.across) : dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)) + Math.max(-80, Math.min(80, A.paddle)));
-		// 体を後ろに置く量: 描く面の真ん中（横切るパドルは手の 0.15ft 前、傾けたパドルは縮めた長さの所）が、球の奥行きに来るように
-		const faceD = A.across !== undefined && A.tilt === undefined ? gripA.d + 0.15 : gripA.d + uA.d * PADDLE.toFace * tiltK(A.tilt);
+		// 素手（bare）は、paddle を手のひらの向き（前腕に対する角度）として読む。手首の ±80° の範囲は、パドルの向きの決まりなので当てない
+		const uA = o.bare
+			? dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)) + A.paddle)
+			: A.across !== undefined && A.tilt !== undefined
+				? dir(A.across)
+				: dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)) + Math.max(-80, Math.min(80, A.paddle)));
+		// 体を後ろに置く量: 描く面の真ん中（横切るパドルは手の 0.15ft 前、傾けたパドルは縮めた長さの所、素手は手のひらに乗った球）が、球の奥行きに来るように
+		const faceD = o.bare ? gripA.d + uA.d * BARE.rest : A.across !== undefined && A.tilt === undefined ? gripA.d + 0.15 : gripA.d + uA.d * PADDLE.toFace * tiltK(A.tilt);
 		r = { p: q, grip: gripA, u: uA, sj: sjA, elbow: elbowA, back: o.bodyBack ?? Math.max(minBack, faceD - face.d), ok: true };
 	}
 	// パドルの面の真ん中は、いつも球に当てる: 手が届かないときは、体を少しずつ前（球の側）に置く（最大 FORWARD_MAX）
@@ -442,6 +456,14 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 		const half = 4 / 12;
 		faceStart = { h: c.h - w.h * half, d: c.d - w.d * half };
 		tip = { h: c.h + w.h * half, d: c.d + w.d * half };
+		butt = faceStart;
+	}
+	if (o.bare) {
+		// 素手: 手のひらに乗った球の真ん中を通り、手のひらに沿った短い線を「面」とする（描かない。CourtFrame.astro の .bare）。グリップは長さ 0
+		const c: P = { h: hand.h + u.h * BARE.rest, d: hand.d + u.d * BARE.rest };
+		const w = { h: -u.d, d: u.h };
+		faceStart = { h: c.h - w.h * BARE.half, d: c.d - w.d * BARE.half };
+		tip = { h: c.h + w.h * BARE.half, d: c.d + w.d * BARE.half };
 		butt = faceStart;
 	}
 

@@ -7,7 +7,7 @@
 import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
-import { fitPoses } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, fitPoses } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -135,9 +135,23 @@ const INNER_RING_INSET = 0.25;
  */
 const BODY_SHRINK = 0.3;
 const HALO_R = BODY_SHRINK - 0.1;
-/** 柵の支柱の大きさと間隔（ft） */
-const FENCE_POST = 0.5;
-const FENCE_POST_GAP = 1.6;
+/**
+ * 柵（しましまバリケード）の大きさ（ft）。bar: 横木の太さ、edge: 濃い縁の太さ（コーンの縁と同じ）、knob: 両端と角の丸い頭の半径、
+ * stripe: しま模様の1組（オレンジと生成り）の幅
+ */
+const FENCE_LOOK = { bar: 0.34, edge: 0.13, knob: 0.32, stripe: 0.9 } as const;
+/** 柵の線分ごとの真ん中と、光が当たる側（左上）の向き（横木の陰の向き） */
+const fenceSegs = fences.map(([a, b]) => {
+	const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+	const n: Point = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+	const lit: Point = -n[0] - n[1] > 0 ? n : [-n[0], -n[1]];
+	const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+	return { a, b, lit, mid };
+});
+/** 丸い頭を置く所: 線分の両端（L字の角のように重なる所は1つにする） */
+const fenceKnobs = fenceSegs
+	.flatMap((s) => [s.a, s.b])
+	.filter((p, i, all) => all.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) === i);
 const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 const isSub = (t: string) => t === 'move';
@@ -161,6 +175,13 @@ const coneGeom = (pt: Point) => {
 	const shine = `M${p([a[0] + inX, a[1]])} L${p([b[0] + inX, b[1]])}`;
 	return { body, shine, shineW: r2(w * 0.08) };
 };
+/**
+ * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 白い光の点の位置（体の丸の中心から左上への距離。
+ * 体の丸の半径に対する割合）と大きさ。練習役は二重丸の内側の線より内側、文字にかからない所に置く
+ */
+const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
+/** 横から見た図のボールの半径（ft。つやと穴の点が見えるよう、0.4 から少し大きくした。書き手と決めた 2026-11-30） */
+const SIDE_BALL_R = 0.5;
 ---
 
 <svg
@@ -193,6 +214,80 @@ const coneGeom = (pt: Point) => {
 				</linearGradient>
 			)
 		}
+		{
+			/*
+			 * 柵のしま模様（斜め45度）と、横木の陰（光が当たる左上の側を明るく、反対の側を少し暗く。線分ごと）と、丸い頭のつや（コーンと同じ向き）。
+			 * id は図ごと・線分ごとに分ける
+			 */
+			fences.length > 0 && (
+				<>
+					<pattern id={`${uid}-fstripe`} patternUnits="userSpaceOnUse" width={FENCE_LOOK.stripe} height={FENCE_LOOK.stripe} patternTransform="rotate(45)">
+						<rect class="fence-stripe-a" x="0" y="0" width={FENCE_LOOK.stripe / 2} height={FENCE_LOOK.stripe} />
+						<rect class="fence-stripe-b" x={FENCE_LOOK.stripe / 2} y="0" width={FENCE_LOOK.stripe / 2} height={FENCE_LOOK.stripe} />
+					</pattern>
+					{fenceSegs.map((s, i) => {
+						const h = FENCE_LOOK.bar * 0.75;
+						return (
+							<linearGradient id={`${uid}-fshade${i}`} gradientUnits="userSpaceOnUse" x1={r2(s.mid[0] + s.lit[0] * h)} y1={r2(s.mid[1] + s.lit[1] * h)} x2={r2(s.mid[0] - s.lit[0] * h)} y2={r2(s.mid[1] - s.lit[1] * h)}>
+								<stop offset="0" class="fence-shade-hi" />
+								<stop offset="0.5" class="fence-shade-mid" />
+								<stop offset="1" class="fence-shade-lo" />
+							</linearGradient>
+						);
+					})}
+					<linearGradient id={`${uid}-fknob`} x1="0.15" y1="0" x2="0.85" y2="1">
+						<stop offset="0" class="cone-stop-hi" />
+						<stop offset="0.5" class="cone-stop" />
+						<stop offset="1" class="cone-stop-lo" />
+					</linearGradient>
+				</>
+			)
+		}
+		{
+			/*
+			 * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 練習役の白い丸と、ほかの人の濃い丸。
+			 * 左上が明るい放射状のグラデーション。明るさの差（白い丸と濃い丸）は今までどおり。id は図ごとに分ける
+			 */
+			figures.length > 0 && (
+				<>
+					<radialGradient id={`${uid}-pme`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="me-stop-hi" />
+						<stop offset="0.45" class="me-stop" />
+						<stop offset="1" class="me-stop-lo" />
+					</radialGradient>
+					<radialGradient id={`${uid}-pother`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="person-stop-hi" />
+						<stop offset="0.5" class="person-stop" />
+						<stop offset="1" class="person-stop-lo" />
+					</radialGradient>
+				</>
+			)
+		}
+		{
+			/*
+			 * ボールのつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 左上が明るい黄色のグラデーション。
+			 * 横から見た図の小さなボールは、同じ絵（穴の点と光の点。lib/side-render.ts の BALL_PATTERN）を模様（pattern）にして丸の中に描く
+			 * （丸の位置はアニメーションが cx・cy で動かすので、丸のまま）
+			 */
+			(animated || side) && (
+				<>
+					<radialGradient id={`${uid}-ball`} cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
+						<stop offset="0" class="ball-stop-hi" />
+						<stop offset="0.5" class="ball-stop" />
+						<stop offset="1" class="ball-stop-lo" />
+					</radialGradient>
+					{side && (
+						<pattern id={`${uid}-sball`} patternContentUnits="objectBoundingBox" width="1" height="1">
+							<circle cx="0.5" cy="0.5" r="0.5" fill={`url(#${uid}-ball)`} />
+							{BALL_PATTERN.holes.map((h) => (
+								<circle class="hole" cx={h.cx} cy={h.cy} r={h.r} />
+							))}
+							<ellipse class="ball-shine" cx={BALL_PATTERN.shine.cx} cy={BALL_PATTERN.shine.cy} rx={BALL_PATTERN.shine.rx} ry={BALL_PATTERN.shine.ry} transform={`rotate(${BALL_PATTERN.shine.rot} ${BALL_PATTERN.shine.cx} ${BALL_PATTERN.shine.cy})`} />
+						</pattern>
+					)}
+				</>
+			)
+		}
 	</defs>
 
 	{/* コートの外まわり（ベースラインの後ろなど）も地面として塗る。人がコートの外に立っても、ページの背景に溶けないようにする */}
@@ -214,20 +309,30 @@ const coneGeom = (pt: Point) => {
 	</g>
 	<line class="net" x1="-1" y1={COURT.net} x2={COURT.width + 1} y2={COURT.net} />
 	{
-		// 柵: 細い横木と、一定の間隔の支柱で描く（打球の線と見分けられるよう、色も形も変える）
-		fences.map(([a, b]) => {
-			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-			const n = Math.max(1, Math.round(len / FENCE_POST_GAP));
-			const posts = Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
-			return (
-				<g class="fence">
-					<line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
-					{posts.map(([x, y]) => (
-						<rect x={x - FENCE_POST / 2} y={y - FENCE_POST / 2} width={FENCE_POST} height={FENCE_POST} rx="0.06" />
-					))}
-				</g>
-			);
-		})
+		/*
+		 * 柵（書き手と決めた 2026-11-30、しましまバリケード）: オレンジと生成りの斜めのしまの横木に、コーンと同じ濃い縁と、
+		 * 左上からの光の薄い陰を付ける。両端と角に、コーンと同じつやのオレンジの丸い頭を置く。
+		 * L字の角で縁が重ならないよう、全部の線分の縁を先に描き、その上に中身を描く
+		 */
+		fences.length > 0 && (
+			<g class="fence">
+				{fenceSegs.map((s) => (
+					<line class="fence-edge" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_LOOK.bar + FENCE_LOOK.edge * 2} />
+				))}
+				{fenceSegs.map((s) => (
+					<line class="fence-fill" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_LOOK.bar} stroke={`url(#${uid}-fstripe)`} />
+				))}
+				{fenceSegs.map((s, i) => (
+					<line class="fence-fill" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_LOOK.bar} stroke={`url(#${uid}-fshade${i})`} />
+				))}
+				{fenceKnobs.map(([x, y]) => (
+					<>
+						<circle class="fence-knob-body" cx={r2(x)} cy={r2(y)} r={FENCE_LOOK.knob} fill={`url(#${uid}-fknob)`} />
+						<circle class="fence-knob-shine" cx={r2(x - FENCE_LOOK.knob * 0.33)} cy={r2(y - FENCE_LOOK.knob * 0.33)} r={r2(FENCE_LOOK.knob * 0.28)} />
+					</>
+				))}
+			</g>
+		)
 	}
 
 	{
@@ -305,9 +410,18 @@ const coneGeom = (pt: Point) => {
 					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
-				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} />
+				{/* 丸の中はつや（左上が明るいグラデーション。上の defs）。グラデーションが使えないときは、今までの色で塗る */}
+				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} fill={`url(#${uid}-${p.role === 'practice' ? 'pme' : 'pother'}) ${p.role === 'practice' ? '#f4f1e6' : '#10241a'}`} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}
 				{p.role === 'practice' && <circle class="inner-ring" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK - INNER_RING_INSET} />}
+				{
+					/* つやの、左上の白い光の点 */
+					((sh) => {
+						const R = playerR - BODY_SHRINK;
+						const d = (sh.at * R) / Math.SQRT2;
+						return <circle class="shine" cx={r2(p.x - d)} cy={r2(p.y - d)} r={r2(sh.r * R)} />;
+					})(PERSON_SHINE[p.role === 'practice' ? 'practice' : 'other'])
+				}
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
 				</text>
@@ -503,7 +617,7 @@ const coneGeom = (pt: Point) => {
 						</g>
 					)),
 				)}
-				<circle class="side-ball" r="0.4" cx="-10" cy="-10" />
+				<circle class="side-ball" r={SIDE_BALL_R} cx="-10" cy="-10" fill={`url(#${uid}-sball) #facc15`} />
 			</g>
 		)
 	}
@@ -511,14 +625,12 @@ const coneGeom = (pt: Point) => {
 		// ボールは穴のあいたピックルボールとして描く（半径 1 の形を、アニメーションで位置と大きさに合わせて動かす）
 		animated && (
 			<g class="ball" transform="translate(-10 -10) scale(0.55)">
-				<circle class="ball-body" cx="0" cy="0" r="1" />
-				<circle class="hole" cx="0" cy="0" r="0.16" />
-				<circle class="hole" cx="0.502" cy="0.290" r="0.14" />
-				<circle class="hole" cx="0.000" cy="0.580" r="0.14" />
-				<circle class="hole" cx="-0.502" cy="0.290" r="0.14" />
-				<circle class="hole" cx="-0.502" cy="-0.290" r="0.14" />
-				<circle class="hole" cx="-0.000" cy="-0.580" r="0.14" />
-				<circle class="hole" cx="0.502" cy="-0.290" r="0.14" />
+				{/* つや（左上が明るいグラデーション）と、穴の点と、左上の白い光の点（lib/side-render.ts の BALL_HOLES・BALL_SHINE） */}
+				<circle class="ball-body" cx="0" cy="0" r="1" fill={`url(#${uid}-ball) #facc15`} />
+				{BALL_HOLES.map(([x, y, r]) => (
+					<circle class="hole" cx={x} cy={y} r={r} />
+				))}
+				<ellipse class="ball-shine" cx={BALL_SHINE.cx} cy={BALL_SHINE.cy} rx={BALL_SHINE.rx} ry={BALL_SHINE.ry} transform={`rotate(${BALL_SHINE.rot} ${BALL_SHINE.cx} ${BALL_SHINE.cy})`} />
 			</g>
 		)
 	}

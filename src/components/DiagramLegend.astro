@@ -2,15 +2,16 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
-import { fitPoses, mixPose } from '../lib/side-render';
+import { BALL_PATTERN, fitPoses, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
 import { taper } from '../lib/arm-shape';
 import LegendExample from './LegendExample.astro';
+import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
 
-const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'drive', 'roll', 'block', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'move'];
+const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'drive', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'move'];
 /** 線の形と太さ（styles/court.css の .t-* と合わせる） */
 const style: Record<ShotType, string> = {
 	speedup: '実線',
@@ -19,6 +20,7 @@ const style: Record<ShotType, string> = {
 	punch: '実線',
 	roll: '実線',
 	block: '実線',
+	volley: '短い破線',
 	volleyDink: '点線',
 	volleyTrap: '点線',
 	dinkTrap: '点線',
@@ -43,6 +45,7 @@ const width: Record<ShotType, string> = {
 	punch: '太い',
 	roll: 'ふつう',
 	block: 'ふつう',
+	volley: 'ふつう',
 	volleyDink: '細い',
 	volleyTrap: '細い',
 	dinkTrap: '細い',
@@ -62,6 +65,29 @@ const width: Record<ShotType, string> = {
 };
 const isSub = (t: ShotType) => t === 'move';
 const roles = Object.keys(roleLabels) as Role[];
+/**
+ * 人の見本。実際の図と同じ部品（CourtFrame.astro）で、コートの面の線のない所（自分の側のキッチンとベースラインの間、センターラインの左）に
+ * 1人だけ描かせる。丸の縁・つや・白い光の点・二重丸・腕とパドルが実際の図とまったく同じになる（前は見本だけ手で描いていた）。
+ * 腕とパドルは、上向きの人の待つ構え（Court.astro の figureOf の ready）と同じ位置
+ */
+const personBox = `1 ${COURT.net + 9} 8 7`;
+const personSample = (role: Role) => {
+	const [x, y] = [5, COURT.net + 13.6];
+	const at = (dr: number, df: number): [number, number] => [x + dr, y - df];
+	return { id: 'A', role, x, y, shoulder: at(0.9, 0.5), hand: at(1.55, 1.15), tip: at(2.05, 1.6) };
+};
+/**
+ * コートに置く物（柵・コーン）の見本。実際の図と同じ部品（CourtFrame.astro）に、人も線もない小さな範囲（キッチンの中）を描かせる。
+ * 色・縁・つや・角丸・光る輪は実際の図とまったく同じになる。uid は見本ごとに分け、グラデーションの id がページの中で重ならないようにする。
+ * playerR はページの図の人の大きさ（Court.astro の PLAYER_R、1.3）。コーンの大きさ（coneScale）がページの図と同じになる
+ */
+const kitchenY = COURT.net + 2;
+const objects: { uid: string; name: string; viewBox: string; fences?: [[number, number], [number, number]][]; cones?: { pt: [number, number]; hitAt?: number }[] }[] = [
+	{ uid: 'lgobj-fence', name: '柵', viewBox: `2 ${kitchenY} 14 4`, fences: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
+	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
+	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残る形（.cone.on）で描かれる
+	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
+];
 /** 見本の線（上から見た図の線はまっすぐ） */
 const samplePath = (_t: ShotType) => `M1.2 2 L12.4 2`;
 /** 速さの目安（実際の球速。アニメーションは同じ比のままゆっくり再生する） */
@@ -184,6 +210,27 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 ---
 
 <div class="court legend-page">
+	{/*
+	  * 打ち方のカードのボール（.stroke-ball）の絵。実際の図の横から見た図のボール（CourtFrame.astro の .side-ball）と同じ、つやのあるグラデーションと
+	  * 穴の点と光の点の模様（データは lib/side-render.ts の BALL_PATTERN）。カードは CourtFrame ではなく手で組んだ svg なので、
+	  * 模様の入れ物だけをここに1つ置き、全部のカードから id で使う（大きさのない svg。display: none にすると模様が描かれないブラウザがあるため）
+	  */}
+	<svg class="ball-defs" width="0" height="0" aria-hidden="true" focusable="false">
+		<defs>
+			<radialGradient id="lg-ball" cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
+				<stop offset="0" class="ball-stop-hi" />
+				<stop offset="0.5" class="ball-stop" />
+				<stop offset="1" class="ball-stop-lo" />
+			</radialGradient>
+			<pattern id="lg-sball" patternContentUnits="objectBoundingBox" width="1" height="1">
+				<circle cx="0.5" cy="0.5" r="0.5" fill="url(#lg-ball) #facc15" />
+				{BALL_PATTERN.holes.map((h) => (
+					<circle class="hole" cx={h.cx} cy={h.cy} r={h.r} />
+				))}
+				<ellipse class="ball-shine" cx={BALL_PATTERN.shine.cx} cy={BALL_PATTERN.shine.cy} rx={BALL_PATTERN.shine.rx} ry={BALL_PATTERN.shine.ry} transform={`rotate(${BALL_PATTERN.shine.rot} ${BALL_PATTERN.shine.cx} ${BALL_PATTERN.shine.cy})`} />
+			</pattern>
+		</defs>
+	</svg>
 	<h2>打球の線</h2>
 	<p>強く速い球は太い実線、柔らかく落とす球は細い点線、ロブは破線で描きます。人の移動は灰色の点線です。</p>
 	<p>球出しの線は出す球の種類で描き、「球出し（ディンク）」のように名前を付けます。</p>
@@ -253,18 +300,32 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 				roles.map((r) => (
 					<tr>
 						<td>
-							<svg class="court-svg sample person" viewBox="0 0 8 7" aria-hidden="true">
-								<rect class="surface" x="0" y="0" width="8" height="7" rx="0.6" />
-								<g class={`player role-${r}`}>
-									<line class="arm" x1="4.9" y1="4.1" x2="5.55" y2="3.45" />
-									<line class="paddle" x1="5.55" y1="3.45" x2="6.05" y2="3" />
-									<circle class="body" cx="4" cy="4.6" r="1.3" />
-									{r === 'practice' && <circle class="inner-ring" cx="4" cy="4.6" r="1.05" />}
-									<text x="4" y="4.6">A</text>
-								</g>
-							</svg>
+							<span class="object-sample">
+								<CourtFrame figures={[personSample(r)]} lines={[]} zones={[]} viewBox={personBox} uid={`lgp-${r}`} playerR={1.3} title={`見本: ${roleLabels[r]}`} />
+							</span>
 						</td>
 						<td>{roleLabels[r]}</td>
+					</tr>
+				))
+			}
+		</tbody>
+	</table>
+
+	<h2 id="objects">コートに置く物</h2>
+	<table class="legend-table">
+		<thead>
+			<tr><th>見本</th><th>名前</th></tr>
+		</thead>
+		<tbody>
+			{
+				objects.map((o) => (
+					<tr>
+						<td>
+							<span class:list={['object-sample', { wide: !!o.fences }]}>
+								<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={o.viewBox} fences={o.fences} cones={o.cones} uid={o.uid} playerR={1.3} title={`見本: ${o.name}`} />
+							</span>
+						</td>
+						<td>{o.name}</td>
 					</tr>
 				))
 			}
@@ -335,7 +396,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							<line class="side-paddle" stroke-width={fig.widths.face} x1={fig.face[0]} y1={fig.face[1]} x2={fig.face[2]} y2={fig.face[3]} />
 							<circle class="side-hand" cx={fig.hand.cx} cy={fig.hand.cy} r={fig.hand.r} />
 						</g>
-						<circle class="stroke-ball" cx={ballAt.cx} cy={ballAt.cy} r="0.22" data-cx={ballAt.cx} data-cy={ballAt.cy} />
+						<circle class="stroke-ball" cx={ballAt.cx} cy={ballAt.cy} r="0.22" fill="url(#lg-sball) #facc15" data-cx={ballAt.cx} data-cy={ballAt.cy} />
 						<path class="swing-arrow" d={arrow} marker-end={`url(#sw-${key})`} />
 					</svg>
 					<figcaption>
@@ -406,6 +467,9 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 				const page = grid?.closest<HTMLElement>('.legend-page');
 				if (grid && page) {
 					const holder = page.cloneNode(false) as HTMLElement;
+					// ボールの絵の模様（.ball-defs）も一緒に移す
+					const defs = page.querySelector('.ball-defs');
+					if (defs) holder.append(defs);
 					holder.append(grid);
 					holder.style.margin = '0';
 					document.body.replaceChildren(holder);
@@ -641,9 +705,19 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 		height: auto;
 		display: block;
 	}
-	.legend-page svg.sample.person {
+	/* 人の見本とコートに置く物の見本: 実際の図の部品（CourtFrame）をそのまま小さく出す。大きさは前の人の見本（コーン）と線の見本（柵）に合わせ、角は同じように丸める */
+	.legend-page .object-sample {
+		display: block;
 		width: 3.5rem;
 		min-width: 3.5rem;
+	}
+	.legend-page .object-sample.wide {
+		width: 3.6rem;
+		min-width: 3.6rem;
+	}
+	.legend-page .object-sample svg {
+		border-radius: 0.25rem;
+		overflow: hidden;
 	}
 	/* 打ち方ごとの構え: スマホでは3列、広い画面では4列以上に並べる */
 	.legend-page .stroke-grid {
@@ -674,8 +748,16 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 		line-height: 1.35;
 		margin-top: 0.3rem;
 	}
+	/* 打ち方のカードのボール: 実際の図の横から見た図のボールと同じ、つやの模様（上の .ball-defs）と濃い縁 */
 	.legend-page .stroke-ball {
-		fill: var(--ball, #facc15);
+		stroke: #10241a;
+		stroke-width: 0.05;
+	}
+	.legend-page .ball-defs {
+		position: absolute;
+		width: 0;
+		height: 0;
+		overflow: hidden;
 	}
 	.legend-page .swing-arrow {
 		fill: none;

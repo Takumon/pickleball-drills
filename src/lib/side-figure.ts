@@ -138,6 +138,13 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// ブロックボレーはパドルを立てて（上にして）取る（書き手の指摘。低い球でも下へ向けない）
 	// ヘッドは真上でなく、見ている人のほうの軸（奥行き）へ VOLLEY_TILT 傾ける（パンチも同じ。書き手の指摘 2026-11-30）
 	block: { paddleTip: 80, tilt: VOLLEY_TILT },
+	// ボレー（練習で続けるボレー。config/court.ts の shotSwing.volley）: パドルの向き（paddleTip）は決めず、高さの規則で決めて、
+	// 面の向きを球の飛ぶ向き（少し弧を描くので前上 約10°）から 20° 以内に回す（ブロックのように打ち方で向きを決めない）。
+	// 先を後ろへ 5〜15° 倒して立てた形（paddleTip 95〜105）も試したが、腰の高さで手首が反りすぎて、/dev/joints/ の外れが
+	// 36件増えた（vly001〜003）。ヘッドは面で受けるボレーと同じく、見ている人のほうへ傾ける（VOLLEY_TILT）
+	volley: { tilt: VOLLEY_TILT },
+	// バックのボレー: バックのブロックと同じく、体の正面でひじを体の前へ出して構える
+	'volley:bh': { reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
 	// バックのブロック（ブロックボレーの基本の形。書き手 2026-11-30）: バックのパンチと同じく、体の正面でひじを体の前へ出して、
 	// パドルを立てて（先は前上 75°）面で止める。フォアの 80° より少し寝かせて、手首の掌屈を小さくする
 	'block:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
@@ -162,7 +169,7 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 };
 
 /** ボレー（弾む前に打つ）打ち方。キッチンの中から打てない */
-const VOLLEYS = new Set(['punch', 'block', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
+const VOLLEYS = new Set(['punch', 'block', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 /** 見ている人のほうへ tilt（度）傾けたパドルが、横から見て縮んで見える割合 */

@@ -1,6 +1,6 @@
 ---
 /**
- * ドリル一覧の1行のカード: 左に小さな図（共有の画像のコートのタイルだけを切り出す）、右に題名・練習の目的。ラリーの有無やサブカテゴリの印は出さない（書き手と決めた 2026-11-30。サブカテゴリは一覧の「ほかのカテゴリから」に出るので二重になる。ラリーの有無はドリルのページに出す）。
+ * ドリル一覧の1行のカード: 左に小さな図（共有の画像のコートのタイルだけを切り出す）、右に題名・練習の目的。ラリーの有無やサブカテゴリの印は出さない。派生形があれば、その名前を小さな文字で並べる（書き手と決めた 2026-11-30。サブカテゴリは一覧の「ほかのカテゴリから」に出るので二重になる。ラリーの有無はドリルのページに出す）。
  * 共有の画像は 1200×630 で、右のコートのタイルは x 736〜1136・y 36〜594 にある（src/pages/og/[id].astro の Bento の形）。
  */
 import type { Drill } from '../content.config';
@@ -11,6 +11,8 @@ interface Props {
 	from?: string;
 }
 const { x, from } = Astro.props;
+// 派生形（打ち方だけが違う変化）の名前を、枠のない小さな文字で並べる（書き手と決めた 2026-11-30）
+const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
 ---
 
 <li class="row" data-from={from ? 'yes' : undefined}>
@@ -22,6 +24,7 @@ const { x, from } = Astro.props;
 			{from && <span class="from">{from}<span class="nb">のドリル</span></span>}
 			<span class="title">{x.title}</span>
 			<span class="focus">{x.d.focus}</span>
+			{variantNames && <span class="variants">{variantNames}</span>}
 		</span>
 		<span class="chev" aria-hidden="true">›</span>
 	</a>
@@ -101,6 +104,11 @@ const { x, from } = Astro.props;
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	.variants {
+		font-size: 0.7rem;
+		line-height: 1.5;
+		color: var(--sl-color-gray-3);
 	}
 	.chev {
 		flex: none;

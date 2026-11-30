@@ -30,7 +30,10 @@
 	 */
 	--paddle-face: #ffffff;
 	--side-paddle: #5e6d63;
-	--fence: #a9b3a5;
+	/* 柵（しましまバリケード）: しまはコーンと同じオレンジとコートの線と同じ生成り、縁はコーンと同じ濃いインク。コートと同じく、ライトとダークで変えない */
+	--fence-stripe: #ff9a3c;
+	--fence-stripe-2: #f4f1e6;
+	--fence-edge: #10241a;
 	/*
 	 * コーン（書き手と決めた 2026-11-30）: 実物と同じオレンジ。キッチンの緑の上ではオレンジだけだと明るさの差が小さい（約2.5）ので、
 	 * 人と同じ濃いインクの縁を付けて形を見せる（縁とキッチンの差は約3.8）。光る色は、ボールに近い明るい黄色。コートと同じく、ライトとダークで変えない
@@ -208,6 +211,11 @@
 	stroke-dasharray: 1.1 0.6;
 	stroke-linecap: butt;
 }
+/* 練習で続けるボレー: ふつうの太さの短い破線（ロブの長い破線、ディンクの仲間の点線、ブロックボレーなどの実線と見分ける） */
+.court .shot.t-volley {
+	stroke-width: 0.4;
+	stroke-dasharray: 0.5 0.35;
+}
 .court .shot.sub {
 	stroke: var(--sub);
 	stroke-width: 0.3;
@@ -326,26 +334,73 @@
 	stroke-width: 0.15;
 	stroke-dasharray: 0.35 0.3;
 }
+/*
+ * ボール（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光のつや）: 左上が明るい黄色のグラデーションと、白い光の点。
+ * 穴の点と濃い縁は前のまま。塗りは要素の fill に書く（上から見た図は CourtFrame.astro の defs のグラデーション、
+ * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
+ */
 .court .side-ball {
-	fill: var(--ball);
 	stroke: #10241a;
 	stroke-width: 0.12;
 }
 .court .ball-body {
-	fill: var(--ball);
 	stroke: #10241a;
 	stroke-width: 0.2;
 }
-/* ピックルボールの穴 */
-.court .ball .hole {
+.court .ball-stop-hi {
+	stop-color: #fff6bf;
+}
+.court .ball-stop {
+	stop-color: var(--ball);
+}
+.court .ball-stop-lo {
+	stop-color: #d9a20a;
+}
+/* ピックルボールの穴（上から見た図のボールと、横から見た図のボールの模様） */
+.court .hole {
 	fill: #8a6a00;
 }
-.court .fence line {
-	stroke: var(--fence);
-	stroke-width: 0.2;
+.court .ball-shine {
+	fill: #ffffff;
+	opacity: 0.9;
 }
-.court .fence rect {
-	fill: var(--fence);
+/*
+ * 柵（書き手と決めた 2026-11-30、しましまバリケード）: オレンジと生成りの斜めのしまの横木。縁はコーンと同じ濃いインクで、
+ * キッチンの緑の上で形を見せる。両端と角の丸い頭は、コーンと同じつやのオレンジ（グラデーションは .cone-stop-*）に白い点の光
+ */
+.court .fence .fence-edge {
+	stroke: var(--fence-edge);
+	stroke-linecap: round;
+}
+.court .fence .fence-fill {
+	stroke-linecap: round;
+}
+.court .fence-stripe-a {
+	fill: var(--fence-stripe);
+}
+.court .fence-stripe-b {
+	fill: var(--fence-stripe-2);
+}
+/* 横木の陰: 光が当たる側を少し明るく、反対の側を少し暗く */
+.court .fence-shade-hi {
+	stop-color: #ffffff;
+	stop-opacity: 0.35;
+}
+.court .fence-shade-mid {
+	stop-color: #ffffff;
+	stop-opacity: 0;
+}
+.court .fence-shade-lo {
+	stop-color: #000000;
+	stop-opacity: 0.18;
+}
+.court .fence .fence-knob-body {
+	stroke: var(--fence-edge);
+	stroke-width: 0.13;
+}
+.court .fence .fence-knob-shine {
+	fill: #ffffff;
+	opacity: 0.85;
 }
 /*
  * コーン: 小さなオレンジの三角。頂点の角は丸く、ベタ塗りにせず、つや（グラデーションと白い光の筋）を出す（書き手の指摘 2026-11-30: プラスチックなので、つるりと光る）。
@@ -469,18 +524,48 @@
 	font-family: system-ui, sans-serif;
 	fill: var(--person-ink);
 }
+/*
+ * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵とひと揃いに見えるよう、左上からの光）。外の縁はコーンと同じ濃いインク。
+ * 丸の中は、左上が明るい放射状のグラデーション（CourtFrame.astro の defs。塗りは要素の fill に書く）と、左上の白い光の点（.shine）。
+ * 練習役の白い丸とほかの人の濃い丸の明るさの差、二重丸、中の文字は前と同じ。コートと同じく、ライトとダークで変えない
+ */
 .court .player .halo {
 	fill: none;
-	stroke: rgb(0 0 0 / 0.55);
+	stroke: var(--cone-edge);
 	stroke-width: 0.4;
 }
 .court .player .body {
-	fill: var(--person);
+	stroke: var(--me);
+	stroke-width: 0.16;
+}
+.court .player.role-practice .body {
 	stroke: #fff;
 	stroke-width: 0.22;
 }
-.court .player.role-practice .body {
-	fill: var(--me);
+.court .me-stop-hi {
+	stop-color: #ffffff;
+}
+.court .me-stop {
+	stop-color: var(--me);
+}
+.court .me-stop-lo {
+	stop-color: #c9bb92;
+}
+.court .person-stop-hi {
+	stop-color: #3f6a52;
+}
+.court .person-stop {
+	stop-color: #17321f;
+}
+.court .person-stop-lo {
+	stop-color: #0a1810;
+}
+.court .player .shine {
+	fill: #ffffff;
+	opacity: 0.75;
+}
+.court .player.role-practice .shine {
+	opacity: 1;
 }
 .court .player .inner-ring {
 	fill: none;
@@ -515,6 +600,9 @@
 	font-size: 1.5px;
 }
 .court.still .player .body {
+	stroke-width: 0.24;
+}
+.court.still .player.role-practice .body {
 	stroke-width: 0.33;
 }
 .court.still .player .inner-ring {

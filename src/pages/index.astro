@@ -32,11 +32,16 @@ const drills = docs.map((e) => e.data.drill!);
 const HERO_ID = 'spd002';
 const hero = docs.find((e) => e.data.drill!.id === HERO_ID);
 if (!hero?.data.drill?.diagram) throw new Error(`トップページ: ${HERO_ID} の図がない`);
-// カテゴリのタイル: メインかサブカテゴリでそのカテゴリに入るドリルの数（ドリル一覧と同じ数え方）。
+// カテゴリのタイル: メインカテゴリのドリルだけを数える（サブカテゴリまで含めると、かさ増しに見えるため。書き手の指摘 2026-11-30。
+// ドリル一覧の見出しの数と同じ）。タイルは、サブカテゴリで入るドリルしかないカテゴリも出す（ドリル一覧の「ほかのカテゴリから」へ行ける）。
 // ドリルとカテゴリの総数は出さない。タイルが並ぶだけで、たくさんあることが伝わるため（書き手の指摘）
 const tiles = categories
-	.map((c) => ({ ...c, count: drills.filter((d) => d.category === c.code || d.subCategories.includes(c.code)).length }))
-	.filter((c) => c.count > 0);
+	.map((c) => ({
+		...c,
+		count: drills.filter((d) => d.category === c.code).length,
+		any: drills.some((d) => d.category === c.code || d.subCategories.includes(c.code)),
+	}))
+	.filter((c) => c.any);
 ---
 
 {/* トップページ（と練習メニュー）はサイドバーを出さない（splash）。広い画面でもトップの中身に目が行くようにする（書き手の指摘） */}
@@ -68,7 +73,7 @@ const tiles = categories
 						<li>
 							<a href={`${base}/drills/#${c.code}`}>
 								<span class="name">{c.label}</span>
-								<span class="foot"><span class="count">{c.count}本</span><span class="arrow" aria-hidden="true">→</span></span>
+								<span class="foot"><span class="count">{c.count > 0 ? `${c.count}本` : 'ほかのカテゴリから'}</span><span class="arrow" aria-hidden="true">→</span></span>
 							</a>
 						</li>
 					))

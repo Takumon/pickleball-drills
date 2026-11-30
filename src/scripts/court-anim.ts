@@ -550,11 +550,14 @@ function setup(root: HTMLElement) {
 		marker.style.setProperty('--pos', String((v + scoreTo) / (scoreTo * 2)));
 	};
 	const scoreOf = (f: SVGSVGElement, k: 'scoreBefore' | 'scoreAfter') => (f.dataset[k] !== undefined ? Number(f.dataset[k]) : undefined);
-	const toggleBtn = root.querySelector<HTMLButtonElement>('[data-act="toggle"]')!;
 	let current = 0;
-	// 「視差効果を減らす」設定のときは自動再生せず、ボタンで1手ずつ切り替えて静止した図を見せる
+	// 「視差効果を減らす」設定のときは自動再生せず、コマの番号で1手ずつ切り替えて静止した図を見せる
 	const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	// 動かしてよいか。見る人が止める操作はない（書き手と決めた 2026-11-30: 止める必要はない）。
+	// false にするのは、トップページのカルーセルが端のカードを止めるとき（court-anim:pause）だけ
 	let playing = !reduce;
+	// 画面に見えているか（見えていない間は動かさない）
+	let visible = false;
 	let raf = 0;
 	let blendRaf = 0;
 	let topRaf = 0;
@@ -1261,48 +1264,42 @@ function setup(root: HTMLElement) {
 		});
 	}
 
-	function setPlaying(p: boolean) {
-		playing = p;
-		toggleBtn.textContent = p ? '❚❚' : '▶︎';
-		toggleBtn.setAttribute('aria-label', p ? '一時停止' : '再生');
-		toggleBtn.classList.toggle('paused', !p);
-	}
-
-	root.querySelector('[data-act="prev"]')!.addEventListener('click', () => {
-		setPlaying(false);
-		show((current - 1 + frames.length) % frames.length, !reduce);
-	});
-	root.querySelector('[data-act="next"]')!.addEventListener('click', () => {
-		setPlaying(false);
-		show((current + 1) % frames.length, !reduce);
-	});
-	toggleBtn.addEventListener('click', () => {
-		if (playing) {
-			setPlaying(false);
-			stop();
-		} else {
-			setPlaying(true);
-			playFrom(current);
-		}
-	});
+	/**
+	 * コマの番号を押したら、その手へ移り、そこから動き続ける（止めない。書き手と決めた 2026-11-30）。
+	 * 「視差効果を減らす」設定では、その手の止まった図を見せる
+	 */
 	dots.forEach((d, k) =>
 		d.addEventListener('click', () => {
-			setPlaying(false);
-			show(k, !reduce);
+			if (reduce) return show(k, false);
+			playing = true;
+			playFrom(k);
 		}),
 	);
+	/*
+	 * ほかのスクリプトから止める・動かす（トップページのカルーセルが、端だけ見えているカードを止めるのに使う）。
+	 * 動かすときは、止めた手の始まりから動かす。動いている図に court-anim:play を送っても、何もしない（手の途中で跳ばないように）
+	 */
+	root.addEventListener('court-anim:pause', () => {
+		if (!playing) return;
+		playing = false;
+		stop();
+	});
+	root.addEventListener('court-anim:play', () => {
+		if (reduce || playing) return;
+		playing = true;
+		if (visible) playFrom(current);
+	});
 
 	// 画面に見えている間だけ動かす
 	const io = new IntersectionObserver((entries) => {
 		for (const e of entries) {
+			visible = e.isIntersecting;
 			if (e.isIntersecting && playing) playFrom(current);
 			else if (!e.isIntersecting) stop();
 		}
 	});
 	io.observe(root);
 	if (reduce) {
-		toggleBtn.hidden = true;
-		setPlaying(false);
 		show(0, false);
 	} else {
 		// 動かす前は、最初の手の始まりの形で見せる（終わりの形から始めると、再生が始まる瞬間に人やボールが跳ぶため）

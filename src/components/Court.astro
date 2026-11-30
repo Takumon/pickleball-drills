@@ -892,17 +892,16 @@ if (stillPanel) {
 						</div>
 					)
 				}
-				<div class="anim-controls">
-					<button type="button" data-act="prev" aria-label="前の手">◀</button>
-					<button type="button" data-act="toggle" aria-label="一時停止">❚❚</button>
-					<button type="button" data-act="next" aria-label="次の手">▶</button>
-					<span class="anim-steps">
-						{panels.map((pn, i) => (
-							<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目を見る`}>
-								{pn.n !== undefined ? circled(pn.n) : i + 1}
-							</button>
-						))}
-					</span>
+				{/*
+				  * 操作はコマの番号（①②③）だけ。押すとその手へ移り、そこから動き続ける（court-anim.ts）。
+				  * 前へ・次へ・一時停止のボタンは置かない（書き手と決めた 2026-11-30: ほとんど使わないのに場所を取り、ごちゃっとして見えた）
+				  */}
+				<div class="anim-steps" role="group" aria-label="手を選ぶ">
+					{panels.map((pn, i) => (
+						<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目から見る`}>
+							{pn.n !== undefined ? circled(pn.n) : i + 1}
+						</button>
+					))}
 				</div>
 			</div>
 		)

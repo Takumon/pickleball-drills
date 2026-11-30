@@ -294,12 +294,9 @@
 			const frames = [...el.querySelectorAll<SVGSVGElement>('svg.frame')];
 			return { el, idx, frames, n: frames.length, fi: -1, phase: 'warm' as 'warm' | 'measure' | 'done', seenLast: false, stepStart: 0, start: 0, diagram: diagramName(el), roles: new Map<number, (id: string) => string>() };
 		});
-		// 一度止めてから、作り物の時計で最初の手から再生し直す
+		// 作り物の時計で最初の手から再生し直す（コマの番号①を押すと、最初の手へ移ってそこから動く）
 		for (const a of anims) {
-			const toggle = a.el.querySelector<HTMLButtonElement>('[data-act="toggle"]');
-			if (toggle && !toggle.classList.contains('paused')) toggle.click();
 			a.el.querySelector<HTMLButtonElement>('[data-step-dot="0"]')?.click();
-			toggle?.click();
 			a.start = clock.now();
 		}
 		const LIMIT_MS = 240000;

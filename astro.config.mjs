@@ -51,6 +51,8 @@ export default defineConfig({
 			head: [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/pickleball-drills/apple-touch-icon.png' } }],
 			components: {
 				MarkdownContent: './src/components/MarkdownContent.astro',
+				// 元の中身の下に、ライセンスの短い表記を足す（全部のページ）
+				Footer: './src/components/Footer.astro',
 			},
 			sidebar: [
 				{ label: 'ドリル一覧', slug: 'drills' },

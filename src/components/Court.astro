@@ -16,6 +16,8 @@ import {
 	TRAP_NO_BOUNCE,
 	SOFT_ARC,
 	baseShot,
+	BACKHAND_SHOTS,
+	BACKHAND_FORM,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
@@ -39,7 +41,8 @@ const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 
 type Point = [number, number];
-type Player = Diagram['players'][number];
+/** bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける */
+type Player = Diagram['players'][number] & { bhForm?: 'front' | 'reach' };
 type Shot = Diagram['shots'][number];
 
 /** 人の体・腕・パドルの位置を計算する（上から見た図。右利きなら本人から見て右手にパドル） */
@@ -58,8 +61,13 @@ function figureOf(p: Player, pos: Point) {
 		fh: { shoulder: [1.2, 0.3], hand: [2.0, 0.65], tip: [2.65, 0.9] }, // フォア側（右）へ大きく開く
 		// バック: 右利きの腕は右肩から出る（左右反転ではない。書き手の指摘 2026-11-28）。上体を少しバック側へひねるので右肩が前に出て、
 		// 腕は体の前を横切って左斜め前へ伸び、パドルは左斜め前に出る（Richard の動画 adeUI21WEh8 の 4:20 ごろ、正面からのコマ）
+		// 伸ばすバック（BACKHAND_FORM の reach）: クロスディンクのバックのディンクなど、パドルと反対の側へ手を伸ばして取る形
 		bh: { shoulder: [0.7, 0.85], hand: [-0.75, 1.7], tip: [-1.45, 2.1] },
-	}[p.paddle];
+		// 体の前のバック（BACKHAND_FORM の front。書き手の指摘 2026-11-30: バックのリセットやパンチボレーは、左の側へ手を伸ばさず、
+		// 体の正面で受けるのが大半。ブロックボレーも同じ）: 腕は右肩から体の前へ出し、パドルは体の正面に、先をほんの少しバック側へ向ける。
+		// パドルの面の真ん中は、体の中心から左へ 0.2・前へ 2.0（人の丸の半径は 1.3 なので、丸のすぐ前に見える）
+		bhFront: { shoulder: [0.7, 0.85], hand: [0.1, 1.75], tip: [-0.5, 2.25] },
+	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle];
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
 	const hand = at(pose.hand[0], pose.hand[1]);
 	const tip = at(pose.tip[0], pose.tip[1]);
@@ -468,11 +476,25 @@ const panels = groups.map((g) => {
 		const later = diagram.shots.filter((s) => s.type !== 'move' && (s.n ?? 0) > (ng.n ?? 0) && s.from === id);
 		return ng.shots.some((s) => s.to === id && !s.miss) ? later[0]?.type : undefined;
 	};
-	// リセットはバックハンドで取ることが多いので、リセットを打つ人（受ける手も含む）は、バックハンドの構えで描く（書き手と決めた）
+	// 打ち方で決まるバック（config/court.ts の BACKHAND_SHOTS: リセット・パンチボレー・ブロックボレー）: その打ち方を打つ人（受ける手も含む）は、
+	// バックハンドの構えで描く（書き手と決めた）。データで paddle: fh と書いた人は、フォアのまま
 	// バックの側へ動いて取る人も、受ける手と打ち返す手をバックの構えで描く（backhandAt）
+	// バックの構えの形（体の前か、伸ばすか）は打ち方で決める（BACKHAND_FORM。打ち方が分からない手は伸ばすバック）
+	// 受ける人の次の打ち方は、書いた手のままのラリー（rally: true）なら、最後の手のあと最初の手へ続けて探す
+	// （spd003 の2手目の A は、次の周の1手目でパンチを打つので、バックで受ける。続けて探さないと、フォアの側で受けた球を
+	// 次の手でバックのパドルから打ち出し、ボールが跳ぶ）。構えの形を決めるのにだけ使う（横から見た図の構えは今までどおり sideType）
+	const bhTypeOf = (id: string): string | undefined => {
+		const t = sideType(id);
+		if (t !== undefined || diagram.rally !== true || !g.shots.some((s) => s.type !== 'move' && s.to === id && !s.miss)) return t;
+		return diagram.shots.find((s) => s.type !== 'move' && s.from === id)?.type;
+	};
 	const paddleOf = (p: Player): Player => {
-		const t = sideType(p.id);
-		return t === 'reset' || t === 'resetTrap' || backhandAt[groups.indexOf(g)].has(p.id) ? { ...p, paddle: 'bh' } : p;
+		const t = bhTypeOf(p.id);
+		const bh = (t !== undefined && BACKHAND_SHOTS.has(t) && p.paddle !== 'fh') || backhandAt[groups.indexOf(g)].has(p.id);
+		const paddle = bh ? 'bh' : p.paddle;
+		if (paddle !== 'bh') return bh ? { ...p, paddle } : p;
+		const form = t !== undefined && t in BACKHAND_FORM ? BACKHAND_FORM[t as keyof typeof BACKHAND_FORM] : 'reach';
+		return { ...p, paddle, bhForm: form };
 	};
 	const figures = diagram.players.map((p) => figureOf(paddleOf(p), positions.get(p.id)!));
 	const byId = new Map(figures.map((f) => [f.id, f]));

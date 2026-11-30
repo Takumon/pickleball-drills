@@ -2,7 +2,7 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { fitPoses, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
@@ -77,10 +77,17 @@ const homeCards = (Object.keys(homePositions) as HomeZone[]).map((z) => {
 	return { key: z, name: `ホームポジション（${homePositions[z].label}）`, height: `パドルは${homePositions[z].height}（${metric(fig.faceH)}）`, fig };
 });
 const strokeOrder = order.filter((t): t is Exclude<ShotType, 'move'> => t !== 'move');
-// フォアとバックで形が違う打ち方（shotSwing の bh）は、カードを2枚にする
+// フォアとバックで形が違う打ち方（shotSwing の bh）は、カードを2枚にする。バックが基本の打ち方（BACKHAND_SHOTS: パンチボレー・
+// ブロックボレーなど）は、バックのカードを先にする（書き手の指摘 2026-11-30）
 // 打つ高さが腰より上か下かで形が違う打ち方（shotSwing の high）も、カードを2枚にする
 const strokeEntries = strokeOrder.flatMap((t): { t: typeof t; hand?: string; high?: boolean }[] =>
-	'bh' in shotSwing[t] && shotSwing[t].bh ? [{ t, hand: 'fh' }, { t, hand: 'bh' }] : 'high' in shotSwing[t] && shotSwing[t].high ? [{ t }, { t, high: true }] : [{ t }],
+	'bh' in shotSwing[t] && shotSwing[t].bh
+		? BACKHAND_SHOTS.has(t)
+			? [{ t, hand: 'bh' }, { t, hand: 'fh' }]
+			: [{ t, hand: 'fh' }, { t, hand: 'bh' }]
+		: 'high' in shotSwing[t] && shotSwing[t].high
+			? [{ t }, { t, high: true }]
+			: [{ t }],
 );
 const strokes = strokeEntries.map(({ t, hand, high }) => {
 	const hitH = high ? heightLevels.waist.ft : heightLevels[shotHeights[t].hit].ft;

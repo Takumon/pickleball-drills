@@ -4,7 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm } from './arm-shape';
-import { keyPoseOf, WAIST_FT } from '../config/court';
+import { keyPoseFor } from '../config/court';
 
 export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {
@@ -62,32 +62,53 @@ export function mixPose<T extends { knee: number; lean: number; shoulder: number
 /**
  * 決めのポーズを、その手の打つ高さに合わせる: 打つ瞬間のポーズで、パドルの面の真ん中が打つ高さ（input.hitH）に来るように、
  * 4つのポーズの上腕の向きを同じだけ回す（±50° まで）。体の前後の位置（bodyBack）も、打つ瞬間の面の真ん中が球の奥行きに来る値にする。
- * パドルの面の真ん中はボールと同じ高さ・奥行きに置く（docs/diagrams.md）ため
+ * パドルの面の真ん中はボールと同じ高さ・奥行きに置く（docs/diagrams.md）ため。
+ * 体の前後の位置を決めて渡したとき（input.bodyBack）は、パドルの向き（面の向き）を決めのポーズのまま、面の真ん中が球にいちばん近づく所まで上腕を回す
  */
 export function fitPoses<K extends string>(input: SideFigureInput, poses: Record<K, PoseAngles> & { contact: PoseAngles }) {
-	const faceAt = (d: number) => sideFigure({ ...input, angles: { ...poses.contact, shoulder: poses.contact.shoulder + d } }).faceH;
-	// 上腕を前へ回すほど面は上がる（構えの範囲では）。二分探索
-	let lo = -50;
-	let hi = 50;
-	for (let i = 0; i < 24; i++) {
-		const mid = (lo + hi) / 2;
-		if (faceAt(mid) < input.hitH) lo = mid;
-		else hi = mid;
+	// 体の前後の位置を決めて渡したとき（打つ側を切り替えるだけの人。Court.astro の sideBack）は、体を球へ寄せられない。
+	// 高さだけを合わせると、面は体の位置で決まる奥行きのままで、奥行きの違う手（フォアの面は体の横、バックの面は体の前）で球から離れる
+	// （2026-11-30。drv001 の自由の B のバックのドライブは 0.75ft 離れた）。そこで、高さと奥行きの両方で面の真ん中が球にいちばん近づく所まで
+	// 上腕を回す。上腕を回すと面の向きも同じだけ回り、球の飛ぶ向きからずれる（同じ図で 26°）ので、手首を逆に回してパドルの向きは決めのポーズのままにする
+	// （面の向きを across で決めたポーズは、上腕を回しても面の向きは変わらないので、手首は回さない）
+	const fixed = input.bodyBack !== undefined;
+	const turn = (a: PoseAngles, d: number): PoseAngles => ({ ...a, shoulder: a.shoulder + d, ...(fixed && a.across === undefined ? { paddle: a.paddle - d } : {}) });
+	const figAt = (d: number) => sideFigure({ ...input, angles: turn(poses.contact, d) });
+	const faceAt = (d: number) => figAt(d).faceH;
+	let d: number;
+	if (fixed) {
+		const ball: [number, number] = [input.x0 + input.hitH * input.k, input.faceY];
+		const missAt = (a: number) => {
+			const [x1, y1, x2, y2] = figAt(a).face;
+			return Math.hypot((x1 + x2) / 2 - ball[0], (y1 + y2) / 2 - ball[1]);
+		};
+		// 1° 刻みで近い所を探し、そのまわりを細かく探す
+		d = 0;
+		for (let a = -50; a <= 50; a += 1) if (missAt(a) < missAt(d)) d = a;
+		for (let step = 0.5; step >= 0.01; step /= 2) for (const a of [d - step, d + step]) if (Math.abs(a) <= 50 && missAt(a) < missAt(d)) d = a;
+	} else {
+		// 上腕を前へ回すほど面は上がる（構えの範囲では）。二分探索
+		let lo = -50;
+		let hi = 50;
+		for (let i = 0; i < 24; i++) {
+			const mid = (lo + hi) / 2;
+			if (faceAt(mid) < input.hitH) lo = mid;
+			else hi = mid;
+		}
+		// 届かないとき（±50° 回しても打つ高さに来ない）は、近いほうの端まで回し、作る人に知らせる（面が球から離れるため）
+		d = lo;
+		if (Math.abs(faceAt(d) - input.hitH) >= 0.05)
+			console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
 	}
-	// 届かないとき（±50° 回しても打つ高さに来ない）は、近いほうの端まで回し、作る人に知らせる（面が球から離れるため）
-	const d = lo;
-	if (Math.abs(faceAt(d) - input.hitH) >= 0.05)
-		console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
-	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, { ...(a as PoseAngles), shoulder: (a as PoseAngles).shoulder + d }])) as Record<K, PoseAngles>;
+	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, turn(a as PoseAngles, d)])) as Record<K, PoseAngles>;
 	const bodyBack = sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
 	return { poses: fitted, bodyBack };
 }
 
 /**
- * 横から見た人を決めのポーズで描くか: 決めのポーズがある打ち方で、バックハンドは腰より上の球だけ（CourtFrame.astro と Court.astro で同じ決まりを使う）
+ * 横から見た人を決めのポーズで描くか: 決めのポーズがある打ち方で、バックハンドは腰より上の球と、ドライブなど体の横で振るストロークだけ（config/court.ts の keyPoseFor。CourtFrame.astro と Court.astro で同じ決まりを使う）
  */
-export const sideKeyPose = (p: { sideType?: string; sideH?: number; paddle?: string }) =>
-	p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
+export const sideKeyPose = (p: { sideType?: string; sideH?: number; paddle?: string }) => (p.sideType ? keyPoseFor(p.sideType, p.paddle, p.sideH) : undefined);
 /** 体の前後の位置を決めずに描いたときの、体を後ろに置く量（ft）。決めのポーズで描く人は打つ瞬間のポーズで決まる値 */
 export function naturalBodyBack(input: SideFigureInput, p: { sideType?: string; sideH?: number; paddle?: string }) {
 	const free = { ...input, bodyBack: undefined };

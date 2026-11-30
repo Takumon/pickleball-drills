@@ -581,6 +581,18 @@ export const keyPoseOf = (t0: string, hitH?: number) => {
 	const t = baseShot(t0);
 	return (hitH !== undefined && hitH > WAIST_FT ? keyPoses[`${t}:high` as KeyPoseName] : undefined) ?? keyPoses[t as KeyPoseName];
 };
+/**
+ * バックハンドでも、腰より下の球を決めのポーズで描く打ち方: 後ろへ大きく引いて、体の横で下から前へ振るストローク（ドライブ）。
+ * 横から見た図はコートの前後と高さだけを描き、左右は描かないので、フォアとバックの違い（体のどちら側で振るか）は見えず、
+ * 後ろへ引いて体の前で打ち、前へ振り抜く形は同じになる。決めのポーズがないと手の位置の振り（shotSwing.drive）で動かすが、
+ * その振りはパドルの回りが打つ所で逆向きになり（上を向いた振りかぶりから前下へ回り、振り抜きでまた上へ）、振り始めで手が1こまに約1.7ft 跳び、
+ * 打つ瞬間の面の向きが球の飛ぶ向きと 29° ずれていた（2026-11-30。drv001 の自由の4手目とバック。ドライブをバックで打つ初めての図）。
+ * ほかの打ち方のバックは、腰より上の球だけ決めのポーズで描く（腰より下のバックは体の前で面を作る形がフォアと違うため）
+ */
+export const KEYPOSE_BOTH_HANDS: ReadonlySet<string> = new Set(['drive']);
+/** 打ち方・構え（fh / bh）・打つ高さから、横から見た人を描く決めのポーズを選ぶ。なければ手の位置の振りで動かす（CourtFrame.astro・lib/side-render.ts で同じ決まりを使う） */
+export const keyPoseFor = (t: string, hand?: string, hitH?: number) =>
+	hand !== 'bh' || (hitH ?? 0) > WAIST_FT || KEYPOSE_BOTH_HANDS.has(baseShot(t)) ? keyPoseOf(t, hitH) : undefined;
 export const swingOf = (t: Exclude<ShotType, 'move'>, hand?: string, hitH?: number): SwingForm => {
 	const sw = shotSwing[baseShot(t) as Exclude<ShotType, 'move'>] as SwingForm & { bh?: SwingForm; high?: SwingForm };
 	const form = hitH !== undefined && hitH > WAIST_FT && sw.high ? sw.high : hand === 'bh' && sw.bh ? sw.bh : sw;

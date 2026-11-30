@@ -83,8 +83,9 @@ export function spotPoint(name: string): [number, number] | undefined {
  * - labelClear: 線の名前をコーンからどれだけ離すか（ft。コーンの中心から名前の中心まで）
  * - stopBefore: 当たる球を、コーンの中心からどれだけ手前（打った人の側）で止めるか（ft）。中心で止めると、ボール（地面で半径約 0.6）が
  *   コーンをほとんど隠し、当たった瞬間にコーンが見えなかったため、コーンの手前の縁に触れる所で止める
+ * - tipRound: 頂点の角を丸める大きさ（頂点から辺の長さのこの割合の所までを曲線にする。書き手の指摘 2026-11-30: プラスチックのコーンの先は丸い）
  */
-export const CONE = { size: 1.1, labelClear: 1.5, stopBefore: 0.7 } as const;
+export const CONE = { size: 1.1, labelClear: 1.5, stopBefore: 0.7, tipRound: 0.22 } as const;
 
 /**
  * ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29。The Dink・pickleball.com の記事の目安）。

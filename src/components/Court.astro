@@ -623,7 +623,17 @@ const panels = groups.map((g) => {
 			if (same || reverse) overlapping.add(i).add(j);
 		}
 	for (const k of overlapping) lines[k] = bowLine(lines[k]);
-	return { n: g.n, figures, lines, cones: conesOf(lines) };
+	// ゲーム形式の即勝ち（打球の win）: point の人と、ネットの同じ側にいる人を組にして「B・D の勝ち」と出す（score がない図でも出す）
+	const winShot = g.shots.find((s) => s.win && s.point);
+	const winner = winShot ? byIdTo.get(winShot.point!) : undefined;
+	const win = winner
+		? diagram.players
+				.filter((p) => byIdTo.get(p.id)!.y < COURT.net === winner.y < COURT.net)
+				.sort((a, b) => a.id.localeCompare(b.id))
+				.map((p) => p.label ?? p.id)
+				.join('・')
+		: undefined;
+	return { n: g.n, figures, lines, cones: conesOf(lines), win };
 });
 const multi = !still && panels.length > 1;
 
@@ -760,7 +770,7 @@ if (stillPanel) {
 								: undefined}
 							win={diagram.score && scores && Math.abs(scores[i].after) >= diagram.score.to && Math.abs(scores[i].before) < diagram.score.to
 								? (scores[i].after > 0 ? diagram.score.plus : diagram.score.minus)
-								: undefined}
+								: pn.win}
 						/>
 					))}
 				</div>

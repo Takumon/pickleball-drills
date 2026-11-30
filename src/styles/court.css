@@ -513,7 +513,7 @@
 	transition: none;
 }
 
-/* ゲーム形式: 点を失った人の上の「失点」。手が終わったときに、下から少し上がりながらふわっと出る */
+/* トラップの間だけ、パドルの横に出す「トラップ」 */
 .court .trap-label {
 	font-size: 1.5px;
 	font-weight: 700;
@@ -531,7 +531,8 @@
 .court .trap-label.on {
 	opacity: 1;
 }
-.court .lost-label {
+/* 手が終わったときに、下から少し上がりながらふわっと出る文字（ゲーム形式の「得点」、ミスの「残りNつ」と「×」） */
+.court .end-label {
 	font-size: 1.6px;
 	font-weight: 700;
 	text-anchor: middle;
@@ -546,7 +547,7 @@
 	transform: translateY(0.8px);
 	transition: opacity 0.35s ease-out, transform 0.35s ease-out;
 }
-.court .lost-label.on {
+.court .end-label.on {
 	opacity: 1;
 	transform: translateY(0);
 }
@@ -589,7 +590,7 @@
  * テーマの色からは外れるが、「失敗した」ことが一目で分かるように、ここだけ例外にする（書き手の指摘: ほかと同じ見た目で分かりにくい）
  */
 .court .shot-label.miss,
-.court .lost-label.miss,
+.court .end-label.miss,
 .court .miss-x {
 	fill: #ff7a6b;
 }

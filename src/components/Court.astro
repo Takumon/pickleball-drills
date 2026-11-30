@@ -485,14 +485,27 @@ const panels = groups.map((g) => {
 	);
 	// 同じ手に同じ名前の線が2本以上あるとき（球を2つ以上同時に使うドリル）は、名前を最初の1本にだけ付ける（重なって読めないため）
 	const seenLabels = new Set<string>();
-	// ゲーム形式: 点が決まった球では、点を失った人の上に「失点」を出す
-	const loserOf = (s: Shot) => {
-		const sc = diagram.score;
-		if (!s.point || !sc) return undefined;
-		const id = s.point === sc.plus ? sc.minus : s.point === sc.minus ? sc.plus : undefined;
-		const f = id ? byIdTo.get(id) : undefined;
-		// 人のネット側に出す（奥の人の上に出すと、図の上の端で切れるため）
-		return f ? ([f.x, f.y + (f.y < COURT.net ? 1 : -1) * (PLAYER_R + 1.2)] as Point) : undefined;
+	// ゲーム形式: 点が決まった球では、点を取った人（point）のそばに「得点」を出す（書き手の指摘 2026-11-30: 失点より得点のほうが分かりやすい）
+	// 取った人は決まる球を打った人なので、線が文字の上を通るときは、線の反対の横へずらす（文字の幅の半分 1.6ft と、線の太さを見込んだすき間 0.7ft）
+	const scorerOf = (s: Shot, d: string) => {
+		const f = s.point ? byIdTo.get(s.point) : undefined;
+		if (!f) return undefined;
+		// 人のネット側に出す（奥の人の上に出すと、図の上の端で切れるため）。
+		// 打ったあとのパドルはネットのほうを向いているので、パドルの先と重ならないよう、人から少し離す
+		const y = f.y + (f.y < COURT.net ? 1 : -1) * (PLAYER_R + 1.8);
+		const half = 2.3;
+		const n = d.match(/-?[\d.]+/g)!.map(Number);
+		const [x1, y1, x2, y2] = [n[0], n[1], n[n.length - 2], n[n.length - 1]];
+		const [cx, cy] = n.length === 6 ? [n[2], n[3]] : [(x1 + x2) / 2, (y1 + y2) / 2];
+		const near = Array.from({ length: 41 }, (_, k) => k / 40)
+			.map((t) => [(1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t ** 2 * x2, (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t ** 2 * y2])
+			.filter(([, py]) => Math.abs(py - y) < 1);
+		if (!near.some(([px]) => Math.abs(px - f.x) < half)) return [f.x, y] as Point;
+		const lx = near.reduce((sum, [px]) => sum + px, 0) / near.length;
+		// 線から遠い側へ。コートの外に出るときは、反対の側にする
+		const sides = (lx >= f.x ? [-1, 1] : [1, -1]).map((k) => lx + k * half);
+		const x = sides.find((v) => v >= half && v <= COURT.width - half) ?? f.x;
+		return [Math.round(x * 100) / 100, y] as Point;
 	};
 	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる
 	let left = ballsLeft[groups.indexOf(g)].before;
@@ -527,11 +540,13 @@ const panels = groups.map((g) => {
 	};
 	const lines = g.shots.map((s) => {
 		const m = missOf(s);
+		const line = lineOf(m ? m.shot : s, byId, groups.length > 1, byIdTo);
 		return {
-		...lineOf(m ? m.shot : s, byId, groups.length > 1, byIdTo),
+		...line,
 		fresh: freshShots.has(s),
-		lostAt: m ? m.at : loserOf(s),
-		lostText: m?.text,
+		pointAt: m ? undefined : scorerOf(s, line.d),
+		leftAt: m?.at,
+		leftText: m?.text,
 		miss: s.miss,
 		span: m && m.span < 0.999 ? m.span : undefined,
 		missAt: m?.end,

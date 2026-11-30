@@ -97,7 +97,8 @@ const tiles = categories
 			<h2>運営しているサークル</h2>
 			<div class="circle-card">
 				<div class="circle-head">
-					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={64} height={64} class="avatar" />
+					{/* 64px で表示するが、スマホなど高精細の画面では2〜3倍の画像を使う（1倍だけだと粗く見えた。書き手の指摘 2026-11-30） */}
+					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={64} height={64} densities={[1, 2, 3]} quality={90} class="avatar" />
 					<p class="circle-name">{circle.name}</p>
 				</div>
 				<p>{circle.intro}</p>

@@ -2,12 +2,13 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { fitPoses, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
 import { taper } from '../lib/arm-shape';
 import LegendExample from './LegendExample.astro';
+import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
 
 const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'drive', 'roll', 'block', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'move'];
@@ -62,6 +63,18 @@ const width: Record<ShotType, string> = {
 };
 const isSub = (t: ShotType) => t === 'move';
 const roles = Object.keys(roleLabels) as Role[];
+/**
+ * コートに置く物（柵・コーン）の見本。実際の図と同じ部品（CourtFrame.astro）に、人も線もない小さな範囲（キッチンの中）を描かせる。
+ * 色・縁・つや・角丸・光る輪は実際の図とまったく同じになる。uid は見本ごとに分け、グラデーションの id がページの中で重ならないようにする。
+ * playerR はページの図の人の大きさ（Court.astro の PLAYER_R、1.3）。コーンの大きさ（coneScale）がページの図と同じになる
+ */
+const kitchenY = COURT.net + 2;
+const objects: { uid: string; name: string; viewBox: string; fences?: [[number, number], [number, number]][]; cones?: { pt: [number, number]; hitAt?: number }[] }[] = [
+	{ uid: 'lgobj-fence', name: '柵', viewBox: `2 ${kitchenY} 14 4`, fences: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
+	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
+	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残る形（.cone.on）で描かれる
+	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
+];
 /** 見本の線（上から見た図の線はまっすぐ） */
 const samplePath = (_t: ShotType) => `M1.2 2 L12.4 2`;
 /** 速さの目安（実際の球速。アニメーションは同じ比のままゆっくり再生する） */
@@ -265,6 +278,27 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							</svg>
 						</td>
 						<td>{roleLabels[r]}</td>
+					</tr>
+				))
+			}
+		</tbody>
+	</table>
+
+	<h2>コートに置く物</h2>
+	<table class="legend-table">
+		<thead>
+			<tr><th>見本</th><th>名前</th></tr>
+		</thead>
+		<tbody>
+			{
+				objects.map((o) => (
+					<tr>
+						<td>
+							<span class:list={['object-sample', { wide: !!o.fences }]}>
+								<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={o.viewBox} fences={o.fences} cones={o.cones} uid={o.uid} playerR={1.3} title={`見本: ${o.name}`} />
+							</span>
+						</td>
+						<td>{o.name}</td>
 					</tr>
 				))
 			}
@@ -644,6 +678,20 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	.legend-page svg.sample.person {
 		width: 3.5rem;
 		min-width: 3.5rem;
+	}
+	/* コートに置く物の見本: 実際の図の部品（CourtFrame）をそのまま小さく出す。大きさは人の見本（コーン）と線の見本（柵）に合わせ、角は同じように丸める */
+	.legend-page .object-sample {
+		display: block;
+		width: 3.5rem;
+		min-width: 3.5rem;
+	}
+	.legend-page .object-sample.wide {
+		width: 3.6rem;
+		min-width: 3.6rem;
+	}
+	.legend-page .object-sample svg {
+		border-radius: 0.25rem;
+		overflow: hidden;
 	}
 	/* 打ち方ごとの構え: スマホでは3列、広い画面では4列以上に並べる */
 	.legend-page .stroke-grid {

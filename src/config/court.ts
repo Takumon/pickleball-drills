@@ -92,6 +92,51 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	serve: 'fast',
 	return: 'fast',
 };
+/**
+ * バックハンドで打つのを基本にする打ち方（打ち方で決まるバック）。この打ち方を打つ人は受ける手も含めてバックの構えで描く
+ * （Court.astro の paddleOf。データには書かない）。ただし、データでその人に `paddle: fh` とはっきり書いた図はフォアのまま
+ * （spd004 のもしもの場面「真ん中の球はフォア側の人が取る」の B など）。
+ * - reset・resetTrap: リセットはバックハンドで取ることが多い（書き手と決めた 2026-11-28）
+ * - punch: パンチボレーはほとんどバックハンドで打つ（書き手の指摘 2026-11-30:「パンチボレーって大体バックハンドでやる」）。
+ *   このサイトではスピードアップを打ち返すカウンターもパンチボレーで描く（spd002）ので、カウンターもバックになる
+ * - block: ブロックボレーも基本はバックで打つ（書き手 2026-11-30:「ブロックとかカウンターも基本バックで打ちますね」）
+ * 受ける人（次の手でこの打ち方を打つ人）もバックで待つ。速い打ち合いでは来てから構えを替える時間がないため（リセットと同じ考え方）。
+ * ロールボレー（roll）は入れない: カウンターには使っておらず（今の図にない）、腰より低い球をフォアでもバックでも打つ打ち方のため
+ */
+export const BACKHAND_SHOTS: ReadonlySet<string> = new Set(['reset', 'resetTrap', 'punch', 'block']);
+/**
+ * 上から見た図のバックの構えの2つの形（書き手の指摘 2026-11-30）:
+ * - front（体の前のバック）: 体の正面で受ける。パドルは体の真ん中かほんの少しバック側に置き、腕は右肩から体の前へ出す。
+ *   左の側へ手を伸ばさない。バックハンドのリセット・パンチボレー・ブロックボレーは、ほとんどこの形で取る
+ * - reach（伸ばすバック）: 右肩から体の前を横切って、左斜め前へ手を伸ばす。クロスディンクのバックハンドのディンクなど
+ * 打ち方ごとの形。迷ったもの:
+ * - speedup・flick・roll: ディンクの打ち合いの中で、ディンクと同じ構えから打つ（相手に見分けさせない）ので、ディンクと同じ reach
+ * - volleyDink・volleyTrap: キッチンの近くで、柔らかい球に手を伸ばしてノーバウンドで取るので reach
+ * - drop・lob・drive・serve・return・smash: 体の横で振る打ち方なので reach（今の図にバックで打つものはない）
+ */
+export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, 'front' | 'reach'> = {
+	reset: 'front',
+	resetTrap: 'front',
+	punch: 'front',
+	block: 'front',
+	dink: 'reach',
+	rollDink: 'reach',
+	sliceDink: 'reach',
+	dinkTrap: 'reach',
+	sliceDinkTrap: 'reach',
+	shortHop: 'reach',
+	volleyDink: 'reach',
+	volleyTrap: 'reach',
+	speedup: 'reach',
+	flick: 'reach',
+	roll: 'reach',
+	drop: 'reach',
+	lob: 'reach',
+	drive: 'reach',
+	smash: 'reach',
+	serve: 'reach',
+	return: 'reach',
+};
 /** 速い球か（SHOT_PACE が fast）。move は球ではないので false */
 export const isFastShot = (t: string): boolean => (SHOT_PACE as Record<string, string>)[t] === 'fast';
 /** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */
@@ -481,7 +526,15 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		note: 'パドルを腰の後ろへ引き、低い球を体の前でヘッドを下げたまま下から前へ打つ。振り抜きは上へ上げず、腕を目標へ伸ばして前に残す',
 	},
 	volleyDink: { back: [0, -0.15], follow: [0.15, 0.3], turn: [0, 5], note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる' },
-	block: { back: [0, 0], follow: [-0.05, 0.25], turn: [0, 0], straight: true, note: '振らずに面で止める（前へ数cm だけ）' },
+	// ブロックボレーもバックハンドで打つのが基本（BACKHAND_SHOTS。書き手 2026-11-30）。bh がその形で、フォアは paddle: fh と書いた人だけ
+	block: {
+		back: [0, 0],
+		follow: [-0.05, 0.25],
+		turn: [0, 0],
+		straight: true,
+		note: '振らずに面で止める（前へ数cm だけ）',
+		bh: { back: [0, 0], follow: [-0.05, 0.25], turn: [0, 0], straight: true, note: '体の正面、胸の前でパドルを立てて構え、ひじを体の前へ出す。振らずに面で止める（前へ数cm だけ）' },
+	},
 	// ロールボレーは肩を軸に、フリックはひじを軸に振る（動画「フリックは肘起点、ロールは肩起点」）。はるきコーチのロールボレーの動画:
 	// 「前ならえをして手のひらを相手に向ける」「ヘッドを下げてパドルをセットする」「インパクト後にヘッドを上げてフィニッシュ」、
 	// よくない例は「パドルを後ろに引いてしまう」「パドルが低いところで終わってしまう」。腕とパドルは1つのかたまりのまま肩で回し、
@@ -509,7 +562,15 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		},
 	},
 	// パンチ・ブロック: こぶしは前へ、少し下へ、まっすぐ押し出す（書き手の指摘: 上へ押し出しているように見える）
-	punch: { back: [0, -0.1], follow: [-0.35, 0.9], turn: [0, -5], straight: true, note: '胸の前から、前へ（少し下へ）まっすぐ短く押し出す（30〜45cm）' },
+	// パンチボレーはバックハンドで打つのが基本（BACKHAND_SHOTS。書き手の指摘 2026-11-30）。bh がその形で、フォアは paddle: fh と書いた人だけ
+	punch: {
+		back: [0, -0.1],
+		follow: [-0.35, 0.9],
+		turn: [0, -5],
+		straight: true,
+		note: '胸の前から、前へ（少し下へ）まっすぐ短く押し出す（30〜45cm）',
+		bh: { back: [0.05, -0.15], follow: [-0.3, 0.8], turn: [0, -5], straight: true, note: '体の正面、胸の前でパドルを立てて構え、ひじを体の前へ出す。手首を固めたまま、前腕を伸ばして前へ（少し下へ）まっすぐ短く押し出す' },
+	},
 	// スピードアップ（フォア）は決めのポーズ（keyPoses.speedup）で動かす。ここは決めのポーズを使えないとき（バックハンド）の手の位置の振りと、
 	// 上から見た図の前後の動き。turn: 打つ瞬間（先は前下 75°）から回す角度。構えはヘッドを真下近く（-85°）、振り抜きは前上（40°）
 	speedup: { back: [-1.5, -0.3], follow: [0.7, 0.8], turn: [-10, 115], setup: true, note: 'ディンクと同じ構えから、パドルの先を真下へ落とし（大きく引かない）、ひざを伸ばしながら前上へ短く鋭く。振り抜きは顔の高さで、パドルの先は前上' },

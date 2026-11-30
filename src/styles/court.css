@@ -561,6 +561,92 @@
 	stroke-width: 0.68;
 }
 
+/*
+ * 見た目の案（CourtFrame.astro の look。開発用の見比べのページ /dev/look/ だけ。書き手が選ぶまで本番の図には付かない。2026-11-30）。
+ * コーン・柵（つやのあるオレンジ、生成り、濃いインクの縁）とひと揃いに見えるよう、人・パドル・ボールにも左上からの光のつやと濃い縁を付ける。
+ * コートと同じく、ライトとダークで変えない
+ */
+/* 人の丸（look-person）: 外の縁をコーンと同じ濃いインクにし、丸の中を左上が明るいグラデーションに。練習役の白い丸とほかの人の濃い丸の明るさの差は変えない */
+.court svg.look-person .player .halo {
+	stroke: var(--cone-edge);
+}
+.court svg.look-person .player:not(.role-practice) .body {
+	stroke: var(--me);
+	stroke-width: 0.16;
+}
+.court .look-me-hi {
+	stop-color: #ffffff;
+}
+.court .look-me {
+	stop-color: var(--me);
+}
+.court .look-me-lo {
+	stop-color: #c9bb92;
+}
+.court .look-person-hi {
+	stop-color: #3f6a52;
+}
+.court .look-person {
+	stop-color: #17321f;
+}
+.court .look-person-lo {
+	stop-color: #0a1810;
+}
+.court .player .look-shine {
+	fill: #ffffff;
+	opacity: 0.75;
+}
+.court .player.role-practice .look-shine {
+	opacity: 1;
+}
+/* パドル（look-paddle）: 線は見せず、線の先に付けた印（marker）で、生成りの板（オレンジの縁取り）とオレンジの短い柄を描く。外の縁はコーンと同じ濃いインク */
+.court svg.look-paddle .player .paddle {
+	stroke: none;
+}
+.court .look-face-edge,
+.court .look-grip-edge {
+	fill: var(--cone-edge);
+	stroke: var(--cone-edge);
+	stroke-linejoin: round;
+}
+.court .look-face {
+	stroke: var(--cone);
+}
+.court .look-grip {
+	fill: var(--cone);
+}
+.court .look-pad-hi {
+	stop-color: #ffffff;
+}
+.court .look-pad {
+	stop-color: var(--paddle);
+}
+.court .look-pad-lo {
+	stop-color: #d9d0b5;
+}
+.court .look-face-shine {
+	stroke: #ffffff;
+	stroke-linecap: round;
+	opacity: 0.9;
+}
+/* ボール（look-ball）: 左上が明るい黄色のグラデーションと白い光の点。穴の点と濃い縁は今のまま */
+.court .look-ball-hi {
+	stop-color: #fff6bf;
+}
+.court .look-ball {
+	stop-color: var(--ball);
+}
+.court .look-ball-lo {
+	stop-color: #d9a20a;
+}
+.court .look-hole {
+	fill: #8a6a00;
+}
+.court .look-ball-shine {
+	fill: #ffffff;
+	opacity: 0.9;
+}
+
 /* ゲーム形式の点の目盛り（綱引き）: 図の下に −N … 0 … +N を並べ、点が決まるたびに印が左右に動く */
 .court .score-track {
 	display: flex;

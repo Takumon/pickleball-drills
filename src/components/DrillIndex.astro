@@ -28,6 +28,13 @@ const drills = docs
 		return { d, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/`, thumb };
 	})
 	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
+// ドリルの題名は全部で重ならないようにする。一覧のカードは題名で見分けるため（書き手と決めた 2026-11-30: dnk006 と dnk007 が同じ題名で見分けられなかった）
+const seenTitles = new Map<string, string>();
+for (const x of drills) {
+	const other = seenTitles.get(x.title);
+	if (other) throw new Error(`[ドリルの題名] ${other} と ${x.d.id} が同じ題名「${x.title}」。一覧で見分けられるよう、題名を変える（前の題名は aliases に残す）`);
+	seenTitles.set(x.title, x.d.id);
+}
 const labelOf = (code: string) => categories.find((c) => c.code === code)?.label ?? code;
 const sections = categories
 	.map((c) => ({

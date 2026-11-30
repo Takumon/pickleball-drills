@@ -11,7 +11,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <StarlightPage frontmatter={{ title: '練習メニューを作る', template: 'splash', pagefind: false, head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }] }}>
 	<div class="not-content">
-		<Builder client:only="preact" base={base} />
+		<p class="narrow-note">この画面はパソコン向けです。横幅の広い画面（パソコンや、横向きにしたタブレットなど）で開いてください。<a href={`${base}/drills/`}>ドリルを見る</a></p>
+		<div class="builder-wide">
+			<Builder client:only="preact" base={base} />
+		</div>
 	</div>
 </StarlightPage>
 
@@ -140,22 +143,23 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			background: var(--bg);
 		}
 	}
-	/* PC向けの画面だが、幅が狭いときは縦に並べ、行の中身を折り返して横にはみ出さないようにする */
+	/* PC向けの画面なので、幅が狭いとき（760px 以下）はビルダーを出さず、広い画面で開くよう案内する（書き手の指摘 2026-11-30） */
+	.narrow-note {
+		display: none;
+	}
 	@media (max-width: 760px) {
-		.builder {
-			grid-template-columns: 1fr;
-			padding: 12px;
+		.narrow-note {
+			display: block;
+			margin: 2rem 0;
+			line-height: 1.8;
 		}
-		.catalog {
-			position: static;
-			max-height: 50vh;
+		.narrow-note a {
+			display: block;
+			margin-top: 1rem;
+			color: var(--sl-color-text-accent);
 		}
-		.row,
-		.body {
-			flex-wrap: wrap;
-		}
-		.menu-head input[type='text'] {
-			width: 100%;
+		.builder-wide {
+			display: none;
 		}
 	}
 	.builder h2 {

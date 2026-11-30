@@ -5,6 +5,7 @@ import {
 	shotLabels,
 	shotCurve,
 	animMs,
+	ANIM_MS_MIN,
 	heightLevels,
 	shotHeights,
 	defaultReceiveHeight,
@@ -85,6 +86,80 @@ type Figure = ReturnType<typeof figureOf>;
 /** 端を縮める量（体の円・パドルの太線と重ならないように） */
 const inset = { body: PLAYER_R + 0.3, paddle: 0.45 * FIG, point: 0 } as const;
 
+/** 行って戻る動き（via）の線で、行きと帰りを左右に離す幅（ft）。行きと帰りが同じ所を通るので、離さないと1本に重なって見える */
+const VIA_HAIRPIN = 0.45;
+/**
+ * 経由点のある人の動き（move の via）の線と時間（書き手の指摘 2026-11-30。drp006: ストロークの勢いで前へ出て、すぐ戻る）。
+ * 体の中心 from → via → to を通る。to が動き始めの所（の近く）なら、矢印の先は人の丸の縁で止める（丸の下に隠れないように）。
+ * 行きと帰りがほぼ逆向きなら、ヘアピンの形（行きを進む向きの左、帰りをその反対へ離し、via で丸く折り返す）にする。
+ * shift は経由点と行き先の、動き始めからの差を順に並べる（court-anim.ts が2点ずつ読み、via を通って動かす）。
+ * 時間は、行きと帰りの道のりを合わせた距離で決める（同じ手に打球があれば、Court の panels でその打球の時間に収める）
+ */
+function viaMoveOf(s: Shot, start: Point, via: Point, end: Point) {
+	const unit = (p: Point, q: Point): Point => {
+		const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+		return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+	};
+	const u1 = unit(start, via);
+	const u2 = unit(via, end);
+	const back = Math.hypot(end[0] - start[0], end[1] - start[1]) < PLAYER_R;
+	const p0: Point = [start[0] + u1[0] * PLAYER_R, start[1] + u1[1] * PLAYER_R];
+	const endInset = back ? inset.body : 0;
+	const p2: Point = [end[0] - u2[0] * endInset, end[1] - u2[1] * endInset];
+	const r2 = (v: number) => Math.round(v * 1000) / 1000;
+	const xy = (p: Point) => `${r2(p[0])} ${r2(p[1])}`;
+	let d: string;
+	let path: Point[];
+	if (u1[0] * u2[0] + u1[1] * u2[1] < -0.8) {
+		// ヘアピン: 行きの左（画面の座標で y は下向きなので、進む向きの左は [u.y, -u.x]）
+		const w = VIA_HAIRPIN * FIG;
+		const n: Point = [u1[1] * w, -u1[0] * w];
+		const a0: Point = [p0[0] + n[0], p0[1] + n[1]];
+		const a1: Point = [via[0] - u1[0] * w + n[0], via[1] - u1[1] * w + n[1]];
+		const tip: Point = [via[0] + u1[0] * w, via[1] + u1[1] * w];
+		const b1: Point = [via[0] - u1[0] * w - n[0], via[1] - u1[1] * w - n[1]];
+		const b2: Point = [p2[0] - n[0], p2[1] - n[1]];
+		d = `M${xy(a0)} L${xy(a1)} Q${xy(tip)} ${xy(b1)} L${xy(b2)}`;
+		path = [a0, a1, via, b1, b2];
+	} else {
+		d = `M${xy(p0)} L${xy(via)} L${xy(p2)}`;
+		path = [p0, via, p2];
+	}
+	const lens = path.slice(1).map((p, k) => Math.hypot(p[0] - path[k][0], p[1] - path[k][1]));
+	const total = lens.reduce((x, y) => x + y, 0) || 1;
+	const pointAt = (t: number): Point => {
+		let rest = t * total;
+		for (let k = 0; k < lens.length; k++) {
+			if (rest <= lens[k] || k === lens.length - 1) {
+				const f = lens[k] ? Math.min(1, rest / lens[k]) : 0;
+				return [path[k][0] + (path[k + 1][0] - path[k][0]) * f, path[k][1] + (path[k + 1][1] - path[k][1]) * f];
+			}
+			rest -= lens[k];
+		}
+		return path[path.length - 1];
+	};
+	const labelOn = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(pointAt);
+	const labelCands: LabelCand[] = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => ({ pt: pointAt(t), rank: 0 }));
+	const dist = Math.hypot(via[0] - start[0], via[1] - start[1]) + Math.hypot(end[0] - via[0], end[1] - via[1]);
+	return {
+		...s,
+		d,
+		mid: labelCands[0].pt,
+		labelCands,
+		labelOn,
+		label: s.label,
+		ys: path.map((p) => p[1]),
+		bounces: [] as { pt: Point; at: number }[],
+		heights: undefined,
+		ms: animMs('move', dist),
+		pre: undefined,
+		preFromH: undefined,
+		prePop: false,
+		shift: [via[0] - start[0], via[1] - start[1], end[0] - start[0], end[1] - start[1]] as number[],
+		via,
+	};
+}
+
 /** 線の名前を置ける所の候補（lineOf）。rank は小さいほどよい（0: ネットにも人にも重ならない、1: 人に重なる、2: ネットに重なる） */
 type LabelCand = { pt: Point; rank: number };
 /**
@@ -107,6 +182,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const a = resolve(s.from);
 	// 打球の行き先の人は、同じ手で動く（move）なら動いた先で受ける
 	const b = resolve(s.to, s.type === 'move' ? byId : byIdTo);
+	// 経由点のある動き（via）: 経由点へ行ってから行き先へ動く（「前へ出て、すぐ戻る」）。線も経由点を通して描く
+	if (s.type === 'move' && Array.isArray(s.via)) return viaMoveOf(s, a.pt, s.via, b.pt);
 	let [x1, y1] = a.pt;
 	let [x2, y2] = b.pt;
 	const len = Math.hypot(x2 - x1, y2 - y1) || 1;
@@ -616,6 +693,13 @@ const panels = groups.map((g) => {
 		seenLabels.add(l.label);
 		return l;
 	});
+	// 経由点のある動き（via。前へ出て、すぐ戻る）は、同じ手の打球が相手に届くまでに戻り終える（手を長くしない。書き手の指摘 2026-11-30）。
+	// 道のりの時間がそれより長ければ、その分だけ速く動く
+	{
+		const ballMs = Math.max(0, ...lines.filter((l) => l.type !== 'move').map((l) => l.ms));
+		for (const l of lines)
+			if (l.type === 'move' && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
+	}
 	// 横から見た図で描くパドルの高さ: この手で打つ人は打つ高さ、受ける人は受ける高さ、ほかは既定の高さ。
 	// 同じ手で2つ以上打つときも、それぞれの打球から決める
 	for (const f of figures) Object.assign(f, { sideH: sideH(f.id), sideType: sideType(f.id) });
@@ -649,8 +733,9 @@ const panels = groups.map((g) => {
 				.map((p) => p.label ?? p.id)
 				.join('・')
 		: undefined;
-	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）
-	return { n: g.n, figures, lines, cones: conesOf(lines), win, moveEnds: [...movedTo.values()] };
+	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）。経由点（via）も通るので含める
+	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
+	return { n: g.n, figures, lines, cones: conesOf(lines), win, moveEnds: [...movedTo.values(), ...viaPts] };
 });
 const multi = !still && panels.length > 1;
 

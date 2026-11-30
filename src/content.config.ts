@@ -58,6 +58,13 @@ const diagram = z.object({
 			z.object({
 				from: z.union([z.string(), point]),
 				to: z.union([z.string(), point]),
+				/**
+				 * 人の動き（move）の経由点（位置の名前か座標）。via へ行ってから to へ動く。1つの手の中で「前へ出て、すぐ戻る」動きに使う
+				 * （例: ストロークを打った勢いで前へ出て、すぐベースラインの後ろへ戻る。to に元の立ち位置を書く）。
+				 * 打つ人が打った直後に前へ出始め、勢いが止まったらすぐ戻り始め、その手の打球が相手に届くまでに戻り終わる（court-anim.ts）。
+				 * 別の手に分けると、手と手の間（0.7秒）を待ってから戻るので、戻るのが遅く見える（書き手の指摘 2026-11-30。drp006）
+				 */
+				via: z.union([z.string(), point]).optional(),
 				type: z.enum(keysOf<ShotType>(shotLabels)),
 				/** 曲げる量（距離に対する割合）。ロブは指定しなければ 0.25 */
 				curve: z.number().optional(),
@@ -352,6 +359,10 @@ const diagram = z.object({
 		}
 		shots.push(...run.added);
 	}
+	// 経由点（via）は、人の動き（move）で、人（ID）が動くときだけに書ける
+	for (const s of shots)
+		if (s.via !== undefined && (s.type !== 'move' || typeof s.from !== 'string' || !ids.has(s.from) || (typeof s.via === 'string' && ids.has(s.via))))
+			ctx.addIssue({ code: 'custom', message: `コート図: via（経由点）は人の動き（type: move）で、from に人の ID を書いたときだけに書ける。via は位置の名前か座標（人の ID は書けない）: ${String(s.from)} → ${String(s.to)}` });
 	// 即勝ち（win）は、勝った組を point から決めるので、point と一緒に書く（ないと勝ちの表示が出ないので、ビルドを止める）
 	for (const s of shots)
 		if (s.win && !s.point)
@@ -367,7 +378,7 @@ const diagram = z.object({
 		...d,
 		players,
 		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
-		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to), cone: coneOf(s.to) })),
+		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to), via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to) })),
 		fences: [...(fence?.segments ?? []), ...d.fences],
 		cones,
 	};

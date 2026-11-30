@@ -468,6 +468,33 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 type Rig = NonNullable<ReturnType<typeof hitterRig>>;
 /** 手の位置の振り（shotSwing）だけで動かす打ち方か（決めのポーズ・3次元の振り・関節を軸に回す振りでない）。次の手の形に合わせる（hitterRig の base）のは、この打ち方だけ */
 const plainSwing = (b: SVGPathElement) => !b.dataset.keyposes && b.dataset.lateral === undefined && !b.dataset.pivot;
+/**
+ * 経由点のある人の動き（Court.astro の via。「前へ出て、すぐ戻る」。書き手の指摘 2026-11-30）の位置。
+ * legs は経由点・行き先の、動き始めからの差。動きの進み tm（0〜1）を道のりの長さで区間に分け、区間ごとに経由点で一度止まる
+ * （勢いが止まったら、すぐ次の区間へ動き出す。止まって待たない）。
+ * 最初の区間: 動き出しの遅れがない人（打ちながら動く人）は、打った勢いで出るので、速く動き出して経由点で止まる（ease-out）。
+ * 遅れて動く人と、2つ目からの区間は、ゆっくり動き出して止まる（ease-in-out。ほかの動きと同じ）
+ */
+function viaPath(legs: [number, number][], fromHit: boolean) {
+	const pts: [number, number][] = [[0, 0], ...legs];
+	const lens = legs.map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]));
+	const total = lens.reduce((a, b) => a + b, 0) || 1;
+	const inOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+	return (tm: number): [number, number] => {
+		let at = 0;
+		for (let k = 0; k < legs.length; k++) {
+			const span = lens[k] / total;
+			if (tm <= at + span || k === legs.length - 1) {
+				const u = span ? Math.min(1, Math.max(0, (tm - at) / span)) : 1;
+				const e = k === 0 && fromHit ? Math.sin((u * Math.PI) / 2) : inOut(u);
+				const [a, b] = [pts[k], pts[k + 1]];
+				return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+			}
+			at += span;
+		}
+		return pts[pts.length - 1];
+	};
+}
 /** 走るときの1歩の時間（ミリ秒） */
 const RUN_STEP_MS = 260;
 /** 走る人が後ろへ向きを変える割合（動きのはじめ）。この間に、ホームポジションから走る形へ移る */
@@ -692,8 +719,11 @@ function setup(root: HTMLElement) {
 			const len = m.getTotalLength();
 			const start = m.getPointAtLength(0);
 			const end = m.getPointAtLength(len);
-			const [dx, dy] = shift ?? [end.x - start.x, end.y - start.y];
-			return { g, sg, dx, dy, delay: Number(m.dataset.delay) || 0, run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined };
+			// 経由点のある動き（Court.astro の via）: data-shift に、経由点と行き先の差が順に並ぶ（2つずつ）。最後が行き先
+			const legs = shift && shift.length >= 4 && shift.length % 2 === 0 ? Array.from({ length: shift.length / 2 }, (_, k) => [shift[2 * k], shift[2 * k + 1]] as [number, number]) : undefined;
+			const [dx, dy] = legs ? legs[legs.length - 1] : (shift ?? [end.x - start.x, end.y - start.y]);
+			const delay = Number(m.dataset.delay) || 0;
+			return { g, sg, dx, dy, delay, run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined, along: legs ? viaPath(legs, delay === 0) : undefined };
 		});
 		const lens = balls.map((b) => b.getTotalLength());
 		// 線はマスク側の線（.reveal）を伸ばして見せる。本体の線は点線・破線のまま描ける
@@ -1090,16 +1120,18 @@ function setup(root: HTMLElement) {
 				drawBall(ballAt(b, e), k);
 			});
 			track?.(s, t);
-			movers.forEach(({ g, sg, dx, dy, delay, run }) => {
+			movers.forEach(({ g, sg, dx, dy, delay, run, along }) => {
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く
 				const tm = Math.min(1, Math.max(0, (flight - delay) / (duration - delay)));
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
-				g?.setAttribute('transform', `translate(${dx * em} ${dy * em})`);
+				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
+				const [mx, my] = along ? along(tm) : [dx * em, dy * em];
+				g?.setAttribute('transform', `translate(${mx} ${my})`);
 				// 手の切り替わりで形を混ぜている間は、前の手で動いた分の残り（data-blend-ty。lib/side-blend.ts）も足す。
 				// 混ぜる側も同じ式で書けるように、動いた量を data-move-ty に残す
 				if (sg) {
-					sg.dataset.moveTy = String(dy * em);
-					sg.setAttribute('transform', `translate(0 ${dy * em + Number(sg.dataset.blendTy ?? 0)})`);
+					sg.dataset.moveTy = String(my);
+					sg.setAttribute('transform', `translate(0 ${my + Number(sg.dataset.blendTy ?? 0)})`);
 				}
 				// 走る人: 走り出すこまでは、ホームポジションを重ねた形を先に描いてから走る形へ移す（runnerRig がその形を覚えて、そこから混ぜる）
 				const id = sg?.dataset.sidePlayer ?? '';

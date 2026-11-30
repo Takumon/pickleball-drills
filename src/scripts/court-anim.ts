@@ -570,8 +570,18 @@ function setup(root: HTMLElement) {
 	const steps = root.querySelector<HTMLElement>('[data-steps]');
 	const dots = [...root.querySelectorAll<HTMLElement>('[data-step-dot]')];
 	const fills = dots.map((d) => d.querySelector<HTMLElement>('.anim-step-bar'));
+	/*
+	 * バー全体にも、今の手（--i）・手の数（--n）・全体の進み具合（--pos: 0〜1）を書く。
+	 * 区切らない形の案（スライダーの案。court.css の「スライダーの案」）が、つまみや印の位置に使う
+	 */
+	steps?.style.setProperty('--n', String(dots.length));
+	const setPos = (i: number, p: number) => steps?.style.setProperty('--pos', String((i + p) / Math.max(1, dots.length)));
 	/** 今の手 i の区間を p まで満たす（前の手は満ちたまま、先の手は空） */
-	const fillTo = (i: number, p: number) => fills.forEach((f, k) => f?.style.setProperty('--p', String(k < i ? 1 : k > i ? 0 : p)));
+	const fillTo = (i: number, p: number) => {
+		fills.forEach((f, k) => f?.style.setProperty('--p', String(k < i ? 1 : k > i ? 0 : p)));
+		steps?.style.setProperty('--i', String(i));
+		setPos(i, p);
+	};
 	// ゲーム形式の点の目盛り: 手の始まりは「前の点」、手が終わったら「後の点」へ印を動かす
 	const track = root.querySelector<HTMLElement>('[data-score-track]');
 	const marker = track?.querySelector<HTMLElement>('.score-marker');
@@ -1072,7 +1082,9 @@ function setup(root: HTMLElement) {
 		const t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
-			fill?.style.setProperty('--p', String(Math.min(1, elapsed / Math.max(1, stepMs))));
+			const fp = Math.min(1, elapsed / Math.max(1, stepMs));
+			fill?.style.setProperty('--p', String(fp));
+			setPos(i, fp);
 			// 横から見た人を止まった形に戻してから、打つ動きを描く（ホームポジションは最後に重ねる）
 			restoreSide();
 			if (preMs > 0 && elapsed < preMs) {
@@ -1163,6 +1175,7 @@ function setup(root: HTMLElement) {
 			if (t < 1 || (rigs.length > 0 && s < SWING_MS + HOLD_MS + RETURN_MS)) raf = requestAnimationFrame(tick);
 			else {
 				fill?.style.setProperty('--p', '1');
+				setPos(i, 1);
 				balls.forEach((_, k) => setReveal(k, 1));
 				showMarks(1);
 				drawTrace(1);

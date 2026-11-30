@@ -25,6 +25,8 @@ import {
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
+// コマのバーの案を見比べる仮の仕組み（?slider=pick のときだけ効く。決まったら消す。scripts/slider-pick.ts）
+import '../styles/slider-pick.css';
 
 interface Props {
 	diagram: Diagram;
@@ -1055,6 +1057,9 @@ if (stillPanel) {
 
 <script>
 	import { setupCourtAnimations } from '../scripts/court-anim';
+	// コマのバーの案を見比べる仮の仕組み（?slider=pick のときだけ効く。決まったら消す）
+	import { setupSliderPick } from '../scripts/slider-pick';
+	setupSliderPick();
 	setupCourtAnimations();
 </script>
 

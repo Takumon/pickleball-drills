@@ -9,10 +9,18 @@
  *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
  *   止めるのも動かすのも、図に court-anim:pause・court-anim:play を送って行う（court-anim.ts。図には一時停止のボタンがないため）。
  * - カードの中の文字（カテゴリ・ドリル名）・図・コマのバーは、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
+ * - カテゴリ・ドリル名はドリルのページへのリンクにしない（書き手 2026-11-30: トップの図は、どんなドリルがあるかの全体像を見せるもの。
+ *   ドリルのページへは、ドリル一覧のカテゴリから入る想定）。前は名前の後ろに「→」を付けたリンクだった。
  * - カードの幅はカードごとにその図の幅に合わせる。カードとカードの間隔が、どの図の隣でも同じに見えるように（書き手の指摘 2026-11-30）。
  *   そのため、同時に全部見えている枚数はカードの並びで変わる。全部見えているかどうかは、カードの位置から1枚ずつ確かめる。
  *   スマホの幅（50rem 未満）でも、縦長の図の細いカードのときは、次のカードまで全部見えることがある（620px など）。そのときは2枚とも動かし、点も2つ光らせる。
  * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
+ * - 自動で送る（書き手の希望 2026-11-30）: 全部見えているカードのうち左端の図が最後の手まで1周したら（court-anim:loopend）、
+ *   カルーセルを1枚ぶんなめらかに送り、送った先の図（新しく左端になった図と、新しく全部見えた図）を最初の手から動かす（court-anim:restart）。
+ *   最後のカードまで見えているときは、最初のカードへなめらかに巻き戻す（図が1周すると最初の立ち位置へ戻るのと同じ見え方）。
+ *   見ている人がカルーセルに触れたら（指やマウスで押す・横にスクロールする・キーを押す）、そのページを開いている間は自動で送らない
+ *   （自分で見ているので。また動かすと、見ている途中の図が勝手に変わる）。
+ *   「視差効果を減らす」設定のとき、カルーセルが画面に半分も見えていないとき、タブが裏にあるときは送らない。
  */
 import Court from './Court.astro';
 import type { Diagram } from '../content.config';
@@ -28,15 +36,10 @@ const { slides } = Astro.props;
 		{
 			slides.map((s, i) => (
 				<div class="slide" role="group" aria-roledescription="スライド" aria-label={`${i + 1}枚目（全${slides.length}枚）`}>
-					<a class="slide-head" href={s.url}>
+					<div class="slide-head">
 						<span class="cat">{s.category}</span>
-						<span class="name">
-							{s.title}
-							<span class="arrow" aria-hidden="true">
-								→
-							</span>
-						</span>
-					</a>
+						<span class="name">{s.title}</span>
+					</div>
 					<div class="slide-court">
 						<Court diagram={s.diagram} title={s.title} />
 					</div>
@@ -121,10 +124,21 @@ const { slides } = Astro.props;
 		};
 		const shown = (k: number) => k >= first && k <= last;
 
-		/** 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない） */
+		/** 自動で送ったときの、送る前に全部見えていたカードの範囲（送り終えたら、送った先の図を最初の手から動かす） */
+		let sent: [number, number] | undefined;
+		/**
+		 * 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない）。
+		 * 自動で送ったあとは、新しく左端になった図と、新しく全部見えた図を最初の手から動かす
+		 */
 		const applyPlayback = () => {
 			if (reduce) return;
-			anims.forEach((a, k) => a?.dispatchEvent(new Event(shown(k) ? 'court-anim:play' : 'court-anim:pause')));
+			const was = sent;
+			sent = undefined;
+			anims.forEach((a, k) => {
+				if (!shown(k)) return a?.dispatchEvent(new Event('court-anim:pause'));
+				const fresh = !!was && (k === first || k < was[0] || k > was[1]);
+				a?.dispatchEvent(new Event(fresh ? 'court-anim:restart' : 'court-anim:play'));
+			});
 		};
 
 		let settle = 0;
@@ -189,7 +203,7 @@ const { slides } = Astro.props;
 		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
 		prev?.addEventListener('click', () => goTo(first - 1));
 		next?.addEventListener('click', () => goTo(first + 1));
-		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマのバーやリンクは、全部見えてから使う）
+		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマのバーは、全部見えてから使う）
 		slides.forEach((s, k) =>
 			s.addEventListener(
 				'click',
@@ -201,6 +215,28 @@ const { slides } = Astro.props;
 				},
 				true,
 			),
+		);
+
+		/*
+		 * 自動で送る（上のコメント）。見ている人が触れたら、そのページを開いている間は送らない。
+		 * スクリプトでめくったとき（scrollTo）は押す・キーの出来事が来ないので、自分で送ったスクロールでは止まらない
+		 */
+		let auto = !reduce;
+		const userTouched = () => (auto = false);
+		for (const type of ['pointerdown', 'wheel', 'keydown'] as const) root.addEventListener(type, userTouched, { passive: true });
+		let inView = false;
+		if ('IntersectionObserver' in window) {
+			new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.5 }).observe(track);
+		}
+		anims.forEach((a, k) =>
+			a?.addEventListener('court-anim:loopend', () => {
+				if (!auto || k !== first || !inView || document.hidden) return;
+				const to = last >= slides.length - 1 ? 0 : first + 1;
+				const x = Math.min(maxScroll(), startOf(to));
+				if (Math.abs(x - track.scrollLeft) < 1) return;
+				sent = [first, last];
+				goTo(to);
+			}),
 		);
 		update(true);
 	}
@@ -274,8 +310,6 @@ const { slides } = Astro.props;
 		contain: inline-size;
 		margin: 0 0 0.6rem;
 		padding-inline: 0;
-		text-decoration: none;
-		color: inherit;
 		line-height: 1.35;
 	}
 	.slide-head .cat {
@@ -291,19 +325,6 @@ const { slides } = Astro.props;
 		font-size: var(--sl-text-base);
 		font-weight: 700;
 		color: #f4f1e6;
-	}
-	.slide-head .arrow {
-		display: inline-block;
-		margin-left: 0.3em;
-		color: #c6df4a;
-		transition: transform 0.15s ease;
-	}
-	.slide-head:hover .name {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-	.slide-head:hover .arrow {
-		transform: translateX(3px);
 	}
 	/* 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
 	.slide-court {

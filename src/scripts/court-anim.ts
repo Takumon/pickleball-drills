@@ -1318,6 +1318,8 @@ function setup(root: HTMLElement) {
 			// 最後の手: 少し止めて見せてから、最初の立ち位置へ戻し、最初の手へ
 			timer = window.setTimeout(() => {
 				if (!playing) return;
+				// 1周し終えたことを知らせる（トップページのカルーセルが、次の図へ送るのに使う。図はこのまま最初の手へ戻る）
+				root.dispatchEvent(new Event('court-anim:loopend'));
 				rewind(i, () => {
 					if (playing) timer = window.setTimeout(() => playFrom(0), PAUSE_MS);
 				});
@@ -1390,6 +1392,16 @@ function setup(root: HTMLElement) {
 		if (!playing) return;
 		playing = false;
 		stop();
+	});
+	// 最初の手から動かし直す（カルーセルが自動で送った先の図に使う。途中まで動いて止めてあった図も、最初の手から見せる）
+	root.addEventListener('court-anim:restart', () => {
+		if (reduce) return;
+		playing = true;
+		if (visible) playFrom(0);
+		else {
+			show(0, true);
+			stop();
+		}
 	});
 	root.addEventListener('court-anim:play', () => {
 		if (reduce || playing) return;

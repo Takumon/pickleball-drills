@@ -7,9 +7,8 @@
  *   広い画面（画面の幅 50rem 以上）では、カードを2〜3枚同時に見せ、次のカードの端を少し見せる（書き手の指摘 2026-11-30: いろいろな図があることがパッと分かるように）。
  *   並べる枚数は、1枚の幅が 23rem 以上取れる範囲で多くする（図の中の線の名前や人の記号が、スマホより小さくならないように）。
  *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
- *   止めるのも動かすのも図の一時停止のボタンをスクリプトで押して行う（court-anim.ts は変えない）。
- *   見る人が自分で止めた図は、めくって戻っても止めたままにする。
- * - カードの中の文字（カテゴリ・ドリル名）・図・操作ボタンは、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
+ *   止めるのも動かすのも、図に court-anim:pause・court-anim:play を送って行う（court-anim.ts。図には一時停止のボタンがないため）。
+ * - カードの中の文字（カテゴリ・ドリル名）・図・コマの番号は、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
  * - カードの幅はカードごとにその図の幅に合わせる。カードとカードの間隔が、どの図の隣でも同じに見えるように（書き手の指摘 2026-11-30）。
  *   そのため、同時に全部見えている枚数はカードの並びで変わる。全部見えているかどうかは、カードの位置から1枚ずつ確かめる。
  *   スマホの幅（50rem 未満）でも、縦長の図の細いカードのときは、次のカードまで全部見えることがある（620px など）。そのときは2枚とも動かし、点も2つ光らせる。
@@ -95,11 +94,6 @@ const { slides } = Astro.props;
 		setupCourtAnimations(track);
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
-		const toggleOf = (a: HTMLElement) => a.querySelector<HTMLButtonElement>('[data-act="toggle"]');
-		// court-anim.ts は、止めているとき一時停止のボタンに paused を付ける
-		const playing = (a: HTMLElement) => !toggleOf(a)?.classList.contains('paused');
-		// こちらで止めた図（見える位置に戻ったら動かす）。見る人が自分で止めた図は入れない
-		const autoPaused = new Set<HTMLElement>();
 		// いま全部が見えているカードの範囲（first〜last）
 		let first = -1;
 		let last = -1;
@@ -127,19 +121,10 @@ const { slides } = Astro.props;
 		};
 		const shown = (k: number) => k >= first && k <= last;
 
-		/** 全部見えているカードだけを動かし、ほかは止める */
+		/** 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない） */
 		const applyPlayback = () => {
 			if (reduce) return;
-			anims.forEach((a, k) => {
-				const btn = a && toggleOf(a);
-				if (!a || !btn) return;
-				if (shown(k)) {
-					if (autoPaused.delete(a) && !playing(a)) btn.click();
-				} else if (playing(a)) {
-					btn.click();
-					autoPaused.add(a);
-				}
-			});
+			anims.forEach((a, k) => a?.dispatchEvent(new Event(shown(k) ? 'court-anim:play' : 'court-anim:pause')));
 		};
 
 		let settle = 0;
@@ -191,13 +176,12 @@ const { slides } = Astro.props;
 		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
 		prev?.addEventListener('click', () => goTo(first - 1));
 		next?.addEventListener('click', () => goTo(first + 1));
-		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のボタンやリンクは、全部見えてから使う）
+		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマの番号やリンクは、全部見えてから使う）
 		slides.forEach((s, k) =>
 			s.addEventListener(
 				'click',
 				(e) => {
-					// 図を止める・動かすためにスクリプトが押す一時停止のボタン（isTrusted でない）は、そのまま通す
-					if (shown(k) || !e.isTrusted) return;
+					if (shown(k)) return;
 					e.preventDefault();
 					e.stopPropagation();
 					show(k);
@@ -211,7 +195,7 @@ const { slides } = Astro.props;
 
 <style>
 	/*
-	 * 帯はライト・ダークのどちらでも深い緑なので、中の操作ボタンと点の目盛り（court.css が Starlight の色を使う）は、
+	 * 帯はライト・ダークのどちらでも深い緑なので、中のコマの番号と点の目盛り（court.css が Starlight の色を使う）は、
 	 * いつもダークの色で描く
 	 */
 	.carousel {
@@ -249,14 +233,15 @@ const { slides } = Astro.props;
 		display: none;
 	}
 	/*
-	 * カードの中はカテゴリ・ドリル名・図・操作ボタンの左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
+	 * カードの中はカテゴリ・ドリル名・図・コマの番号の左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
 	 * 図は高さの上限（--court-max）で縮むと、カードより幅が狭くなる。前は図だけを真ん中に寄せていたので、ドリル名より右から始まっていた。
 	 * いまは図を左に寄せ、カードの幅も、そのカードの図が高さの上限まで大きくなったときの幅（--ar × --court-max）で頭打ちにする。
 	 * 前はカードの幅を全部同じ（いちばん横長の図の幅）にしていたので、縦長の図のカードは図の右が空き、
 	 * 次のカードまでがほかのカードの間より何倍も広く見えた（620px の幅で、ほかは12px、縦長の図の右は158px。書き手の指摘 2026-11-30: 間隔が狭かったり広かったりする）。
 	 * カードの幅を図に合わせ、図と図の間を、どのカードの隣でもカードの間（＋枠の内側の余白）にそろえる。空いた分は次のカードを多めに見せる。
-	 * カードの幅は中身の幅（図と操作ボタンの広いほう。max-content）にし、並べたときの1枚分の幅（max-width）で頭打ちにする。
-	 * 縦長の図が操作ボタンより細いときは、操作ボタンを折り返さず、カードを操作ボタンの幅にする（図の右が少し空く）。
+	 * カードの幅は中身の幅（図とコマの番号の広いほう。max-content）にし、並べたときの1枚分の幅（max-width）で頭打ちにする。
+	 * いまの図では、コマの番号（8手で約275px）はどの図よりも細いので、カードの幅は図の幅で決まる。
+	 * 縦長の図がコマの番号より細いときは、番号を折り返さず、カードを番号の幅にする（図の右が少し空く）。
 	 * ドリル名は折り返してよいので、カードの幅の決め方に入れない（.slide-head の contain）
 	 */
 	.slide {
@@ -308,7 +293,7 @@ const { slides } = Astro.props;
 	.slide-head:hover .arrow {
 		transform: translateX(3px);
 	}
-	/* 図の高さが違うカードでも、操作ボタンの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	/* 図の高さが違うカードでも、コマの番号の位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
 	.slide-court {
 		flex: 1;
 		display: flex;
@@ -321,7 +306,7 @@ const { slides } = Astro.props;
 		margin-block: 0;
 		width: 100%;
 	}
-	/* 図・点の目盛り・操作ボタンは左に寄せる（court.css では真ん中に寄せている） */
+	/* 図・点の目盛り・コマの番号は左に寄せる（court.css では真ん中に寄せている） */
 	/*
 	 * 図の幅は、高さの上限まで大きくしたときの幅（--ar × --court-max）。カードがそれより狭いときは、カードの幅まで縮む（max-width）。
 	 * 図の幅をはっきり決めておくと、カードの幅（max-content）が図の幅から決まる
@@ -334,16 +319,11 @@ const { slides } = Astro.props;
 	.slide-court :global(.court .score-track) {
 		margin-inline: 0;
 	}
-	.slide-court :global(.court .anim-controls) {
+	/* コマの番号の行は、左右を押せる余白の分だけ外へ出している（court.css）ので、左に寄せると番号の文字の左端がカードの左端にそろう */
+	.slide-court :global(.court .anim-steps) {
 		justify-content: flex-start;
 	}
-	/* コマ番号（.anim-step）は番号の文字だけを見せるボタンなので、背景と枠は付けない */
-	.slide-court :global(.anim-controls button:not(.anim-step)) {
-		background: rgba(244, 241, 230, 0.12);
-		border-color: rgba(244, 241, 230, 0.25);
-		color: #f4f1e6;
-	}
-	.slide-court :global(.anim-controls .anim-step) {
+	.slide-court :global(.anim-step) {
 		color: #f4f1e6;
 	}
 	/* 今が何枚目かの点（広い画面では、前へ・次へのボタンで左右をはさむ）。押しやすいよう、点のまわりも押せる大きさにする */
@@ -428,7 +408,7 @@ const { slides } = Astro.props;
 			border: 1px solid rgba(244, 241, 230, 0.12);
 		}
 		/*
-		 * 並んだカードで操作ボタンの高さがそろうよう、操作ボタンはカードの下の端に置き、図はその上の残りの高さの真ん中に置く
+		 * 並んだカードでコマの番号の高さがそろうよう、コマの番号はカードの下の端に置き、図はその上の残りの高さの真ん中に置く
 		 * （縦長の図と横長の図が隣り合うため）
 		 */
 		.slide-court,

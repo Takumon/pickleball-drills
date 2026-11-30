@@ -82,69 +82,56 @@
 .court .anim:not([data-court-ready]) .anim-stage > svg.frame:not(:first-of-type) {
 	display: none;
 }
-/* 縦長の図でも、コートと操作ボタンがスマホの1画面に収まるようにする */
+/* 縦長の図でも、コートとコマの番号がスマホの1画面に収まるようにする */
 .court .anim svg.court-svg {
 	max-height: 60vh;
 	width: auto;
 	max-width: 100%;
 	margin: 0 auto;
 }
-.court .anim-controls {
+/*
+ * コマの番号（①②③…）。図の操作はこれだけ（前へ・次へ・一時停止のボタンは置かない。書き手と決めた 2026-11-30）。
+ * 押すとその手へ移り、そこから動き続ける（court-anim.ts）。番号の文字だけを見せ、今の手だけを濃くする。
+ * スマホの指で押しやすいよう、押せる範囲は文字のまわりの余白まで広げる（約34×38px）。見た目の大きさは前と同じ。
+ * 番号と番号の間は、この余白がそのまま間隔になる。行の左右は余白の分だけ外へ出し、端の番号の文字を図の端の基準にそろえる
+ * （トップページのカルーセルでは、カードの左端と番号の左端が1本になる）。
+ * 8手（いまいちばん多い図）でも、400px の幅で1行（約275px）に収まる。もっと多くて入りきらないときは、押せる大きさを保ったまま折り返す
+ * （縮めると押し間違え、横にはみ出すと端の番号が見えなくなるため）
+ */
+.court .anim-steps {
 	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.5rem;
-	margin-top: 0.5rem;
 	flex-wrap: wrap;
+	justify-content: center;
+	margin: 0.25rem -0.5rem 0;
 }
 /* Starlight の本文スタイルが2つ目以降の要素に付ける上余白を打ち消し、高さをそろえる */
-.court .anim-controls > *,
 .court .anim-steps > * {
 	margin: 0;
 }
-.court .anim-controls button {
+.court .anim-step {
 	font: inherit;
-	font-size: 0.9rem;
-	line-height: 1;
-	width: 2.75rem;
-	height: 2.25rem;
-	padding: 0;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 0.5rem;
-	border: 1px solid var(--sl-color-gray-5, #ccc);
-	background: var(--sl-color-gray-6, #f3f4f6);
-	color: var(--sl-color-white, #111);
-	cursor: pointer;
-}
-.court .anim-steps {
-	display: inline-flex;
-	gap: 0.35rem;
-	margin-left: 0.25rem;
-}
-.court .anim-controls .anim-step {
 	font-size: 1.15rem;
 	font-weight: 700;
+	line-height: 1;
+	padding: 0.6rem 0.5rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: none;
+	color: inherit;
 	opacity: 0.35;
 	cursor: pointer;
-	/* ボタンの見た目を消して、番号だけに見せる */
-	background: none;
-	border: 0;
-	padding: 0;
-	color: inherit;
-	font-family: inherit;
-	line-height: 1;
-	width: auto;
-	height: auto;
-	border-radius: 0;
+	-webkit-tap-highlight-color: transparent;
 }
-.court .anim-controls .anim-step:focus-visible {
+@media (hover: hover) {
+	.court .anim-step:hover:not(.active) {
+		opacity: 0.6;
+	}
+}
+.court .anim-step:focus-visible {
 	outline: 2px solid var(--ball);
-	outline-offset: 2px;
-	border-radius: 50%;
+	outline-offset: -2px;
 }
-.court .anim-controls .anim-step.active {
+.court .anim-step.active {
 	opacity: 1;
 }
 .court .panels {

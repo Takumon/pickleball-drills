@@ -143,20 +143,22 @@ const diagram = z.object({
 	// 名前で書いた位置（立ち位置・柵・着地点）を、config/court.ts の決まりで座標にする
 	const fence = d.fence ? fenceGeometry(d.fence) : undefined;
 	const ids = new Set(d.players.map((p) => p.id));
+	// 物を置く所の名前（PLACE_LANES・PLACE_DEPTHS）は、コーンの置き場所だけに使える。人の立ち位置や打球の行き先に書いたときは、そう分かる文で止める
+	const placeOnly = (name: string) => (spotPoint(name, { place: true }) ? '。物を置く所の名前（コーンの置き場所）は、人の立ち位置や打球の行き先には使わない' : '');
 	const cones = d.cones.map((name) => {
-		const pt = spotPoint(name);
+		const pt = spotPoint(name, { place: true });
 		if (!pt) ctx.addIssue({ code: 'custom', message: `コート図: コーン "${name}" は位置の名前ではない（例: near-leftSide-kitchenEdge）` });
 		return pt ?? ([0, 0] as [number, number]);
 	});
-	/** 打球の行き先がコーン（cone.1 など）なら、0 から数えた番号 */
+	/** 打球の行き先がコーン（cone.1 など）なら、0 から数えた番号（cone.0 は resolve でエラーにする） */
 	const coneOf = (ref: string | [number, number]): number | undefined => {
 		const m = typeof ref === 'string' ? ref.match(/^cone\.(\d+)$/) : null;
 		return m ? Number(m[1]) - 1 : undefined;
 	};
 	const players = d.players.map((p) => {
 		const spot = p.at ? spotPoint(p.at) : undefined;
-		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は位置の名前ではない（例: near-right-baseline）` });
-		if (!spot && (p.x === undefined || p.y === undefined)) ctx.addIssue({ code: 'custom', message: `コート図: 人 ${p.id} に at か x・y を書く` });
+		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は人の立ち位置の名前ではない（例: near-right-baseline）${placeOnly(p.at)}` });
+		if (!p.at && (p.x === undefined || p.y === undefined)) ctx.addIssue({ code: 'custom', message: `コート図: 人 ${p.id} に at か x・y を書く` });
 		return { ...p, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
 	});
 	const resolve = (ref: string | [number, number]): string | [number, number] => {
@@ -168,6 +170,10 @@ const diagram = z.object({
 		// コーンに当てる（例: cone.1）。球はコーンの所で止まる
 		const cone = coneOf(ref);
 		if (cone !== undefined) {
+			if (cone < 0) {
+				ctx.addIssue({ code: 'custom', message: `コート図: ${ref} は使えない。コーンの番号は1から数える（cones の最初のコーンが cone.1）` });
+				return [0, 0];
+			}
 			if (!cones[cone]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} のコーンがない（cones に ${cone + 1} 個以上書く）` });
 			return cones[cone] ?? [0, 0];
 		}
@@ -178,7 +184,7 @@ const diagram = z.object({
 			return landInFront(p.x, p.y);
 		}
 		const spot = spotPoint(ref);
-		if (!spot) ctx.addIssue({ code: 'custom', message: `コート図: "${ref}" は人の ID でも位置の名前でもない` });
+		if (!spot) ctx.addIssue({ code: 'custom', message: `コート図: "${ref}" は人の ID でも人の立ち位置の名前でもない${placeOnly(ref)}` });
 		return spot ?? [0, 0];
 	};
 	// ラリー: 1往復ぶんの手を、球出しから始めて rally 回往復させる（球出し → 返球 → … の 2×rally+1 手）
@@ -199,7 +205,7 @@ const diagram = z.object({
 		if (!p.sidestep) continue;
 		const side = spotPoint(p.sidestep);
 		if (!side) {
-			ctx.addIssue({ code: 'custom', message: `コート図: sidestep "${p.sidestep}" は位置の名前ではない` });
+			ctx.addIssue({ code: 'custom', message: `コート図: sidestep "${p.sidestep}" は人の立ち位置の名前ではない${placeOnly(p.sidestep)}` });
 			continue;
 		}
 		const first = hits.find((s) => s.to === p.id || s.from === p.id);
@@ -346,8 +352,10 @@ const diagram = z.object({
 		}
 		shots.push(...run.added);
 	}
-	// 即勝ち（win）は、勝った組を point から決めるので、point と一緒に書く
-	for (const s of shots) if (s.win && !s.point) console.warn(`[図の確かめ] 即勝ち（win）の球に point（点を取った人）がない: ${String(s.from)} → ${String(s.to)}`);
+	// 即勝ち（win）は、勝った組を point から決めるので、point と一緒に書く（ないと勝ちの表示が出ないので、ビルドを止める）
+	for (const s of shots)
+		if (s.win && !s.point)
+			ctx.addIssue({ code: 'custom', message: `コート図: 即勝ち（win: true）の球に point（点を取った人）がない: ${String(s.from)} → ${String(s.to)}。win は point と一緒に書く` });
 	// スピードアップやカウンター（パンチボレー）を受けて打つリセットは、腰より上の球を取る（書き手と決めた規則）。hit を書いたときはそのまま
 	const ordered = [...shots].filter((s) => s.type !== 'move').sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
 	for (const s of ordered) {

@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
 import { fitPoses } from '../lib/side-render';
@@ -141,25 +141,15 @@ const FENCE_POST_GAP = 1.6;
 const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 const isSub = (t: string) => t === 'move';
-/**
- * コーンの三角（上が頂点）。人の大きさ（playerR）に合わせて、共有のプレビュー画像では大きく描く。
- * 三角の重心を置き場所に合わせる（当たる球は、その手前の縁で止まる。Court.astro の lineOf）
- */
-// ただし、固めて置いたコーン（gam004 の、ラインをはさんでくっつけた組）が大きくして重ならないよう、いちばん近いコーンどうしの距離の
-// 0.92 倍（ページの図で、くっつけた2つのコーンの幅と中心の間の比。1.1 / 1.2）までにとどめる。離して置いたコーン（vdk001）は今までどおり大きくする
-const coneGap = Math.min(Infinity, ...cones.flatMap((a, i) => cones.slice(i + 1).map((b) => Math.hypot(a.pt[0] - b.pt[0], a.pt[1] - b.pt[1]))));
-const coneScale = Math.min(playerR / 1.3, Math.max(1, (coneGap * 0.92) / CONE.size));
+// コーンの大きさ（人の大きさに合わせ、固めて置いたコーンは重ならない大きさまで）と三角の角は config/court.ts の coneScale・coneTriangle
+const coneK = coneScale(cones.map((c) => c.pt), playerR);
 /**
  * コーンの形（path の d）。頂点の角だけを少し丸める（書き手の指摘 2026-11-30: プラスチックのコーンの先は丸い）。
  * 頂点から各辺の CONE.tipRound の割合の所で辺を切り、頂点を制御点にした曲線でつなぐ。下の2つの角は縁の線の丸い角（stroke-linejoin）だけ
  */
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const coneGeom = ([x, y]: Point) => {
-	const w = CONE.size * coneScale;
-	const h = CONE.size * coneScale;
-	const top: Point = [x, y - (h * 2) / 3];
-	const right: Point = [x + w / 2, y + h / 3];
-	const left: Point = [x - w / 2, y + h / 3];
+const coneGeom = (pt: Point) => {
+	const { w, top, right, left } = coneTriangle(pt, coneK);
 	const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 	const tl = along(top, left, CONE.tipRound);
 	const tr = along(top, right, CONE.tipRound);
@@ -330,7 +320,7 @@ const coneGeom = ([x, y]: Point) => {
 		/* 球が当たるコーンを先に描き、光る輪をほかのコーンの下にする（gam004 の真ん中のように、コーンを固めて置くと、輪が隣のコーンを隠したため） */
 		[...cones.filter((c) => c.hitAt !== undefined), ...cones.filter((c) => c.hitAt === undefined)].map((c) => (
 			<g class:list={['cone', { on: !animated && c.hitAt !== undefined }]} data-cone-hit={c.hitAt !== undefined ? '' : undefined} data-at={c.hitAt}>
-				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneScale * 1.15} />
+				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />
 				{((g) => (
 					<>
 						{/* つや: 左上が明るく右下が少し暗いグラデーション（図ごとに id を分ける）と、白い光の筋。当たった瞬間は、同じ形を光の色で重ねて光らせる */}

@@ -80,7 +80,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder .splitter {
 		display: none;
 	}
-	@media (min-width: 1200px) {
+	/* 3列（プレビュー付き）は 1400px 以上。1200px では真ん中のメニューの行が2段に折り返したため（書き手と決めた 2026-11-30） */
+	@media (min-width: 1400px) {
 		.builder {
 			/* 左と右の幅は、列の境目をドラッグして変える（Builder.tsx の --cat-w / --prev-w）。真ん中は残りの幅 */
 			grid-template-columns: var(--cat-w, 380px) minmax(0, 1fr) var(--prev-w, 400px);

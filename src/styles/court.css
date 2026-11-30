@@ -211,6 +211,11 @@
 	stroke-dasharray: 1.1 0.6;
 	stroke-linecap: butt;
 }
+/* 練習で続けるボレー: ふつうの太さの短い破線（ロブの長い破線、ディンクの仲間の点線、ブロックボレーなどの実線と見分ける） */
+.court .shot.t-volley {
+	stroke-width: 0.4;
+	stroke-dasharray: 0.5 0.35;
+}
 .court .shot.sub {
 	stroke: var(--sub);
 	stroke-width: 0.3;

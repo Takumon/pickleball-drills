@@ -76,6 +76,11 @@ interface Props {
 	viewBox: string;
 	zones: ZoneName[];
 	fences?: [Point, Point][];
+	/**
+	 * 柵の描き方の案（書き手が選ぶまでの見比べ用。開発用のページ /dev/fence/ だけが渡す）。渡さなければ今の描き方（灰色の細い横木と支柱）。
+	 * f1: つやのあるバーと丸い頭の支柱、f2: しま模様のバリケード、f3: 丸い支柱とロープ、f4: ロープと小旗
+	 */
+	fenceStyle?: 'f1' | 'f2' | 'f3' | 'f4';
 	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
 	cones?: { pt: Point; hitAt?: number }[];
 	uid: string;
@@ -97,7 +102,7 @@ interface Props {
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], fenceStyle, cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
 const NET_FT = 2.9;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
@@ -138,6 +143,60 @@ const HALO_R = BODY_SHRINK - 0.1;
 /** 柵の支柱の大きさと間隔（ft） */
 const FENCE_POST = 0.5;
 const FENCE_POST_GAP = 1.6;
+/**
+ * 柵の描き方の案（fenceStyle）の大きさ（ft）。bar: 横木の太さ、edge: 濃い縁の太さ（コーンの縁と同じ）、knob: 丸い頭の半径、
+ * rope: ロープの太さ、sag: ロープのたるみ、flag: 小旗の幅と長さと間隔、stripe: しま模様の1組の幅
+ */
+const FENCE_CUTE = { bar: 0.34, edge: 0.13, knob: 0.34, rope: 0.13, sag: 0.22, flagW: 0.62, flagL: 0.62, flagGap: 1.05, stripe: 0.9 } as const;
+/**
+ * 柵の線分ごとの向き（案の描き方で使う）。n: 外側（コートの真ん中から遠い側。ネットの中央から離れる向き）の向き、
+ * lit: 光が当たる側（左上）の向き、posts: 支柱の位置（今の描き方と同じ間隔）
+ */
+const fenceSegs = fences.map(([a, b]) => {
+	const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+	const u: Point = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+	const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+	let n: Point = [-u[1], u[0]];
+	if ((COURT.width / 2 - mid[0]) * n[0] + (COURT.net - mid[1]) * n[1] > 0) n = [-n[0], -n[1]];
+	const lit: Point = -n[0] - n[1] > 0 ? n : [-n[0], -n[1]];
+	const at = (t: number, off = 0, side: Point = n): Point => [a[0] + (b[0] - a[0]) * t + side[0] * off, a[1] + (b[1] - a[1]) * t + side[1] * off];
+	const count = Math.max(1, Math.round(len / FENCE_POST_GAP));
+	const posts = Array.from({ length: count + 1 }, (_, i) => at(i / count));
+	return { a, b, len, u, n, lit, mid, at, posts };
+});
+/** 線分どうしで重なる支柱（L字の角）は1つにする */
+const fenceKnobs = fenceSegs
+	.flatMap((s) => s.posts)
+	.filter((p, i, all) => all.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) === i);
+/** 線分の両端の支柱だけ（ロープと小旗の案） */
+const fenceEnds = fenceSegs
+	.flatMap((s) => [s.a, s.b])
+	.filter((p, i, all) => all.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05) === i);
+const fmt = (p: Point) => `${r2(p[0])},${r2(p[1])}`;
+/** ロープ: 支柱から支柱へ、外側へ少したるませた弧でつなぐ */
+const ropePath = (s: (typeof fenceSegs)[number], sag: number) =>
+	s.posts
+		.slice(1)
+		.map((p, i) => {
+			const q = s.posts[i];
+			const c: Point = [(p[0] + q[0]) / 2 + s.n[0] * sag * 2, (p[1] + q[1]) / 2 + s.n[1] * sag * 2];
+			return `${i === 0 ? `M${fmt(q)}` : ''} Q${fmt(c)} ${fmt(p)}`;
+		})
+		.join(' ');
+/** 小旗: ロープから外側へ下がる三角。線分の両端の近く（支柱と、L字の角で隣の線分の旗）は空ける */
+const flagsOf = (s: (typeof fenceSegs)[number]) => {
+	const { flagW, flagL, flagGap } = FENCE_CUTE;
+	const n = Math.max(1, Math.floor((s.len - 1.0) / flagGap));
+	const start = (s.len - (n - 1) * flagGap) / 2;
+	return Array.from({ length: n }, (_, i) => {
+		const t = (start + i * flagGap) / s.len;
+		const half = flagW / 2 / s.len;
+		const p1 = s.at(t - half);
+		const p2 = s.at(t + half);
+		const tip = s.at(t, flagL);
+		return { d: `M${fmt(p1)} L${fmt(tip)} L${fmt(p2)} Z`, alt: i % 2 === 1 };
+	});
+};
 const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 const isSub = (t: string) => t === 'move';
@@ -193,6 +252,47 @@ const coneGeom = (pt: Point) => {
 				</linearGradient>
 			)
 		}
+		{
+			/* 柵の案のつや: コーンと同じく、光が当たる側（左上）が明るい。横木は線分ごとに、太さの向きにかける（図ごと・線分ごとに id を分ける） */
+			fenceStyle &&
+				fences.length > 0 && (
+					<>
+						{fenceStyle === 'f1' &&
+							fenceSegs.map((s, i) => {
+								const h = FENCE_CUTE.bar / 2;
+								return (
+									<linearGradient id={`${uid}-fbar${i}`} gradientUnits="userSpaceOnUse" x1={r2(s.mid[0] + s.lit[0] * h)} y1={r2(s.mid[1] + s.lit[1] * h)} x2={r2(s.mid[0] - s.lit[0] * h)} y2={r2(s.mid[1] - s.lit[1] * h)}>
+										<stop offset="0" class="fence-bar-hi" />
+										<stop offset="0.45" class="fence-bar" />
+										<stop offset="1" class="fence-bar-lo" />
+									</linearGradient>
+								);
+							})}
+						{fenceStyle === 'f2' && (
+							<pattern id={`${uid}-fstripe`} patternUnits="userSpaceOnUse" width={FENCE_CUTE.stripe} height={FENCE_CUTE.stripe} patternTransform="rotate(45)">
+								<rect class="fence-stripe-a" x="0" y="0" width={FENCE_CUTE.stripe / 2} height={FENCE_CUTE.stripe} />
+								<rect class="fence-stripe-b" x={FENCE_CUTE.stripe / 2} y="0" width={FENCE_CUTE.stripe / 2} height={FENCE_CUTE.stripe} />
+							</pattern>
+						)}
+						{fenceStyle === 'f2' &&
+							fenceSegs.map((s, i) => {
+								const h = FENCE_CUTE.bar * 0.75;
+								return (
+									<linearGradient id={`${uid}-fshade${i}`} gradientUnits="userSpaceOnUse" x1={r2(s.mid[0] + s.lit[0] * h)} y1={r2(s.mid[1] + s.lit[1] * h)} x2={r2(s.mid[0] - s.lit[0] * h)} y2={r2(s.mid[1] - s.lit[1] * h)}>
+										<stop offset="0" stop-color="#ffffff" stop-opacity="0.35" />
+										<stop offset="0.5" stop-color="#ffffff" stop-opacity="0" />
+										<stop offset="1" stop-color="#000000" stop-opacity="0.18" />
+									</linearGradient>
+								);
+							})}
+						<linearGradient id={`${uid}-fknob`} class={`fence-knob-grad-${fenceStyle}`} x1="0.15" y1="0" x2="0.85" y2="1">
+							<stop offset="0" class="fence-knob-hi" />
+							<stop offset="0.5" class="fence-knob" />
+							<stop offset="1" class="fence-knob-lo" />
+						</linearGradient>
+					</>
+				)
+		}
 	</defs>
 
 	{/* コートの外まわり（ベースラインの後ろなど）も地面として塗る。人がコートの外に立っても、ページの背景に溶けないようにする */}
@@ -214,8 +314,66 @@ const coneGeom = (pt: Point) => {
 	</g>
 	<line class="net" x1="-1" y1={COURT.net} x2={COURT.width + 1} y2={COURT.net} />
 	{
+		/*
+		 * 柵の案（開発用のページで見比べる）。濃い縁（コーンと同じ）でキッチンの緑から形を立たせ、左上からの光でつやを出す。
+		 * L字の角で縁が重ならないよう、全部の線分の縁を先に描き、その上に中身を描く
+		 */
+		fenceStyle && fences.length > 0 && (
+			<g class={`fence-cute fence-${fenceStyle}`}>
+				{(fenceStyle === 'f1' || fenceStyle === 'f2') && (
+					<>
+						{fenceSegs.map((s) => (
+							<line class="fence-edge" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_CUTE.bar + FENCE_CUTE.edge * 2} />
+						))}
+						{fenceSegs.map((s, i) => (
+							<line class="fence-fill" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_CUTE.bar} stroke={fenceStyle === 'f1' ? `url(#${uid}-fbar${i})` : `url(#${uid}-fstripe)`} />
+						))}
+						{fenceStyle === 'f2' &&
+							fenceSegs.map((s, i) => <line x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_CUTE.bar} stroke={`url(#${uid}-fshade${i})`} />)}
+						{/* 光の筋: 光が当たる側の内側に、横木に沿った細い線（コーンの光の筋と同じ） */}
+						{fenceStyle === 'f1' &&
+							fenceSegs.map((s) => {
+								const off = FENCE_CUTE.bar * 0.2;
+								const p = s.at(Math.min(0.12, 0.5 / s.len), off, s.lit);
+								const q = s.at(0.55, off, s.lit);
+								return <line class="fence-shine" x1={r2(p[0])} y1={r2(p[1])} x2={r2(q[0])} y2={r2(q[1])} stroke-width={r2(FENCE_CUTE.bar * 0.24)} />;
+							})}
+					</>
+				)}
+				{fenceStyle === 'f3' && (
+					<>
+						{fenceSegs.map((s) => (
+							<path class="fence-rope-edge" d={ropePath(s, FENCE_CUTE.sag)} stroke-width={FENCE_CUTE.rope + FENCE_CUTE.edge} />
+						))}
+						{fenceSegs.map((s) => (
+							<path class="fence-rope" d={ropePath(s, FENCE_CUTE.sag)} stroke-width={FENCE_CUTE.rope * 0.55} />
+						))}
+					</>
+				)}
+				{fenceStyle === 'f4' && (
+					<>
+						{fenceSegs.flatMap((s) => flagsOf(s).map((f) => <path class:list={['fence-flag', { alt: f.alt }]} d={f.d} />))}
+						{fenceSegs.map((s) => (
+							<line class="fence-rope-edge" x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} stroke-width={FENCE_CUTE.rope} />
+						))}
+					</>
+				)}
+				{/* 丸い頭の支柱: つやバーと丸い支柱の案は今と同じ間隔、しま模様と小旗の案は両端と角だけ */}
+				{(fenceStyle === 'f1' || fenceStyle === 'f3' ? fenceKnobs : fenceEnds).map(([x, y]) => {
+					const r = fenceStyle === 'f3' ? FENCE_CUTE.knob * 1.25 : fenceStyle === 'f1' ? FENCE_CUTE.knob : FENCE_CUTE.knob * 0.95;
+					return (
+						<g class="fence-knob-set">
+							<circle class="fence-knob-body" cx={r2(x)} cy={r2(y)} r={r2(r)} fill={`url(#${uid}-fknob)`} />
+							<circle class="fence-knob-shine" cx={r2(x - r * 0.33)} cy={r2(y - r * 0.33)} r={r2(r * 0.28)} />
+						</g>
+					);
+				})}
+			</g>
+		)
+	}
+	{
 		// 柵: 細い横木と、一定の間隔の支柱で描く（打球の線と見分けられるよう、色も形も変える）
-		fences.map(([a, b]) => {
+		!fenceStyle && fences.map(([a, b]) => {
 			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
 			const n = Math.max(1, Math.round(len / FENCE_POST_GAP));
 			const posts = Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);

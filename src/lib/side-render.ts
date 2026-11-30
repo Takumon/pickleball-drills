@@ -101,8 +101,43 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 			console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
 	}
 	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, turn(a as PoseAngles, d)])) as Record<K, PoseAngles>;
-	const bodyBack = sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
+	const bodyBack = fixed ? input.bodyBack! : sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
+	// 受ける形（catch。手で投げる球の keyPoses）は、手のひらに乗った球の真ん中が、打つ瞬間と同じ所（球を受ける所）に来るようにする
+	// （受けた球を手に乗せたまま、打つ手の初めに引き切りへ下がるので、受けた所で球と手が離れていると、球が跳ぶ）
+	const f = fitted as Record<string, PoseAngles>;
+	if (f.catch) f.catch = pinPose(input, f.catch, bodyBack);
 	return { poses: fitted, bodyBack };
+}
+
+/**
+ * 決めのポーズの肩とひじの角度を回して、面の真ん中（素手なら手のひらに乗った球の真ん中）を球の位置（打つ高さ・奥行き）に合わせる。
+ * 手首（手のひらの向き）は逆に回して、パドル（手のひら）の向きは元のポーズのままにする。体の前後の位置（bodyBack）は決めて渡す。
+ * 肩とひじを交互に少しずつ動かし、近づく向きへ進める（刻みを半分ずつにして細かく合わせる）
+ */
+function pinPose(input: SideFigureInput, a: PoseAngles, bodyBack: number): PoseAngles {
+	const ball: [number, number] = [input.x0 + input.hitH * input.k, input.faceY];
+	const at = (ds: number, de: number): PoseAngles => {
+		const elbow = Math.max(0, Math.min(150, a.elbow + de));
+		return { ...a, shoulder: a.shoulder + ds, elbow, paddle: a.paddle - ds - (elbow - a.elbow) };
+	};
+	const missAt = (ds: number, de: number) => {
+		const [x1, y1, x2, y2] = sideFigure({ ...input, angles: at(ds, de), bodyBack }).face;
+		return Math.hypot((x1 + x2) / 2 - ball[0], (y1 + y2) / 2 - ball[1]);
+	};
+	let [ds, de] = [0, 0];
+	let best = missAt(ds, de);
+	for (let step = 8; step >= 0.05; step /= 2) {
+		for (let moved = true, n = 0; moved && n < 40; n++) {
+			moved = false;
+			for (const [x, y] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+				if (Math.abs(ds + x) > 60 || Math.abs(de + y) > 60) continue;
+				const m = missAt(ds + x, de + y);
+				if (m < best - 1e-6) [ds, de, best, moved] = [ds + x, de + y, m, true];
+			}
+		}
+	}
+	if (best > 0.05) console.warn(`決めのポーズ: 受ける形の手が球に ${best.toFixed(2)}ft 届かない（${input.shot ?? ''}）。ポーズを見直す`);
+	return at(ds, de);
 }
 
 /**

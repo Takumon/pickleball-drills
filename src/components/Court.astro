@@ -82,13 +82,20 @@ function figureOf(p: Player, pos: Point) {
 		// 体の正面で受けるのが大半。ブロックボレーも同じ）: 腕は右肩から体の前へ出し、パドルは体の正面に、先をほんの少しバック側へ向ける。
 		// パドルの面の真ん中は、体の中心から左へ 0.2・前へ 2.0（人の丸の半径は 1.3 なので、丸のすぐ前に見える）
 		bhFront: { shoulder: [0.7, 0.85], hand: [0.1, 1.75], tip: [-0.5, 2.25] },
+		// 素手（paddle: none。書き手 2026-12-01: リセットキャッチボール）: 両肩から体の前へ腕を出し、両手を体の真ん中の前に並べる（水をすくう形）。
+		// 両手は少し離す（くっつけると、2本の腕が矢印の先の形に見えた）。左手は右手と左右対称（shoulder2・hand2）。
+		// パドルは描かない（CourtFrame.astro の .bare）。tip は描かない線の先で、手と tip の真ん中（打球の線が出る所・球を受ける所）が、体の真ん中の前に来る
+		none: { shoulder: [0.9, 0.5], hand: [0.3, 2.05], tip: [-0.3, 2.45] },
 	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle];
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
+	// 素手の人の左腕（左肩から左手まで）
+	const shoulder2: Point | undefined = p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
+	const hand2: Point | undefined = p.paddle === 'none' ? at(-pose.hand[0], pose.hand[1]) : undefined;
 	const hand = at(pose.hand[0], pose.hand[1]);
 	const tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
 	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
-	return { ...p, facing, x, y, shoulder, hand, tip, face };
+	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -227,7 +234,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	// 人の動き（move）には名前を付けない（矢印だけで分かり、名前を置くと人に重なるため）
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
 	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
-	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? `球出し（${name}）` : name));
+	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
+	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (s.type === 'toss' ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
 	const bounces = bouncesOf(s, b.anchor, pointAt, receiver?.y);
 	// ネットを越える位置（線の長さに対する割合）。越えなければ undefined
@@ -635,6 +643,8 @@ const panels = groups.map((g) => {
 		return diagram.shots.find((s) => s.type !== 'move' && s.from === id)?.type;
 	};
 	const paddleOf = (p: Player): Player => {
+		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）
+		if (p.paddle === 'none') return p;
 		const t = bhTypeOf(p.id);
 		// 打球に書いた構え（paddleAt）があれば、それを使う
 		const set = paddleAt[groups.indexOf(g)].get(p.id);
@@ -715,6 +725,10 @@ const panels = groups.map((g) => {
 		return {
 		...line,
 		fresh: freshShots.has(s),
+		// 手で投げる球（toss）: 投げる手の初めに、球を手に乗せたまま、受ける形から引き切りへ下がってから投げる（court-anim.ts の運ぶ球）。
+		// catch は前の手で受けた球（受けた勢いを下半身で吸収する。図に「受ける」と出す）、new は新しい球（球出し・点が決まったあと）
+		carry: s.type === 'toss' ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
+		carryAt: s.type === 'toss' && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
 		pointAt: m ? undefined : scorerOf(s, line.d),
 		leftAt: m?.at,
 		leftText: m?.text,

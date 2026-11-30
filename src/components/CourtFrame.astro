@@ -92,12 +92,20 @@ interface Props {
 	win?: string;
 	/** 手が終わったときにコートの真ん中に出す文（失敗の決まり: 「失敗 → 4つから出し直し」）。出し方は win と同じ */
 	banner?: string;
+	/**
+	 * 見た目の案（開発用の見比べのページ /dev/look/ だけが渡す。書き手が選ぶまで本番の図は今のまま。2026-11-30）。
+	 * person: 上から見た人の丸に、コーンと同じつや（左上が明るいグラデーションと白い光の点）と濃い縁。
+	 * paddle: 上から見たパドルを、角の丸い板と短い柄にする（面にうっすらつや）。
+	 * ball: ボール（上から見た図と横から見た図）に、コーンと同じつやと白い光の点
+	 */
+	look?: Look;
 }
+type Look = { person?: boolean; paddle?: boolean; ball?: boolean };
 /** 打つ高さ（ft。線の高さの列の最初） */
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner, look } = Astro.props;
 const NET_FT = 2.9;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
@@ -175,13 +183,36 @@ const coneGeom = (pt: Point) => {
 	const shine = `M${p([a[0] + inX, a[1]])} L${p([b[0] + inX, b[1]])}`;
 	return { body, shine, shineW: r2(w * 0.08) };
 };
+/*
+ * 見た目の案（look。開発用の見比べのページだけ）の大きさ。共有のプレビュー画像のように人を大きく描く図（playerR が 1.3 より大きい）では、同じ割合で大きくする
+ */
+const lookK = playerR / 1.3;
+/** 人の丸のつや: 白い光の点の位置（体の丸の中心から左上への距離。体の丸の半径に対する割合）と大きさ。練習役は内側の線の内側、文字にかからない所に置く */
+const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
+/**
+ * パドルの板と柄（ft。パドルの線の先＝tip を 0 にして、手の側が負）。上から見たパドルの線（手→先）は約 0.7ft。
+ * 板は先から手の側へ 0.47、先の外へ 0.25 出し（今の太い線の丸い端とほぼ同じ所まで）、柄は手のすこし手前から板まで
+ */
+const PADDLE_LOOK = { face0: -0.5, face1: 0.42, w: 0.66, r: 0.26, grip0: -0.85, gripW: 0.2, edge: 0.07, rim: 0.07 } as const;
+/** ボールのつやの光の点（半径 1 のボールの上で。左上の、穴と穴の間） */
+const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
+/** ボールの穴（半径 1 のボールの上で: x, y, 半径）。横から見た図のボールの模様に使う（上から見た図のボールは下に書いたまま） */
+const BALL_HOLES = [
+	[0, 0, 0.16],
+	[0.502, 0.29, 0.14],
+	[0, 0.58, 0.14],
+	[-0.502, 0.29, 0.14],
+	[-0.502, -0.29, 0.14],
+	[0, -0.58, 0.14],
+	[0.502, -0.29, 0.14],
+] as const;
 ---
 
 <svg
 	viewBox={viewBox}
 	role="img"
 	aria-label={title}
-	class:list={['court-svg', { frame: animated }]}
+	class:list={['court-svg', { frame: animated, 'look-person': look?.person, 'look-paddle': look?.paddle, 'look-ball': look?.ball }]}
 	data-step={step}
 	data-score-before={score?.before}
 	data-score-after={score?.after}
@@ -233,6 +264,79 @@ const coneGeom = (pt: Point) => {
 						<stop offset="0.5" class="cone-stop" />
 						<stop offset="1" class="cone-stop-lo" />
 					</linearGradient>
+				</>
+			)
+		}
+		{
+			/* 見た目の案（look）: 人の丸のつや（練習役の白い丸と、ほかの人の濃い丸）。光は左上から（コーンと同じ） */
+			look?.person && figures.length > 0 && (
+				<>
+					<radialGradient id={`${uid}-lp-practice`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="look-me-hi" />
+						<stop offset="0.45" class="look-me" />
+						<stop offset="1" class="look-me-lo" />
+					</radialGradient>
+					<radialGradient id={`${uid}-lp-other`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="look-person-hi" />
+						<stop offset="0.5" class="look-person" />
+						<stop offset="1" class="look-person-lo" />
+					</radialGradient>
+				</>
+			)
+		}
+		{
+			/*
+			 * 見た目の案（look）: パドルを角の丸い板と短い柄で描く。パドルの線（.paddle。アニメーションが端と transform を動かす）の先に、
+			 * 線の向きに合わせて付く印（marker）として描くので、動かす側（court-anim.ts）はそのまま。線そのものは見せない
+			 */
+			look?.paddle && figures.length > 0 && (
+				<>
+					<linearGradient id={`${uid}-lpad`} x1="0" y1="0" x2="0.35" y2="1">
+						<stop offset="0" class="look-pad-hi" />
+						<stop offset="0.55" class="look-pad" />
+						<stop offset="1" class="look-pad-lo" />
+					</linearGradient>
+					<marker id={`${uid}-lpaddle`} markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0" markerWidth="1" markerHeight="1" style="overflow: visible">
+						{((k) => {
+							const P = PADDLE_LOOK;
+							const fx = r2(P.face0 * k);
+							const fw = r2((P.face1 - P.face0) * k);
+							const h = r2(P.w * k);
+							const grip = { x: r2(P.grip0 * k), y: r2((-P.gripW / 2) * k), width: r2((P.face0 - P.grip0 + 0.1) * k), height: r2(P.gripW * k), rx: r2((P.gripW / 2) * k) };
+							return (
+								<>
+									{/* 柄（板の下に差し込む）と板。濃い縁を先に太く描き、上に中身を描く（柵と同じ） */}
+									<rect class="look-grip-edge" {...grip} stroke-width={r2(P.edge * 2 * k)} />
+									<rect class="look-face-edge" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} stroke-width={r2((P.edge * 2 + P.rim) * k)} />
+									<rect class="look-grip" {...grip} />
+									<rect class="look-face" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} fill={`url(#${uid}-lpad)`} stroke-width={r2(P.rim * k)} />
+									{/* 面のうっすらしたつや: 片側の長い辺の内側に沿った細い光の筋 */}
+									<line class="look-face-shine" x1={r2(fx + fw * 0.3)} y1={r2(-h * 0.24)} x2={r2(fx + fw * 0.72)} y2={r2(-h * 0.24)} stroke-width={r2(0.06 * k)} />
+								</>
+							);
+						})(lookK)}
+					</marker>
+				</>
+			)
+		}
+		{
+			/* 見た目の案（look）: ボールのつや（左上が明るい黄色）。横から見た図の小さなボールは、同じ絵を模様（pattern）にして丸の中に描く（丸の位置はアニメーションが cx・cy で動かす） */
+			look?.ball && (animated || side) && (
+				<>
+					<radialGradient id={`${uid}-lball`} cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
+						<stop offset="0" class="look-ball-hi" />
+						<stop offset="0.5" class="look-ball" />
+						<stop offset="1" class="look-ball-lo" />
+					</radialGradient>
+					{side && (
+						<pattern id={`${uid}-lsball`} patternContentUnits="objectBoundingBox" width="1" height="1">
+							<circle cx="0.5" cy="0.5" r="0.5" fill={`url(#${uid}-lball)`} />
+							{BALL_HOLES.map(([x, y, r]) => (
+								<circle class="look-hole" cx={r2(0.5 + x / 2)} cy={r2(0.5 + y / 2)} r={r2(r / 2)} />
+							))}
+							<ellipse class="look-ball-shine" cx={0.5 + BALL_SHINE.cx / 2} cy={0.5 + BALL_SHINE.cy / 2} rx={BALL_SHINE.rx / 2} ry={BALL_SHINE.ry / 2} transform={`rotate(${BALL_SHINE.rot} ${0.5 + BALL_SHINE.cx / 2} ${0.5 + BALL_SHINE.cy / 2})`} />
+						</pattern>
+					)}
 				</>
 			)
 		}
@@ -355,12 +459,21 @@ const coneGeom = (pt: Point) => {
 				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
-					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} marker-end={look?.paddle ? `url(#${uid}-lpaddle)` : undefined} />
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
-				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} />
+				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} style={look?.person ? `fill: url(#${uid}-lp-${p.role === 'practice' ? 'practice' : 'other'})` : undefined} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}
 				{p.role === 'practice' && <circle class="inner-ring" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK - INNER_RING_INSET} />}
+				{
+					/* 見た目の案（look）: 左上の白い光の点 */
+					look?.person &&
+						((sh) => {
+							const R = playerR - BODY_SHRINK;
+							const d = (sh.at * R) / Math.SQRT2;
+							return <circle class="look-shine" cx={r2(p.x - d)} cy={r2(p.y - d)} r={r2(sh.r * R)} />;
+						})(PERSON_SHINE[p.role === 'practice' ? 'practice' : 'other'])
+				}
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
 				</text>
@@ -556,7 +669,7 @@ const coneGeom = (pt: Point) => {
 						</g>
 					)),
 				)}
-				<circle class="side-ball" r="0.4" cx="-10" cy="-10" />
+				<circle class="side-ball" r={look?.ball ? 0.5 : 0.4} cx="-10" cy="-10" style={look?.ball ? `fill: url(#${uid}-lsball)` : undefined} />
 			</g>
 		)
 	}
@@ -564,7 +677,7 @@ const coneGeom = (pt: Point) => {
 		// ボールは穴のあいたピックルボールとして描く（半径 1 の形を、アニメーションで位置と大きさに合わせて動かす）
 		animated && (
 			<g class="ball" transform="translate(-10 -10) scale(0.55)">
-				<circle class="ball-body" cx="0" cy="0" r="1" />
+				<circle class="ball-body" cx="0" cy="0" r="1" style={look?.ball ? `fill: url(#${uid}-lball)` : undefined} />
 				<circle class="hole" cx="0" cy="0" r="0.16" />
 				<circle class="hole" cx="0.502" cy="0.290" r="0.14" />
 				<circle class="hole" cx="0.000" cy="0.580" r="0.14" />
@@ -572,6 +685,7 @@ const coneGeom = (pt: Point) => {
 				<circle class="hole" cx="-0.502" cy="-0.290" r="0.14" />
 				<circle class="hole" cx="-0.000" cy="-0.580" r="0.14" />
 				<circle class="hole" cx="0.502" cy="-0.290" r="0.14" />
+				{look?.ball && <ellipse class="look-ball-shine" cx={BALL_SHINE.cx} cy={BALL_SHINE.cy} rx={BALL_SHINE.rx} ry={BALL_SHINE.ry} transform={`rotate(${BALL_SHINE.rot} ${BALL_SHINE.cx} ${BALL_SHINE.cy})`} />}
 			</g>
 		)
 	}

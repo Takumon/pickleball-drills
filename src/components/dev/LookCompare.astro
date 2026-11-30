@@ -1,0 +1,206 @@
+---
+/**
+ * 人・パドル・ボールの見た目の見比べ（開発用。src/content/docs/dev/look.mdx の draft: true のページから使う。本番のビルドには入らない）。
+ * 書き手の注文（2026-11-30）: コーンと柵が可愛くなったので、人とパドルとボールも可愛くしたい。案を並べ、書き手が選ぶ。
+ * 描き方の案は CourtFrame.astro の look（このページだけが渡す。本番の図は今のまま）。
+ * 上の拡大の見本は全部の案を並べ、下の実際のドリルの図は、選ぶ箱で案を切り替える（?v=2&ball=on のように付けると、その案で開く）。
+ * ライト・ダークはヘッダーのテーマの切り替えで見る
+ */
+import { getEntry } from 'astro:content';
+import Court from '../Court.astro';
+import CourtFrame from '../CourtFrame.astro';
+import { COURT } from '../../config/court';
+import '../../styles/court.css';
+
+type Look = { person?: boolean; paddle?: boolean; ball?: boolean };
+const variants: { key: string; name: string; note: string; look: Look }[] = [
+	{ key: '0', name: '0 今のまま', note: '白い丸・濃い丸と、太い線のパドル、黄色に穴の点のボール', look: {} },
+	{ key: '1', name: '1 つやのある人', note: '人の丸に、左上が明るいグラデーションと白い光の点。外の縁はコーンと同じ濃いインク', look: { person: true } },
+	{ key: '2', name: '2 つやのある人＋板のパドル', note: '1 に加えて、パドルを角の丸い生成りの板（オレンジの縁取り）と、オレンジの短い柄に', look: { person: true, paddle: true } },
+	{ key: '3', name: '3 つやのある人＋板のパドル＋つやのあるボール', note: '2 に加えて、ボールに左上が明るいグラデーションと白い光の点（上から見た図も横から見た図も）', look: { person: true, paddle: true, ball: true } },
+];
+/** ボールの選び方（案とは別に選べる）: 案に合わせる／今のまま／つや */
+const ballChoices = [
+	{ key: 'auto', name: '案に合わせる' },
+	{ key: 'off', name: '今のまま' },
+	{ key: 'on', name: 'つやあり' },
+];
+const lookKey = (l: Look) => `p${l.person ? 1 : 0}d${l.paddle ? 1 : 0}b${l.ball ? 1 : 0}`;
+// 下の段で出す組み合わせ（案 × ボール）。同じ見た目は1つにまとめる
+const sets = [...new Map(variants.flatMap((v) => [false, true].map((b) => ({ ...v.look, ball: b }))).map((l) => [lookKey(l), l])).values()];
+
+/* ---- 拡大の見本 ---- */
+// 上から見た人（Court.astro の figureOf と同じ形。上向き＝自分の側の人）。A は練習役でフォア、B はほかの人でバック（伸ばすバック）、C はほかの人でフォア
+const y0 = COURT.net + COURT.kitchen - 1.6;
+type Pose = { shoulder: [number, number]; hand: [number, number]; tip: [number, number] };
+const POSES: Record<'fh' | 'bh', Pose> = {
+	fh: { shoulder: [1.2, 0.3], hand: [2.0, 0.65], tip: [2.65, 0.9] },
+	bh: { shoulder: [0.7, 0.85], hand: [-0.75, 1.7], tip: [-1.45, 2.1] },
+};
+const fig = (id: string, role: string, x: number, paddle: 'fh' | 'bh') => {
+	const p = POSES[paddle];
+	const at = ([dr, df]: [number, number]): [number, number] => [x + dr, y0 - df];
+	return { id, role, x, y: y0, shoulder: at(p.shoulder), hand: at(p.hand), tip: at(p.tip), paddle };
+};
+const sampleFigures = [fig('A', 'practice', 3.2, 'fh'), fig('B', 'other', 9.4, 'bh'), fig('C', 'other', 12.6, 'fh')];
+const personBox = `0.4 ${y0 - 4.4} 15.6 6.4`;
+// ボールの見本: 上から見たボール（右の帯は横から見た図）。位置はこのページのスクリプトで置く（CourtFrame は、アニメーションの図のボールを画面の外に置いて描くため）
+const ballSide = { x0: 6.2, k: 0.55, width: 3.2, top: y0 - 2.4, bottom: y0 + 1.6 };
+const ballBox = `0.6 ${y0 - 2.4} 9.8 4`;
+const ballAt = { top: [3.2, y0 - 0.4], sideH: 2.4 } as const;
+
+/* ---- 実際のドリルの図 ---- */
+const ids = ['dnk/dnk005', 'gam/gam004', 'drp/drp001', 'spd/spd002'];
+const drills = await Promise.all(
+	ids.map(async (id) => {
+		const e = await getEntry('docs', `drills/${id}`);
+		return { name: `${e!.data.drill!.id} ${e!.data.title}`, diagram: e!.data.drill!.diagram! };
+	}),
+);
+---
+
+<div class="look-compare not-content">
+	<h2>拡大の見本（全部の案）</h2>
+	<p class="note">実際の図と同じ部品で描いています。A は練習役（フォア）、B はほかの人（バック）、C はほかの人（フォア）。ボールの右の帯は横から見た図のボールです。</p>
+	<div class="samples">
+		{
+			variants.map((v) => (
+				<figure class="court sample" data-look-sample={v.key}>
+					<CourtFrame figures={sampleFigures} lines={[]} zones={[]} viewBox={personBox} uid={`lk-p${v.key}`} playerR={1.3} title={`人とパドルの案 ${v.name}`} look={v.look} />
+					<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={ballBox} uid={`lk-b${v.key}`} playerR={1.3} title={`ボールの案 ${v.name}`} look={v.look} animated side={ballSide} />
+					<figcaption>
+						<strong>{v.name}</strong>
+						<span>{v.note}</span>
+					</figcaption>
+				</figure>
+			))
+		}
+	</div>
+
+	<h2>実際のドリルの図</h2>
+	<div class="switch">
+		<label>
+			案
+			<select aria-label="案" data-pick="v">
+				{variants.map((v) => <option value={v.key}>{v.name}</option>)}
+			</select>
+		</label>
+		<label>
+			ボール
+			<select aria-label="ボール" data-pick="ball">
+				{ballChoices.map((b) => <option value={b.key}>{b.name}</option>)}
+			</select>
+		</label>
+	</div>
+	{
+		sets.map((l) => (
+			<div class="set" data-look-set={lookKey(l)} hidden={lookKey(l) !== 'p0d0b0'}>
+				{drills.map((d) => (
+					<section>
+						<h3>{d.name}</h3>
+						<Court diagram={d.diagram} title={`見た目の見比べ: ${d.name}`} look={l} />
+					</section>
+				))}
+			</div>
+		))
+	}
+</div>
+
+<script define:vars={{ variants: variants.map((v) => ({ key: v.key, look: v.look })), ballAt, ballSide }}>
+	// 拡大の見本のボールを置く（上から見たボールは大きさ 1、横から見たボールは高さ ballAt.sideH の所）
+	for (const s of document.querySelectorAll('[data-look-sample]')) {
+		s.querySelectorAll('.ball').forEach((b) => b.setAttribute('transform', `translate(${ballAt.top[0]} ${ballAt.top[1]}) scale(1)`));
+		s.querySelectorAll('.side-ball').forEach((b) => {
+			b.setAttribute('cx', String(ballSide.x0 + ballAt.sideH * ballSide.k));
+			b.setAttribute('cy', String(ballAt.top[1]));
+		});
+	}
+	const pick = (k) => document.querySelector(`.look-compare [data-pick="${k}"]`);
+	const choose = () => {
+		const v = variants.find((x) => x.key === pick('v').value) ?? variants[0];
+		const b = pick('ball').value;
+		const ball = b === 'auto' ? !!v.look.ball : b === 'on';
+		const key = `p${v.look.person ? 1 : 0}d${v.look.paddle ? 1 : 0}b${ball ? 1 : 0}`;
+		for (const el of document.querySelectorAll('[data-look-set]')) el.hidden = el.dataset.lookSet !== key;
+		const u = new URL(location.href);
+		u.searchParams.set('v', v.key);
+		if (b === 'auto') u.searchParams.delete('ball');
+		else u.searchParams.set('ball', b);
+		history.replaceState(null, '', u);
+	};
+	const q = new URLSearchParams(location.search);
+	for (const k of ['v', 'ball']) {
+		const sel = pick(k);
+		const start = q.get(k);
+		if (start && [...sel.options].some((o) => o.value === start)) sel.value = start;
+		sel.addEventListener('change', choose);
+	}
+	choose();
+</script>
+
+<style>
+	.look-compare .note {
+		font-size: 0.9rem;
+		opacity: 0.8;
+	}
+	.look-compare h2 {
+		margin-top: 1.5rem;
+	}
+	.look-compare h3 {
+		font-size: 1rem;
+		margin: 1.25rem 0 0.25rem;
+	}
+	.samples {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+		gap: 0.75rem;
+	}
+	.samples .sample {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.samples .sample :global(svg) {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 0.5rem;
+	}
+	.samples figcaption {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		font-size: 0.85rem;
+		line-height: 1.4;
+	}
+	.samples figcaption span {
+		opacity: 0.75;
+		font-size: 0.8rem;
+	}
+	.switch {
+		position: sticky;
+		top: var(--sl-nav-height, 3.5rem);
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
+		padding: 0.5rem 0;
+		background: var(--sl-color-bg);
+	}
+	.switch label {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		font-weight: 600;
+	}
+	.switch select {
+		font: inherit;
+		padding: 0.3rem 0.5rem;
+		border-radius: 0.4rem;
+		max-width: 100%;
+	}
+	.set[hidden] {
+		display: none;
+	}
+</style>

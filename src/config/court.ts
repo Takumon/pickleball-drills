@@ -159,6 +159,7 @@ export const FAST_COVER = { line: 0.5, middle: 0.25 } as const;
  * - block: 速い球の勢いを面で止めて返す球で、速い打ち合いの中で打つ（40km/h）ので fast
  * - flick: 手首で速く払うスピードアップの仲間（65km/h）なので fast
  * - serve・return: ベースラインから打つ速い球（50km/h）なので fast（キッチン付近に2人いる側は、ふつうはない）
+ * - volley: 練習で続けるためのボレー（30km/h）。少し弧を描いて相手の打ちやすい高さへ返す球で、球が飛ぶあいだに構え直す時間があるので soft
  */
 export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	dink: 'soft',
@@ -169,6 +170,7 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	shortHop: 'soft',
 	volleyDink: 'soft',
 	volleyTrap: 'soft',
+	volley: 'soft',
 	reset: 'soft',
 	resetTrap: 'soft',
 	drop: 'soft',
@@ -204,12 +206,14 @@ export const BACKHAND_SHOTS: ReadonlySet<string> = new Set(['reset', 'resetTrap'
  * - speedup・flick・roll: ディンクの打ち合いの中で、ディンクと同じ構えから打つ（相手に見分けさせない）ので、ディンクと同じ reach
  * - volleyDink・volleyTrap: キッチンの近くで、柔らかい球に手を伸ばしてノーバウンドで取るので reach
  * - drop・lob・drive・serve・return・smash: 体の横で振る打ち方なので reach（今の図にバックで打つものはない）
+ * - volley: 練習で続けるボレーのバックは、ブロックボレー・パンチボレーと同じく体の正面で当てるので front
  */
 export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, 'front' | 'reach'> = {
 	reset: 'front',
 	resetTrap: 'front',
 	punch: 'front',
 	block: 'front',
+	volley: 'front',
 	dink: 'reach',
 	rollDink: 'reach',
 	sliceDink: 'reach',
@@ -305,6 +309,10 @@ export const shotLabels = {
 	reset: 'リセット',
 	drive: 'ドライブ・ストローク',
 	volleyDink: 'ボレーディンク',
+	// 練習で続けるためのボレー（書き手 2026-11-30:「普通のボレーを足しましょう。練習専用のボレー」「続けるボレーなので、若干弧を描くような感じ」）。
+	// ボレーボレー（vly001〜003）のように、相手が打ちやすい高さへ返して打ち合いを続ける。試合で速い球を止めるブロックボレー、
+	// 攻めるパンチボレーとは分ける
+	volley: 'ボレー',
 	block: 'ブロックボレー',
 	roll: 'ロールボレー',
 	punch: 'パンチボレー',
@@ -359,6 +367,7 @@ export const shotCurve: Record<ShotType, number> = {
 	smash: 0,
 	drive: 0,
 	volleyDink: 0,
+	volley: 0,
 	block: 0,
 	roll: 0,
 	punch: 0,
@@ -386,6 +395,8 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	punch: 60,
 	roll: 50,
 	block: 40,
+	// 練習で続けるボレー: ブロックボレー（40）より少しゆっくり。相手が構え直して返せる速さ
+	volley: 30,
 	volleyDink: 25,
 	serve: 50,
 	return: 50,
@@ -449,10 +460,10 @@ export const heightLevels = {
 	thigh: { label: '太ももの高さ', note: 'サーブ・リターンの打点（サーブはおへそより下で打つ決まり）', ft: 2.4 },
 	underTape: { label: '白帯のちょい下', note: 'スピードアップの打点（ネットより少し低い球）', ft: 2.5 },
 	tape: { label: 'ネットの白帯', note: 'ネットの高さ', ft: 2.9 },
-	waist: { label: '腰の高さ', note: '腰より上のリセットの打点', ft: 3.2 },
+	waist: { label: '腰の高さ', note: '腰より上のリセット・ボレーの打点', ft: 3.2 },
 	overTape: { label: '白帯のちょい上', note: 'フリックの打点', ft: 3.3 },
 	// ディンクはネットぎりぎりを通さない（ネットにかけやすい）。ネットの上は余裕を持って通し、相手が打つところで低くなればよい（書き手の指摘、2026-11-28）
-	dinkArc: { label: '白帯の約30cm上', note: 'ディンク・ボレーディンク・リセットの頂点（打つ人の側で山になり、ネットを越えたら下がる）', ft: 3.9 },
+	dinkArc: { label: '白帯の約30cm上', note: 'ディンク・ボレーディンク・リセットの頂点（打つ人の側で山になり、ネットを越えたら下がる）。ボレーの頂点（真ん中で山になる）', ft: 3.9 },
 	waistToShoulder: { label: '腰上〜肩下', note: 'ボレーの打点', ft: 4.0 },
 	head: { label: '肩より上・頭付近', note: '強めのボレーの打点', ft: 5.5 },
 	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップの頂点', ft: 6.0 },
@@ -497,6 +508,9 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	volleyDink: { hit: 'belowWaist', peak: 'dinkArc' },
 	// ブロックボレー: 体の前に来た速い球を、振らずに面で止めて返す
 	block: { hit: 'waistToShoulder', peak: 'waistToShoulder' },
+	// ボレー（練習で続けるボレー）: 腰の高さで当て、わずかに弧を描いて（ネットの上で白帯の約30cm上）、相手の腰の高さへ返す
+	// （書き手 2026-11-30:「若干弧を描くような感じ」）。山は真ん中（ストレートならネットの上）。受ける高さは次に打つボレーの打点（腰）
+	volley: { hit: 'waist', peak: 'dinkArc' },
 	// ロールボレー: 下から振り上げて回転をかけ、ネットを越えたあとに沈める（ドライブと同じ沈む軌道）
 	// ロールボレーはフリック（白帯のちょい上）より低い球を打つ（書き手の指摘）。腰の下くらい
 	roll: { hit: 'belowWaist', peak: 'tape' },
@@ -647,6 +661,18 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		turn: [0, 5],
 		note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる',
 		high: { back: [0, -0.1], follow: [0.05, 0.25], turn: [0, 0], straight: true, note: '腰より上の球（ネットのすぐそばで、ネットを越えたばかりの球を取るとき）。パドルを立て、ヘッドを体の横へ傾けて、面をネットへ向ける。面の向きを変えずに、前へほんの少しだけ押し出して当てる' },
+	},
+	// ボレー（練習で続けるボレー）: ブロックボレーと同じく大きく引かず、体の前で面を作って当てるが、止めずに前へ少し運んで、
+	// 相手の打ちやすい高さへ返す（ブロックの振り抜き 0.25ft より長く、パンチの 0.9ft より短い）。パドルの向きは高さの規則で決め、
+	// 面を球の飛ぶ向き（前上 約10°）へ向ける（lib/side-figure.ts の STANCE_BY_SHOT）。バックハンドで打つのを基本にはしない（BACKHAND_SHOTS に入れない）:
+	// 練習ではフォアもバックも同じだけ打つので、バックで描く人には paddle: bh を書く
+	volley: {
+		back: [0, -0.1],
+		follow: [0.05, 0.5],
+		turn: [0, 0],
+		straight: true,
+		note: '大きく引かず、体の前で面を作って当て、相手のほうへ少し運ぶ。強く打たず、相手が打ちやすい高さへ、少し弧を描いて返す（練習で続けるためのボレー）',
+		bh: { back: [0, -0.1], follow: [0.05, 0.45], turn: [0, 0], straight: true, note: '体の正面、胸の前でパドルを立て、ひじを体の前へ出して構える。大きく引かず、面を作って当て、相手のほうへ少し運んで、少し弧を描いて返す' },
 	},
 	// ブロックボレーもバックハンドで打つのが基本（BACKHAND_SHOTS。書き手 2026-11-30）。bh がその形で、フォアは paddle: fh と書いた人だけ
 	block: {

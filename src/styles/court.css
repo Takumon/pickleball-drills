@@ -35,7 +35,10 @@
 	 * コーン（書き手と決めた 2026-11-30）: 実物と同じオレンジ。キッチンの緑の上ではオレンジだけだと明るさの差が小さい（約2.5）ので、
 	 * 人と同じ濃いインクの縁を付けて形を見せる（縁とキッチンの差は約3.8）。光る色は、ボールに近い明るい黄色。コートと同じく、ライトとダークで変えない
 	 */
+	/* コーンのつや: 左上の明るい所（--cone-hi）から、右下の少し暗い所（--cone-lo）へ */
+	--cone-hi: #ffc98a;
 	--cone: #ff9a3c;
+	--cone-lo: #e06a12;
 	--cone-edge: #10241a;
 	--cone-glow: #ffe08a;
 	/* コートの外（横から見た高さの帯）に描く線と文字。ページの背景の上で見えるように、ライトとダークで変える */
@@ -357,12 +360,35 @@
 .court .fence rect {
 	fill: var(--fence);
 }
-/* コーン: 小さなオレンジの三角。球が当たったコーンは、球が着いた瞬間に大きく光ってから、うすく光ったまま残る */
+/*
+ * コーン: 小さなオレンジの三角。頂点の角は丸く、ベタ塗りにせず、つや（グラデーションと白い光の筋）を出す（書き手の指摘 2026-11-30: プラスチックなので、つるりと光る）。
+ * 濃い縁はキッチンの緑とのコントラストのために残す。球が当たったコーンは、球が着いた瞬間に大きく光ってから、うすく光ったまま残る
+ */
 .court .cone-body {
-	fill: var(--cone);
 	stroke: var(--cone-edge);
 	stroke-width: 0.16;
 	stroke-linejoin: round;
+}
+.court .cone-stop-hi {
+	stop-color: var(--cone-hi);
+}
+.court .cone-stop {
+	stop-color: var(--cone);
+}
+.court .cone-stop-lo {
+	stop-color: var(--cone-lo);
+}
+.court .cone-shine {
+	fill: none;
+	stroke: #ffffff;
+	stroke-linecap: round;
+	opacity: 0.8;
+}
+/* 当たった瞬間に、コーンの形のまま光の色で光る（前はコーンの塗りを光の色に変えていた。塗りがグラデーションになったので、同じ形を重ねて光らせる） */
+.court .cone-flash {
+	fill: var(--cone-glow);
+	opacity: 0;
+	pointer-events: none;
 }
 .court .cone-glow {
 	fill: var(--cone-glow);
@@ -376,7 +402,7 @@
 .court .cone.pop .cone-glow {
 	animation: cone-flash 0.7s ease-out;
 }
-.court .cone.pop .cone-body {
+.court .cone.pop .cone-flash {
 	animation: cone-body-flash 0.7s ease-out;
 }
 @keyframes cone-flash {
@@ -395,7 +421,7 @@
 }
 @keyframes cone-body-flash {
 	30% {
-		fill: var(--cone-glow);
+		opacity: 1;
 	}
 }
 .court .bounce {

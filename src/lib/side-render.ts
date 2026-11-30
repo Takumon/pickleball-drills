@@ -38,7 +38,7 @@ export const mixAngles = <T extends Record<string, number>>(a: T, b: T, t: numbe
  * 関節ごとの角度をそのまま混ぜると、たとえば構え（パドルが上）から引き切り（パドルが後ろ）へ動く途中で、
  * パドルが下を通って前へ倒れる。向きを近い回り方で混ぜると、上 → 後ろへ自然に回る
  */
-export function mixPose<T extends { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number }>(a: T, b: T, t: number): T {
+export function mixPose<T extends { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number; tilt?: number }>(a: T, b: T, t: number): T {
 	const turn = (x: number, y: number) => {
 		let d = (y - x) % 360;
 		if (d > 180) d -= 360;
@@ -54,7 +54,8 @@ export function mixPose<T extends { knee: number; lean: number; shoulder: number
 	// 関節の角度に戻すときは、-180〜180° に直す（向きを回した分が 360° ずれていることがあるため）
 	const wrap = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
 	const across = a.across !== undefined && b.across !== undefined ? turn(a.across, b.across) : undefined;
-	return { ...a, knee: a.knee + (b.knee - a.knee) * t, lean: a.lean + (b.lean - a.lean) * t, shoulder, elbow: wrap(fore - shoulder), paddle: padRel, ...(across !== undefined ? { across } : {}) };
+	const tilt = a.tilt !== undefined && b.tilt !== undefined ? a.tilt + (b.tilt - a.tilt) * t : undefined;
+	return { ...a, knee: a.knee + (b.knee - a.knee) * t, lean: a.lean + (b.lean - a.lean) * t, shoulder, elbow: wrap(fore - shoulder), paddle: padRel, ...(across !== undefined ? { across } : {}), ...(tilt !== undefined ? { tilt } : {}) };
 }
 
 /**

@@ -8,22 +8,22 @@ import { rallyLabel } from '../config/drill-display';
 
 interface Props {
 	x: { d: Drill; title: string; url: string; thumb?: string };
-	/** ほかのカテゴリのドリルとして並べるときの、メインのカテゴリの名前 */
+	/** ほかのカテゴリのドリルとして並べるときの、メインのカテゴリの名前（題名の上に「◯◯のドリル」と出す） */
 	from?: string;
 }
 const { x, from } = Astro.props;
 ---
 
-<li class="row">
+<li class="row" data-from={from ? 'yes' : undefined}>
 	<a href={x.url}>
 		<span class="thumb" aria-hidden="true">
 			{x.thumb && <img src={x.thumb} alt="" loading="lazy" decoding="async" width="1200" height="630" />}
 		</span>
 		<span class="body">
+			{from && <span class="from">{from}<span class="nb">のドリル</span></span>}
 			<span class="title">{x.title}</span>
 			<span class="focus">{x.d.focus}</span>
 			<span class="tags">
-				{from && <span class="tag from">{from}</span>}
 				<span class="tag rally" data-rally={x.d.diagram?.rally === false ? 'no' : 'yes'}>{rallyLabel(x.d.diagram?.rally)}</span>
 			</span>
 		</span>
@@ -46,6 +46,10 @@ const { x, from } = Astro.props;
 		text-decoration: none;
 		color: var(--sl-color-white);
 		transition: border-color 0.15s ease, transform 0.15s ease;
+	}
+	/* ほかのカテゴリから来たドリル: 色を敷いた枠（DrillIndex）の上に、カードを浮かせる */
+	.row[data-from] a {
+		background: var(--sl-color-black);
 	}
 	.row a:hover {
 		border-color: var(--sl-color-accent);
@@ -75,6 +79,18 @@ const { x, from } = Astro.props;
 		gap: 0.3rem;
 		min-width: 0;
 		flex: 1;
+	}
+	/* 元のカテゴリの名前（題名の上に小さく） */
+	.from {
+		font-size: 0.7rem;
+		font-weight: 700;
+		line-height: 1.4;
+		color: var(--sl-color-gray-3);
+		margin-bottom: -0.15rem;
+	}
+	/* 長いカテゴリの名前で折り返すときは、「のドリル」を分けずに次の行へ送る */
+	.from .nb {
+		white-space: nowrap;
 	}
 	.title {
 		font-weight: 700;

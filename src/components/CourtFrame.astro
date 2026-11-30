@@ -7,7 +7,7 @@
 import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
-import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, fitPoses } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, sideKeyPose } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -25,6 +25,8 @@ interface Figure {
 	sideType?: string;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
+	/** 横から見た図で体を後ろに置く量（ft）を決めてあるとき（上から見た図で動かない人。Court.astro の sideBack）。どのコマでも体の前後の位置が同じになる */
+	sideBack?: number;
 	/** 向き（up / down）。アニメーションで上体をボールへ向けるとき（court-anim.ts の track）に、体の前の向きに使う */
 	facing?: string;
 }
@@ -180,8 +182,23 @@ const coneGeom = (pt: Point) => {
  * 体の丸の半径に対する割合）と大きさ。練習役は二重丸の内側の線より内側、文字にかからない所に置く
  */
 const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
-/** 横から見た図のボールの半径（ft。つやと穴の点が見えるよう、0.4 から少し大きくした。書き手と決めた 2026-11-30） */
-const SIDE_BALL_R = 0.5;
+/** 人の丸の地の色（グラデーションが使えないときの塗り。court.css の --me・--person と同じ色） */
+const PERSON_FILL = { practice: '#f4f1e6', other: '#10241a' } as const;
+/**
+ * つやの見せ方は丸の地の色の明るさで決める（書き手の指摘 2026-11-30: 濃い人ではつやが見えるが、明るい人では見えなかった）。
+ * 白い光の点と地の色のコントラスト比が GLOSS_LIGHT_CONTRAST に届かない丸（明るい丸）は白い光の点を地と見分けにくいので、
+ * 右下を暗くする陰（.shade。地の上に重ねる）と、光の点の陰の色の細い縁で、つやを見せる。濃い丸は今までどおり（光の点だけ）
+ */
+const GLOSS_LIGHT_CONTRAST = 3;
+const luminance = (hex: string) => {
+	const [r, g, b] = [1, 3, 5].map((i) => {
+		const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const isLightFill = (hex: string) => 1.05 / (luminance(hex) + 0.05) < GLOSS_LIGHT_CONTRAST;
+const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 'other'];
 ---
 
 <svg
@@ -260,6 +277,14 @@ const SIDE_BALL_R = 0.5;
 						<stop offset="0.5" class="person-stop" />
 						<stop offset="1" class="person-stop-lo" />
 					</radialGradient>
+					{/* 明るい丸のつや: 左上はごく薄く、右下へ行くほど暗くなる陰（丸の地の上に重ねる。色の濃さは court.css） */}
+					{figures.some((p) => isLightFill(fillOf(p.role))) && (
+						<linearGradient id={`${uid}-pshade`} x1="0.15" y1="0.15" x2="0.85" y2="0.85">
+							<stop offset="0" class="shade-stop-clear" />
+							<stop offset="0.45" class="shade-stop-clear" />
+							<stop offset="1" class="shade-stop-dark" />
+						</linearGradient>
+					)}
 				</>
 			)
 		}
@@ -403,7 +428,7 @@ const SIDE_BALL_R = 0.5;
 
 	{
 		figures.map((p) => (
-			<g class={`player role-${p.role}`} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+			<g class:list={['player', `role-${p.role}`, { 'gloss-light': isLightFill(fillOf(p.role)) }]} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
 				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
@@ -411,7 +436,9 @@ const SIDE_BALL_R = 0.5;
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
 				{/* 丸の中はつや（左上が明るいグラデーション。上の defs）。グラデーションが使えないときは、今までの色で塗る */}
-				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} fill={`url(#${uid}-${p.role === 'practice' ? 'pme' : 'pother'}) ${p.role === 'practice' ? '#f4f1e6' : '#10241a'}`} />
+				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} fill={`url(#${uid}-${p.role === 'practice' ? 'pme' : 'pother'}) ${fillOf(p.role)}`} />
+				{/* 明るい丸は右下を暗くする陰を重ねてつやを見せる（上の isLightFill）。陰は丸の縁の線にもかける */}
+				{isLightFill(fillOf(p.role)) && <circle class="shade" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} fill={`url(#${uid}-pshade)`} stroke={`url(#${uid}-pshade)`} />}
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}
 				{p.role === 'practice' && <circle class="inner-ring" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK - INNER_RING_INSET} />}
 				{
@@ -562,12 +589,13 @@ const SIDE_BALL_R = 0.5;
 						shot: p.sideType,
 						hand: p.paddle,
 						faceY: (p.hand[1] + p.tip[1]) / 2,
+						...(p.sideBack !== undefined ? { bodyBack: p.sideBack } : {}),
 					};
-					const kp = p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
+					const kp = sideKeyPose(p);
 					// 止まった形は構え（ready）。体の前後の位置は打つ瞬間のポーズに合わせる（動き出しで体が滑らないように）
 					// ポーズは打つ高さに合わせる（fitPoses）。体の前後の位置は打つ瞬間に合わせる
 					const fit = kp ? fitPoses(poseInput, kp.poses) : undefined;
-					const bodyBack = fit?.bodyBack;
+					const bodyBack = fit?.bodyBack ?? p.sideBack;
 					const fig = sideFigure({ ...poseInput, angles: fit?.poses.ready, bodyBack });
 					// 決まりの確かめ（ドリルごとに見なくてよいように、全部の図を作るときに測る）: 打つ瞬間のパドルの面の真ん中が球に届いているか。
 					// 届かないとき（体を前に置けない、腕が届かないなど）は、ビルドの出力で知らせる
@@ -617,7 +645,7 @@ const SIDE_BALL_R = 0.5;
 						</g>
 					)),
 				)}
-				<circle class="side-ball" r={SIDE_BALL_R} cx="-10" cy="-10" fill={`url(#${uid}-sball) #facc15`} />
+				<circle class="side-ball" r={SIDE_BALL_R} stroke-width={r2(SIDE_BALL_R * SIDE_BALL_EDGE)} cx="-10" cy="-10" fill={`url(#${uid}-sball) #facc15`} />
 			</g>
 		)
 	}

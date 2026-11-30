@@ -4,6 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm } from './arm-shape';
+import { keyPoseOf, WAIST_FT } from '../config/court';
 
 export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {
@@ -83,6 +84,18 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 }
 
 /**
+ * 横から見た人を決めのポーズで描くか: 決めのポーズがある打ち方で、バックハンドは腰より上の球だけ（CourtFrame.astro と Court.astro で同じ決まりを使う）
+ */
+export const sideKeyPose = (p: { sideType?: string; sideH?: number; paddle?: string }) =>
+	p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
+/** 体の前後の位置を決めずに描いたときの、体を後ろに置く量（ft）。決めのポーズで描く人は打つ瞬間のポーズで決まる値 */
+export function naturalBodyBack(input: SideFigureInput, p: { sideType?: string; sideH?: number; paddle?: string }) {
+	const free = { ...input, bodyBack: undefined };
+	const kp = sideKeyPose(p);
+	return kp ? fitPoses(free, kp.poses).bodyBack : sideFigure(free).bodyBack;
+}
+
+/**
  * ボールの絵（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光のつや）。半径 1 のボールの上の穴（x, y, 半径）と、
  * 左上の穴と穴の間に置く白い光の点（楕円）。上から見た図のボール（CourtFrame.astro の .ball）と、横から見た図の小さなボール
  * （CourtFrame.astro の .side-ball と、図の見方の打ち方のカードの .stroke-ball。丸の中に模様（pattern）で描く）で同じものを使う
@@ -96,6 +109,15 @@ export const BALL_HOLES = [
 	[0, -0.58, 0.14],
 	[0.502, -0.29, 0.14],
 ] as const;
+/**
+ * 横から見た図のボールの半径（ft。横から見た図は 1ft＝1）。0.4 ではつやと穴の点が見えにくかったので 0.5 にしたが、
+ * 人より目立って大きく見えた（書き手の指摘 2026-11-30）。0.36 にして、ボールの直径（0.72ft）を、横から見た人の頭の縦の長さ
+ * （あご〜頭のてっぺん、約0.73ft。lib/side-figure.ts の LEN.head × 身長）より大きくしない。打つ瞬間の判定（面の真ん中と球の中心の距離）と
+ * 弾んだ位置の輪は球の中心で測る・描くので、半径を変えても変わらない
+ */
+export const SIDE_BALL_R = 0.36;
+/** 横から見た図のボールの濃い縁の太さ（半径に対する割合。半径 0.5 で 0.12 だったときと同じ割合） */
+export const SIDE_BALL_EDGE = 0.24;
 export const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
 /** 模様（patternContentUnits="objectBoundingBox"）の中の座標: 半径 1 のボールを、丸の外接する箱（0〜1）へ移す */
 const toBox = (v: number) => Math.round((0.5 + v / 2) * 1000) / 1000;

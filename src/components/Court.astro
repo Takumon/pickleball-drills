@@ -24,6 +24,7 @@ import {
 	coneTriangle,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
+import { naturalBodyBack } from '../lib/side-render';
 import '../styles/court.css';
 
 interface Props {
@@ -547,6 +548,34 @@ const backhandAt: Set<string>[] = (() => {
 	});
 })();
 /**
+ * 打球に書いた構え（打球の paddle。書き手と決めた 2026-11-30: 打つ側を切り替えるだけの手では人を動かさない）: その球を受ける人を、
+ * 受ける手と、続けて打ち返す手（次に自分が打つ手。繰り返すので、最初の手は最後の手から続く）でその構えにする。
+ * 打ち返す手の探し方は backhandAt と同じ。手ごとに、人の ID → 構え
+ */
+const paddleAt: Map<string, 'fh' | 'bh'>[] = (() => {
+	const received = groups.map((g) => {
+		const m = new Map<string, 'fh' | 'bh'>();
+		for (const s of g.shots) if (s.type !== 'move' && s.paddle && typeof s.to === 'string' && !s.miss) m.set(s.to, s.paddle);
+		return m;
+	});
+	return groups.map((g, i) => {
+		const m = new Map(received[i]);
+		for (const s of g.shots) {
+			if (s.type === 'move' || typeof s.from !== 'string' || m.has(s.from)) continue;
+			for (let k = 1; k < groups.length; k++) {
+				const j = (i - k + groups.length) % groups.length;
+				const p = received[j].get(s.from);
+				if (p) {
+					m.set(s.from, p);
+					break;
+				}
+				if (groups[j].shots.some((h) => h.type !== 'move' && h.from === s.from)) break;
+			}
+		}
+		return m;
+	});
+})();
+/**
  * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
  * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ
  */
@@ -585,6 +614,7 @@ const panels = groups.map((g) => {
 	// 打ち方で決まるバック（config/court.ts の BACKHAND_SHOTS: リセット・パンチボレー・ブロックボレー）: その打ち方を打つ人（受ける手も含む）は、
 	// バックハンドの構えで描く（書き手と決めた）。データで paddle: fh と書いた人は、フォアのまま
 	// バックの側へ動いて取る人も、受ける手と打ち返す手をバックの構えで描く（backhandAt）
+	// 打球に構え（paddle）を書いた手は、受ける人と、続けて打ち返す人をその構えで描く（paddleAt。上の2つより優先。人は動かさない）
 	// バックの構えの形（体の前か、伸ばすか）は打ち方で決める（BACKHAND_FORM。打ち方が分からない手は伸ばすバック）
 	// 受ける人の次の打ち方は、書いた手のままのラリー（rally: true）なら、最後の手のあと最初の手へ続けて探す
 	// （spd003 の2手目の A は、次の周の1手目でパンチを打つので、バックで受ける。続けて探さないと、フォアの側で受けた球を
@@ -596,7 +626,10 @@ const panels = groups.map((g) => {
 	};
 	const paddleOf = (p: Player): Player => {
 		const t = bhTypeOf(p.id);
-		const bh = (t !== undefined && BACKHAND_SHOTS.has(t) && p.paddle !== 'fh') || backhandAt[groups.indexOf(g)].has(p.id);
+		// 打球に書いた構え（paddleAt）があれば、それを使う
+		const set = paddleAt[groups.indexOf(g)].get(p.id);
+		const bh = set ? set === 'bh' : (t !== undefined && BACKHAND_SHOTS.has(t) && p.paddle !== 'fh') || backhandAt[groups.indexOf(g)].has(p.id);
+		if (set === 'fh') return p.paddle === 'fh' ? p : { ...p, paddle: 'fh' };
 		const paddle = bh ? 'bh' : p.paddle;
 		if (paddle !== 'bh') return bh ? { ...p, paddle } : p;
 		const form = t !== undefined && t in BACKHAND_FORM ? BACKHAND_FORM[t as keyof typeof BACKHAND_FORM] : 'reach';
@@ -775,6 +808,23 @@ const highest = Math.max(
 const SIDE_MAX_FT = 10;
 const SIDE = { gap: 1.2, width: Math.min(SIDE_MAX_FT, Math.max(SIDE_MIN_FT, highest + 0.5)), unitPerFt: 1 };
 const side = multi ? { x0: COURT.width + padX + SIDE.gap, k: SIDE.unitPerFt, width: SIDE.width, top, bottom } : undefined;
+/**
+ * 打つ側を切り替えるだけの人（打球の paddle で構えを決めた人。paddleAt）は、横から見た図でも体の前後の位置を動かさない
+ * （書き手と決めた 2026-11-30: 8の字ボレーの A と B は動かさない）。横から見た体はふつうパドルの面の真ん中から決めた距離に置くので、
+ * フォアの面（体のすぐ横）とバックの面（体の前）とで、体が約1.2ft 前後に動く。上から見た図でどの手も同じ所に立つ人は、
+ * 手ごとに決まる体の位置（naturalBodyBack）の平均に体を置き、どの手でもその位置から腕で球へ届かせる（CourtFrame.astro の sideBack）
+ */
+for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
+	type SideFig = Figure & { sideH?: number; sideType?: string; sideBack?: number };
+	const figs = panels.flatMap((pn) => pn.figures.filter((f) => f.id === id)) as SideFig[];
+	const moves = diagram.shots.some((s) => s.type === 'move' && s.from === id);
+	if (figs.length === 0 || moves || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
+	const backs = figs.map((f) =>
+		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
+	);
+	const back = Math.round((backs.reduce((a, b) => a + b, 0) / backs.length) * 1000) / 1000;
+	for (const f of figs) f.sideBack = back;
+}
 const viewBox = `${-padX} ${top} ${COURT.width + padX * 2 + (side ? SIDE.gap + SIDE.width : 0)} ${bottom - top}`;
 
 // 線の名前が図の左右からはみ出さないよう、横位置を内側に寄せる。

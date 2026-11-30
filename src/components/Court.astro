@@ -30,10 +30,8 @@ interface Props {
 	title?: string;
 	/** すべての手を1枚の止まった図に重ねて描く（共有のプレビュー画像用）。線の名前に①②を付ける */
 	still?: boolean;
-	/** 柵の描き方の案（開発用のページ /dev/fence/ だけが渡す。渡さなければ今の描き方。CourtFrame.astro の fenceStyle） */
-	fenceStyle?: 'f1' | 'f2' | 'f3' | 'f4';
 }
-const { diagram, title = 'コート図', still = false, fenceStyle } = Astro.props;
+const { diagram, title = 'コート図', still = false } = Astro.props;
 
 /**
  * 人・腕・パドルは見やすさ優先で、コートの縮尺より大きく描く（単位はフィート相当）。
@@ -716,18 +714,29 @@ const coneBoxes = diagram.cones.map((pt) => {
 	const { top, right, left } = coneTriangle(pt, coneK);
 	return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
 });
+/**
+ * 線の名前は、柵にも重ねない（コーンと同じ扱い。書き手と決めた 2026-11-30: しましまの柵にして目立つようになり、drp004 の「リターン」が横木の端にかかっていた）。
+ * 柵の線分ごとに、線分の箱を、描く太さの半分（両端と角の丸い頭の半径と縁。CourtFrame.astro の FENCE_LOOK、約 0.4）と
+ * 名前の縁取りの分（CONE_LABEL_GAP）だけ広げた箱で見る。コーンと柵の重なりは同じ面積として足し合わせ、人・ネットより後に守る
+ */
+const FENCE_LABEL_HALF = 0.4;
+const fenceBoxes = diagram.fences.map(([a, b]) => {
+	const pad = FENCE_LABEL_HALF + CONE_LABEL_GAP;
+	return { x0: Math.min(a[0], b[0]) - pad, x1: Math.max(a[0], b[0]) + pad, y0: Math.min(a[1], b[1]) - pad, y1: Math.max(a[1], b[1]) + pad };
+});
+/** 名前の箱と、コーン・柵の箱との重なりの面積の合計 */
 const coneOverlap = (x: number, y: number, half: number) =>
-	coneBoxes.reduce(
+	[...coneBoxes, ...fenceBoxes].reduce(
 		(sum, b) =>
 			sum + Math.max(0, Math.min(x + half, b.x1) - Math.max(x - half, b.x0)) * Math.max(0, Math.min(y + labelH / 2, b.y1) - Math.max(y - labelH / 2, b.y0)),
 		0,
 	);
 /**
  * 名前を置く所を、線の上の候補（labelCands。線の真ん中から近い順）から選ぶ。
- * 決まりに合う所（ネットにも人にもコーンにも重ならない所）があれば、そのうち線の真ん中にいちばん近い所。
- * なければ、人・ネットを先に守り（rank が小さい所）、その中でコーンとの重なりの面積がいちばん小さい所、同じなら真ん中に近い所にする。
+ * 決まりに合う所（ネットにも人にもコーン・柵にも重ならない所）があれば、そのうち線の真ん中にいちばん近い所。
+ * なければ、人・ネットを先に守り（rank が小さい所）、その中でコーン・柵との重なりの面積がいちばん小さい所、同じなら真ん中に近い所にする。
  * 人とネットは、重なると誰の球か・どこを越えるかが読めなくなる。コーンは小さく、少し隠れても場所は分かるので、後にする。
- * コーンのない図では、重なりはどこも 0 なので、今までと同じ所（rank がいちばん小さい所のうち、真ん中に近い所）になる
+ * コーンも柵もない図では、重なりはどこも 0 なので、今までと同じ所（rank がいちばん小さい所のうち、真ん中に近い所）になる
  */
 const pickLabel = <T extends { rank: number; area: number }>(opts: T[]) =>
 	opts.reduce((best, o) => (o.rank < best.rank || (o.rank === best.rank && o.area < best.area - 1e-9) ? o : best));
@@ -863,7 +872,6 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
-							fenceStyle={fenceStyle}
 							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
@@ -921,7 +929,6 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
-						fenceStyle={fenceStyle}
 						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
@@ -943,7 +950,6 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
-							fenceStyle={fenceStyle}
 							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}

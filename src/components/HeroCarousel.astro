@@ -8,11 +8,19 @@
  *   並べる枚数は、1枚の幅が 23rem 以上取れる範囲で多くする（図の中の線の名前や人の記号が、スマホより小さくならないように）。
  *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
  *   止めるのも動かすのも、図に court-anim:pause・court-anim:play を送って行う（court-anim.ts。図には一時停止のボタンがないため）。
- * - カードの中の文字（カテゴリ・ドリル名）・図・コマの番号は、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
+ * - カードの中の文字（カテゴリ・ドリル名）・図・コマのバーは、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
+ * - カテゴリ・ドリル名はドリルのページへのリンクにしない（書き手 2026-11-30: トップの図は、どんなドリルがあるかの全体像を見せるもの。
+ *   ドリルのページへは、ドリル一覧のカテゴリから入る想定）。前は名前の後ろに「→」を付けたリンクだった。
  * - カードの幅はカードごとにその図の幅に合わせる。カードとカードの間隔が、どの図の隣でも同じに見えるように（書き手の指摘 2026-11-30）。
  *   そのため、同時に全部見えている枚数はカードの並びで変わる。全部見えているかどうかは、カードの位置から1枚ずつ確かめる。
  *   スマホの幅（50rem 未満）でも、縦長の図の細いカードのときは、次のカードまで全部見えることがある（620px など）。そのときは2枚とも動かし、点も2つ光らせる。
  * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
+ * - 自動で送る（書き手の希望 2026-11-30）: 全部見えているカードのうち左端の図が最後の手まで1周したら（court-anim:loopend）、
+ *   カルーセルを1枚ぶんなめらかに送り、送った先の図（新しく左端になった図と、新しく全部見えた図）を最初の手から動かす（court-anim:restart）。
+ *   最後のカードまで見えているときは、最初のカードへなめらかに巻き戻す（図が1周すると最初の立ち位置へ戻るのと同じ見え方）。
+ *   見ている人がカルーセルに触れたら（指やマウスで押す・横にスクロールする・キーを押す）、そのページを開いている間は自動で送らない
+ *   （自分で見ているので。また動かすと、見ている途中の図が勝手に変わる）。
+ *   「視差効果を減らす」設定のとき、カルーセルが画面に半分も見えていないとき、タブが裏にあるときは送らない。
  */
 import Court from './Court.astro';
 import type { Diagram } from '../content.config';
@@ -28,15 +36,10 @@ const { slides } = Astro.props;
 		{
 			slides.map((s, i) => (
 				<div class="slide" role="group" aria-roledescription="スライド" aria-label={`${i + 1}枚目（全${slides.length}枚）`}>
-					<a class="slide-head" href={s.url}>
+					<div class="slide-head">
 						<span class="cat">{s.category}</span>
-						<span class="name">
-							{s.title}
-							<span class="arrow" aria-hidden="true">
-								→
-							</span>
-						</span>
-					</a>
+						<span class="name">{s.title}</span>
+					</div>
 					<div class="slide-court">
 						<Court diagram={s.diagram} title={s.title} />
 					</div>
@@ -121,10 +124,21 @@ const { slides } = Astro.props;
 		};
 		const shown = (k: number) => k >= first && k <= last;
 
-		/** 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない） */
+		/** 自動で送ったときの、送る前に全部見えていたカードの範囲（送り終えたら、送った先の図を最初の手から動かす） */
+		let sent: [number, number] | undefined;
+		/**
+		 * 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない）。
+		 * 自動で送ったあとは、新しく左端になった図と、新しく全部見えた図を最初の手から動かす
+		 */
 		const applyPlayback = () => {
 			if (reduce) return;
-			anims.forEach((a, k) => a?.dispatchEvent(new Event(shown(k) ? 'court-anim:play' : 'court-anim:pause')));
+			const was = sent;
+			sent = undefined;
+			anims.forEach((a, k) => {
+				if (!shown(k)) return a?.dispatchEvent(new Event('court-anim:pause'));
+				const fresh = !!was && (k === first || k < was[0] || k > was[1]);
+				a?.dispatchEvent(new Event(fresh ? 'court-anim:restart' : 'court-anim:play'));
+			});
 		};
 
 		let settle = 0;
@@ -189,7 +203,7 @@ const { slides } = Astro.props;
 		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
 		prev?.addEventListener('click', () => goTo(first - 1));
 		next?.addEventListener('click', () => goTo(first + 1));
-		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマの番号やリンクは、全部見えてから使う）
+		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマのバーは、全部見えてから使う）
 		slides.forEach((s, k) =>
 			s.addEventListener(
 				'click',
@@ -202,14 +216,36 @@ const { slides } = Astro.props;
 				true,
 			),
 		);
+
+		/*
+		 * 自動で送る（上のコメント）。見ている人が触れたら、そのページを開いている間は送らない。
+		 * スクリプトでめくったとき（scrollTo）は押す・キーの出来事が来ないので、自分で送ったスクロールでは止まらない
+		 */
+		let auto = !reduce;
+		const userTouched = () => (auto = false);
+		for (const type of ['pointerdown', 'wheel', 'keydown'] as const) root.addEventListener(type, userTouched, { passive: true });
+		let inView = false;
+		if ('IntersectionObserver' in window) {
+			new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.5 }).observe(track);
+		}
+		anims.forEach((a, k) =>
+			a?.addEventListener('court-anim:loopend', () => {
+				if (!auto || k !== first || !inView || document.hidden) return;
+				const to = last >= slides.length - 1 ? 0 : first + 1;
+				const x = Math.min(maxScroll(), startOf(to));
+				if (Math.abs(x - track.scrollLeft) < 1) return;
+				sent = [first, last];
+				goTo(to);
+			}),
+		);
 		update(true);
 	}
 </script>
 
 <style>
 	/*
-	 * 帯はライト・ダークのどちらでも深い緑なので、中のコマの番号と点の目盛り（court.css が Starlight の色を使う）は、
-	 * いつもダークの色で描く
+	 * 帯はライト・ダークのどちらでも深い緑なので、中のコマのバーと点の目盛り（court.css が Starlight の色を使う）は、
+	 * いつもダークの色で描く。コマのバーの色（--step-fill など）は Starlight のアクセントの色から作るので、ここでダークの色を決め直す
 	 */
 	.carousel {
 		--sl-color-white: #f4f1e6;
@@ -246,15 +282,14 @@ const { slides } = Astro.props;
 		display: none;
 	}
 	/*
-	 * カードの中はカテゴリ・ドリル名・図・コマの番号の左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
+	 * カードの中はカテゴリ・ドリル名・図・コマのバーの左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
 	 * 図は高さの上限（--court-max）で縮むと、カードより幅が狭くなる。前は図だけを真ん中に寄せていたので、ドリル名より右から始まっていた。
 	 * いまは図を左に寄せ、カードの幅も、そのカードの図が高さの上限まで大きくなったときの幅（--ar × --court-max）で頭打ちにする。
 	 * 前はカードの幅を全部同じ（いちばん横長の図の幅）にしていたので、縦長の図のカードは図の右が空き、
 	 * 次のカードまでがほかのカードの間より何倍も広く見えた（620px の幅で、ほかは12px、縦長の図の右は158px。書き手の指摘 2026-11-30: 間隔が狭かったり広かったりする）。
 	 * カードの幅を図に合わせ、図と図の間を、どのカードの隣でもカードの間（＋枠の内側の余白）にそろえる。空いた分は次のカードを多めに見せる。
-	 * カードの幅は中身の幅（図とコマの番号の広いほう。max-content）にし、並べたときの1枚分の幅（max-width）で頭打ちにする。
-	 * いまの図では、コマの番号（8手で約275px）はどの図よりも細いので、カードの幅は図の幅で決まる。
-	 * 縦長の図がコマの番号より細いときは、番号を折り返さず、カードを番号の幅にする（図の右が少し空く）。
+	 * カードの幅は中身の幅（max-content）にし、並べたときの1枚分の幅（max-width）で頭打ちにする。
+	 * コマのバーは中身の幅を持たない（カードの幅いっぱいに伸びる）ので、カードの幅は図の幅で決まる。
 	 * ドリル名は折り返してよいので、カードの幅の決め方に入れない（.slide-head の contain）
 	 */
 	.slide {
@@ -275,8 +310,6 @@ const { slides } = Astro.props;
 		contain: inline-size;
 		margin: 0 0 0.6rem;
 		padding-inline: 0;
-		text-decoration: none;
-		color: inherit;
 		line-height: 1.35;
 	}
 	.slide-head .cat {
@@ -293,20 +326,7 @@ const { slides } = Astro.props;
 		font-weight: 700;
 		color: #f4f1e6;
 	}
-	.slide-head .arrow {
-		display: inline-block;
-		margin-left: 0.3em;
-		color: #c6df4a;
-		transition: transform 0.15s ease;
-	}
-	.slide-head:hover .name {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-	.slide-head:hover .arrow {
-		transform: translateX(3px);
-	}
-	/* 図の高さが違うカードでも、コマの番号の位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	/* 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
 	.slide-court {
 		flex: 1;
 		display: flex;
@@ -319,7 +339,7 @@ const { slides } = Astro.props;
 		margin-block: 0;
 		width: 100%;
 	}
-	/* 図・点の目盛り・コマの番号は左に寄せる（court.css では真ん中に寄せている） */
+	/* 図・点の目盛り・コマのバーは左に寄せる（court.css では真ん中に寄せている） */
 	/*
 	 * 図の幅は、高さの上限まで大きくしたときの幅（--ar × --court-max）。カードがそれより狭いときは、カードの幅まで縮む（max-width）。
 	 * 図の幅をはっきり決めておくと、カードの幅（max-content）が図の幅から決まる
@@ -332,12 +352,18 @@ const { slides } = Astro.props;
 	.slide-court :global(.court .score-track) {
 		margin-inline: 0;
 	}
-	/* コマの番号の行は、左右を押せる余白の分だけ外へ出している（court.css）ので、左に寄せると番号の文字の左端がカードの左端にそろう */
-	.slide-court :global(.court .anim-steps) {
-		justify-content: flex-start;
+	/*
+	 * コマのバーは図の幅いっぱい（カードの幅）に伸ばす。行の左右は区間の余白（2px）の分だけ外へ出している（court.css）ので、
+	 * 左に寄せるとバーの両端が図の両端にそろう
+	 */
+	.slide-court :global(.court .anim) {
+		--step-fill: #c6df4a;
+		--step-empty: rgba(244, 241, 230, 0.2);
+		--step-empty-on: rgba(244, 241, 230, 0.38);
 	}
-	.slide-court :global(.anim-step) {
-		color: #f4f1e6;
+	.slide-court :global(.court .anim-steps) {
+		max-width: none;
+		margin-inline: -2px;
 	}
 	/* 今が何枚目かの点（広い画面では、前へ・次へのボタンで左右をはさむ）。押しやすいよう、点のまわりも押せる大きさにする */
 	.nav {
@@ -421,7 +447,7 @@ const { slides } = Astro.props;
 			border: 1px solid rgba(244, 241, 230, 0.12);
 		}
 		/*
-		 * 並んだカードでコマの番号の高さがそろうよう、コマの番号はカードの下の端に置き、図はその上の残りの高さの真ん中に置く
+		 * 並んだカードでコマのバーの高さがそろうよう、コマのバーはカードの下の端に置き、図はその上の残りの高さの真ん中に置く
 		 * （縦長の図と横長の図が隣り合うため）
 		 */
 		.slide-court,

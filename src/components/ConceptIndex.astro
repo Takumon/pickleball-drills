@@ -5,7 +5,7 @@
  * ページを分けるかどうかは、あとで決める。
  */
 import { categories } from '../config/categories';
-import { DEPTHS, LANES, heightLevels, metric, roleLabels, shotLabels, type Role } from '../config/court';
+import { DEPTHS, LANES, PLACE_DEPTHS, PLACE_LANES, heightLevels, metric, roleLabels, shotLabels, type Role } from '../config/court';
 import { detailGroups, fieldLabels, visibleFields } from '../config/drill-display';
 
 type Row = { name: string; meaning: string; who: '利用者' | '作り手' | '両方'; data?: string };
@@ -44,11 +44,16 @@ const laneNote: Record<string, string> = {
 	left: '左のレーンの真ん中',
 	leftInner: '左のレーンの真ん中から少しセンターライン寄り',
 	leftCenter: '左のセンターライン寄り',
+	center: 'センターライン（の延長）の上。コートの左右の真ん中',
 	rightCenter: '右のセンターライン寄り',
 	rightInner: '右のレーンの真ん中から少しセンターライン寄り',
 	right: '右のレーンの真ん中',
 	rightOuter: '右のレーンの真ん中とサイドラインの間',
 	rightSide: '右のサイドライン寄り（ほぼ端）',
+	leftSideLine: '左のサイドラインのすぐ内。コーンなど、物を置く所',
+	centerLineLeft: 'センターラインのすぐ左。コーンなど、物を置く所',
+	centerLineRight: 'センターラインのすぐ右。コーンなど、物を置く所',
+	rightSideLine: '右のサイドラインのすぐ内。コーンなど、物を置く所',
 };
 const depthNote: Record<string, string> = {
 	kitchen: 'キッチンライン付近',
@@ -58,6 +63,9 @@ const depthNote: Record<string, string> = {
 	kitchenTran: 'キッチンラインとトランの間',
 	tran: 'トラン（キッチンラインとベースラインの中間）',
 	baseline: 'ベースラインの後ろ',
+	kitchenEdge: 'キッチンの中の、キッチンラインから約30cm ネット側。コーンなど、物を置く所',
+	kitchenLineIn: 'キッチンラインのすぐ内（ネット側）。コーンなど、物を置く所',
+	kitchenLineOut: 'キッチンラインのすぐ外（トランの側）。コーンなど、物を置く所',
 };
 sections.push({
 	title: 'コートと立ち位置',
@@ -65,7 +73,9 @@ sections.push({
 	rows: [
 		{ name: '手前・奥', meaning: '手前（near）が自分たちの側、奥（far）が相手の側', who: '作り手', data: 'near / far' },
 		...Object.keys(LANES).map((k): Row => ({ name: `レーン: ${k}`, meaning: laneNote[k] ?? '', who: '作り手', data: `x = ${LANES[k as keyof typeof LANES]}（${metric(LANES[k as keyof typeof LANES])}）` })),
+		...Object.keys(PLACE_LANES).map((k): Row => ({ name: `レーン: ${k}`, meaning: laneNote[k] ?? '', who: '作り手', data: `x = ${PLACE_LANES[k as keyof typeof PLACE_LANES]}（${metric(PLACE_LANES[k as keyof typeof PLACE_LANES])}）` })),
 		...Object.keys(DEPTHS.near).map((k): Row => ({ name: `深さ: ${k}`, meaning: depthNote[k] ?? '', who: '作り手' })),
+		...Object.keys(PLACE_DEPTHS.near).map((k): Row => ({ name: `深さ: ${k}`, meaning: depthNote[k] ?? '', who: '作り手' })),
 		{ name: '半面', meaning: 'コートの縦半分。半面の練習では使う側を塗る', who: '両方', data: 'zones: [left]' },
 		{ name: '柵', meaning: 'ドロップの的。相手のキッチンに L 字に置き、内側に落とす', who: '両方', data: 'fence: far-left、to: fence.inside / fence.corner' },
 		{ name: '受ける人の手前', meaning: '受ける人の手前のキッチン側に落とす着地点', who: '作り手', data: 'to: A.front' },

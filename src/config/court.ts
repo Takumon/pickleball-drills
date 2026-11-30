@@ -27,28 +27,52 @@ export const DEPTHS = {
 	near: { kitchen: 30, inKitchen: 27.5, netSide: 25, kitchenBack: 31.5, kitchenTran: 32.75, tran: TRAN.bottom, baseline: 46.5 },
 } as const;
 /**
+ * 物をラインにくっつけて置くときの、ラインからコーンの中心までの距離（ft。約20cm）。CONE.size（1.1）の半分より少し大きくし、
+ * ラインをはさんだ2つのコーンが、ほぼ接して並ぶようにする（中心の間 1.2ft、三角のすき間 約3cm）
+ */
+const PLACE_GAP = 0.6;
+/**
  * 物（コーンなど）を置くための深さ。名前の書き方は立ち位置と同じ（例: near-leftSide-kitchenEdge）で、spotPoint が DEPTHS と一緒に読む。
  * 人が立つ深さ（DEPTHS）とは分けておく（人が立つ深さには、横から見た図のホームポジションの場所が決まっている。lib/side-figure.ts）。
  * - kitchenEdge: キッチンの中、キッチンラインから約30cm（1ft）ネット側（書き手と決めた 2026-11-30。ボレーディンクの練習で、
- *   キッチンラインの少し手前に置くコーン。vdk001・gam004）
+ *   キッチンラインの少し手前に置くコーン。vdk001）
+ * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
+ *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
  */
 export const PLACE_DEPTHS = {
-	far: { kitchenEdge: COURT.net - COURT.kitchen + 1 },
-	near: { kitchenEdge: COURT.net + COURT.kitchen - 1 },
+	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },
+	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP },
+} as const;
+/**
+ * 物（コーンなど）を置くためのレーン。人の立ち位置のレーン（LANES）とは分けておく（LANES は人の寄りの幅などの目安で、
+ * ラインにくっつける置き場所とは意味が違うため）。名前の書き方は LANES と同じで、spotPoint が LANES と一緒に読む。
+ * - leftSideLine / rightSideLine: 左右のサイドラインのすぐ内（キッチンラインと合わせて、コートの四隅に置くコーン）
+ * - centerLineLeft / centerLineRight: センターライン（の延長）のすぐ左とすぐ右（2つを並べて、センターラインをはさんで置くコーン）
+ * どれもラインから PLACE_GAP 離す（書き手 2026-11-30。gam004）
+ */
+export const PLACE_LANES = {
+	leftSideLine: PLACE_GAP,
+	centerLineLeft: COURT.width / 2 - PLACE_GAP,
+	centerLineRight: COURT.width / 2 + PLACE_GAP,
+	rightSideLine: COURT.width - PLACE_GAP,
 } as const;
 export type Side = keyof typeof DEPTHS;
 export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
 type PlaceDepth = keyof (typeof PLACE_DEPTHS)['far'];
-const SPOT = /^(near|far)-(leftSide|leftOuter|left|leftInner|leftCenter|center|rightCenter|rightInner|right|rightOuter|rightSide)-(kitchenBack|kitchenTran|inKitchen|kitchenEdge|netSide|kitchen|tran|baseline)$/;
+type PlaceLane = keyof typeof PLACE_LANES;
+const SPOT = new RegExp(
+	`^(near|far)-(${[...Object.keys(LANES), ...Object.keys(PLACE_LANES)].join('|')})-(${[...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)].join('|')})$`,
+);
 
-/** 名前の付いた立ち位置（例: near-right-baseline）の座標。物を置く深さ（PLACE_DEPTHS）も読む。名前でなければ undefined */
+/** 名前の付いた立ち位置（例: near-right-baseline）の座標。物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）も読む。名前でなければ undefined */
 export function spotPoint(name: string): [number, number] | undefined {
 	const m = name.match(SPOT);
 	if (!m) return undefined;
 	const side = m[1] as Side;
 	const depth = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : PLACE_DEPTHS[side][m[3] as PlaceDepth];
-	return [LANES[m[2] as Lane], depth];
+	const lane = m[2] in LANES ? LANES[m[2] as Lane] : PLACE_LANES[m[2] as PlaceLane];
+	return [lane, depth];
 }
 
 /**

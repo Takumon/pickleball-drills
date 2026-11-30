@@ -85,7 +85,7 @@
 .court .anim:not([data-court-ready]) .anim-stage > svg.frame:not(:first-of-type) {
 	display: none;
 }
-/* 縦長の図でも、コートとコマの番号がスマホの1画面に収まるようにする */
+/* 縦長の図でも、コートとコマのバーがスマホの1画面に収まるようにする */
 .court .anim svg.court-svg {
 	max-height: 60vh;
 	width: auto;
@@ -93,49 +93,65 @@
 	margin: 0 auto;
 }
 /*
- * コマの番号（①②③…）。図の操作はこれだけ（前へ・次へ・一時停止のボタンは置かない。書き手と決めた 2026-11-30）。
- * 押すとその手へ移り、そこから動き続ける（court-anim.ts）。番号の文字だけを見せ、今の手だけを濃くする。
- * スマホの指で押しやすいよう、押せる範囲は文字のまわりの余白まで広げる（約34×38px）。見た目の大きさは前と同じ。
- * 番号と番号の間は、この余白がそのまま間隔になる。行の左右は余白の分だけ外へ出し、端の番号の文字を図の端の基準にそろえる
- * （トップページのカルーセルでは、カードの左端と番号の左端が1本になる）。
- * 8手（いまいちばん多い図）でも、400px の幅で1行（約275px）に収まる。もっと多くて入りきらないときは、押せる大きさを保ったまま折り返す
- * （縮めると押し間違え、横にはみ出すと端の番号が見えなくなるため）
+ * コマのバー: 細い横長のバー1本を、手の数で区切った区間に分ける。番号は出さない（書き手の指摘 2026-11-30:
+ * 何番目の手かを話すことはあまりないので、番号の丸はいらない。前はコマの番号①②③…）。図の操作はこれだけ。
+ * - 再生中は、今の手の区間が左から右へ満ちていく（--p: 0〜1。court-anim.ts が毎コマ書く）。済んだ区間は満ちたまま、先の区間は薄い。
+ *   繰り返しで最初の手に戻ると、全部空に戻る。
+ * - 区間はボタン。押すとその手へ移り、そこから動き続ける。バーを指やマウスでなぞると、なぞった区間へ移る（court-anim.ts）。
+ * - 見た目は細い（6px）が、押せる範囲は区間の幅いっぱい・高さ 32px にする（スマホの指で押しやすいように）。
+ *   区間と区間のすき間（4px）も、両隣のボタンの余白なので、押せない所はない。
+ * - 横になぞる操作は、ページの縦のスクロールと分ける（touch-action: pan-y）。トップページのカルーセルでは、バーの上から横にめくれない。
+ * - 幅は図の下の点の目盛り（.score-track）と同じく 22rem まで。行の左右は区間の余白（2px）の分だけ外へ出し、バーの端を図の端の基準にそろえる
+ * - 色: 満ちた所はサイトのアクセント（ダークはライム、ライトは深い緑）、空の所は薄い灰色。今の手の空の所だけ少し濃くして、止まっていても今の手が分かるようにする
  */
+.court .anim {
+	--step-fill: var(--sl-color-accent);
+	--step-empty: var(--sl-color-gray-5);
+	--step-empty-on: var(--sl-color-gray-4);
+}
 .court .anim-steps {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	margin: 0.25rem -0.5rem 0;
+	width: calc(100% + 4px);
+	max-width: calc(22rem + 4px);
+	margin: 0.25rem auto 0;
+	touch-action: pan-y;
+	user-select: none;
+	-webkit-user-select: none;
 }
 /* Starlight の本文スタイルが2つ目以降の要素に付ける上余白を打ち消し、高さをそろえる */
 .court .anim-steps > * {
 	margin: 0;
 }
 .court .anim-step {
-	font: inherit;
-	font-size: 1.15rem;
-	font-weight: 700;
-	line-height: 1;
-	padding: 0.6rem 0.5rem;
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	height: 2rem;
+	padding: 0 2px;
 	border: 0;
-	border-radius: 0.5rem;
+	border-radius: 0.4rem;
 	background: none;
-	color: inherit;
-	opacity: 0.35;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
 }
+.court .anim-step-bar {
+	flex: 1;
+	height: 6px;
+	border-radius: 999px;
+	background: linear-gradient(to right, var(--step-fill) calc(var(--p, 0) * 100%), var(--step-empty) 0);
+}
+.court .anim-step.active .anim-step-bar {
+	--step-empty: var(--step-empty-on);
+}
 @media (hover: hover) {
-	.court .anim-step:hover:not(.active) {
-		opacity: 0.6;
+	.court .anim-step:hover .anim-step-bar {
+		--step-empty: var(--step-empty-on);
 	}
 }
 .court .anim-step:focus-visible {
-	outline: 2px solid var(--ball);
+	outline: 2px solid var(--step-fill);
 	outline-offset: -2px;
-}
-.court .anim-step.active {
-	opacity: 1;
 }
 .court .panels {
 	display: grid;

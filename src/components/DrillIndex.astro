@@ -7,6 +7,10 @@
  * 1行ずつのカード（書き手と決めた 2026-11-28、案A）: 左に小さな図、右に題名・練習の目的（focus）・ラリーの印。
  * 小さな図は、共有の画像（public/og/<ID>.png）の右のコートのタイルだけを切り出して見せる（決めの場面の止まった図）。
  * 上には、カテゴリへ飛ぶ小さなボタンを横に並べる。
+ *
+ * 冒頭の説明の文はやめ、見た目で分かるようにした（書き手の指摘 2026-11-30「文章でいわれてもわからない」）。
+ * カテゴリの見出しの横にドリルの数を出し、ほかのカテゴリから来たドリルは、色を敷いた点線の枠に「ほかのカテゴリから」と
+ * まとめ、カードの題名の上に元のカテゴリの名前を出す。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { getCollection } from 'astro:content';
@@ -44,17 +48,26 @@ type Row = (typeof drills)[number];
 	{
 		sections.map((c) => (
 			<section>
-				<h2 id={c.code}>{c.label}</h2>
+				<div class="cat-head">
+					<h2 id={c.code}>{c.label}</h2>
+					{c.main.length > 0 && <span class="count">{c.main.length}本</span>}
+				</div>
 				{c.main.length > 0 ? (
 					<ul class="rows">{c.main.map((x: Row) => <DrillRow x={x} />)}</ul>
 				) : (
-					<p class="none">このカテゴリが主のドリルはまだありません。</p>
+					<p class="none">このカテゴリのドリルはまだありません。</p>
 				)}
 				{c.sub.length > 0 && (
-					<>
-						<h3>ほかのカテゴリのドリル</h3>
+					<div class="borrowed">
+						<p class="borrowed-head">
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path d="M3 3v4.5A2.5 2.5 0 0 0 5.5 10H13M10 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							<span>ほかのカテゴリから</span>
+							<span class="count">{c.sub.length}本</span>
+						</p>
 						<ul class="rows">{c.sub.map((x: Row) => <DrillRow x={x} from={labelOf(x.d.category)} />)}</ul>
-					</>
+					</div>
 				)}
 			</section>
 		))
@@ -76,13 +89,52 @@ type Row = (typeof drills)[number];
 </script>
 
 <style>
+	/* カテゴリの見出し: 名前と、このカテゴリのドリルの数（サイドバーの数と同じ。ほかのカテゴリから来た数は枠の見出しに出す） */
+	.cat-head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		margin-top: 2.25rem;
+	}
 	.drill-index h2 {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		font-size: var(--sl-text-xl);
-		margin-top: 2rem;
+		margin: 0;
 		scroll-margin-top: 6.5rem;
+	}
+	.count {
+		flex: none;
+		font-size: var(--sl-text-xs);
+		font-weight: 600;
+		color: var(--sl-color-gray-3);
+		font-variant-numeric: tabular-nums;
+	}
+	/* ほかのカテゴリから来たドリル: 色を敷いた枠にまとめ、このカテゴリのドリルと分ける */
+	/* 枠の左右を本文の余白へ少しはみ出させ、中のカードの幅を、このカテゴリのドリルのカードとほぼそろえる */
+	.borrowed {
+		margin: 1rem -0.5rem 0;
+		padding: 0.6rem 0.5rem 0.6rem;
+		border-radius: 1.1rem;
+		border: 1px dashed var(--sl-color-gray-5);
+		background: color-mix(in srgb, var(--sl-color-gray-6) 55%, transparent);
+	}
+	.borrowed-head {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0 0.2rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		color: var(--sl-color-gray-2);
+	}
+	.borrowed-head svg {
+		flex: none;
+		color: var(--sl-color-gray-3);
+	}
+	.borrowed .rows {
+		margin-top: 0.5rem;
 	}
 	.drill-index h2::before {
 		content: '';
@@ -90,11 +142,6 @@ type Row = (typeof drills)[number];
 		height: 1.2em;
 		border-radius: 999px;
 		background: #c6df4a;
-	}
-	.drill-index h3 {
-		font-size: var(--sl-text-sm);
-		color: var(--sl-color-gray-3);
-		margin-top: 1rem;
 	}
 	.drill-index .none {
 		color: var(--sl-color-gray-3);

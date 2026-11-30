@@ -18,6 +18,7 @@ import {
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
+	CONE,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
@@ -107,7 +108,9 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const uy = (y2 - y1) / len;
 	const startInset = a.anchor === 'body' ? PLAYER_R : 0;
 	[x1, y1] = [x1 + ux * startInset, y1 + uy * startInset];
-	[x2, y2] = [x2 - ux * inset[b.anchor], y2 - uy * inset[b.anchor]];
+	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）
+	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : inset[b.anchor];
+	[x2, y2] = [x2 - ux * endInset, y2 - uy * endInset];
 	const typeCurve = shotCurve[s.type];
 	const curve = straight ? typeCurve : (s.curve ?? typeCurve);
 	// 曲げる量は距離に比例。正で進行方向の左側へふくらむ
@@ -120,8 +123,11 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 			: [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t];
 	// 名前は線の真ん中に置く。ネットの線や人に重なるときは、線の上の別の位置にずらす
 	const bodies = [...byId.values()].map((p) => [p.x, p.y] as Point);
+	// コーンにも重ねない（書き手と決めた 2026-11-30: 人・線の名前と重ならないこと）
 	const clear = (p: Point) =>
-		Math.abs(p[1] - COURT.net) >= 1.6 && bodies.every(([bx, by]) => Math.hypot(p[0] - bx, p[1] - by) >= PLAYER_R + 1.6);
+		Math.abs(p[1] - COURT.net) >= 1.6 &&
+		bodies.every(([bx, by]) => Math.hypot(p[0] - bx, p[1] - by) >= PLAYER_R + 1.6) &&
+		diagram.cones.every(([cx, cy]) => Math.hypot(p[0] - cx, p[1] - cy) >= CONE.labelClear * FIG);
 	const candidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map(pointAt);
 	const mid = candidates.find(clear) ?? candidates.find((p) => Math.abs(p[1] - COURT.net) >= 1.6) ?? candidates[0];
 	// 人の動き（move）には名前を付けない（矢印だけで分かり、名前を置くと人に重なるため）
@@ -449,6 +455,15 @@ const backhandAt: Set<string>[] = (() => {
 		return ids;
 	});
 })();
+/**
+ * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
+ * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ
+ */
+const conesOf = (lines: { cone?: number; bounces?: { at: number }[] }[]) =>
+	diagram.cones.map((pt, k) => {
+		const hit = lines.find((l) => l.cone === k);
+		return { pt, hitAt: hit ? (hit.bounces?.[hit.bounces.length - 1]?.at ?? 1) : undefined };
+	});
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
 const panels = groups.map((g) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
@@ -608,7 +623,7 @@ const panels = groups.map((g) => {
 			if (same || reverse) overlapping.add(i).add(j);
 		}
 	for (const k of overlapping) lines[k] = bowLine(lines[k]);
-	return { n: g.n, figures, lines };
+	return { n: g.n, figures, lines, cones: conesOf(lines) };
 });
 const multi = !still && panels.length > 1;
 
@@ -623,6 +638,7 @@ if (diagram.crop === 'auto') {
 	const ys = [
 		COURT.net,
 		...panels.flatMap((pn) => [...pn.figures.flatMap((p) => [p.y, p.face[1]]), ...pn.lines.flatMap((l) => l.ys)]),
+		...diagram.cones.map((c) => c[1]),
 	];
 	const backTop = Math.min(...ys) <= k1 - 3;
 	const backBottom = Math.max(...ys) >= k2 + 3;
@@ -686,6 +702,8 @@ const offsetLine = <L extends { d: string; mid: Point; bounces?: { pt: Point; at
 const stillPanel = still
 	? {
 			figures: panels[panels.length - 1].figures,
+			// 止まった図では、どれかの手で球が当たるコーンを、当たった形（光った形）で描く
+			cones: diagram.cones.map((pt, k) => ({ pt, hitAt: panels.some((pn) => pn.cones[k].hitAt !== undefined) ? 1 : undefined })),
 			lines: panels.flatMap((pn) =>
 				pn.lines.map((l) =>
 					offsetLine(l.type !== 'move' && l.label && pn.n !== undefined ? { ...l, label: `${circled(pn.n)}${l.label}` } : l),
@@ -729,6 +747,7 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
+							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
 							title={`${title}（アニメーション ${i + 1}）`}
@@ -786,6 +805,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
+						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
 						title={title}
@@ -806,6 +826,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
+							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}
 						title={title}

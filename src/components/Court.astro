@@ -18,6 +18,9 @@ import {
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
+	CONE,
+	coneScale,
+	coneTriangle,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
@@ -80,6 +83,8 @@ type Figure = ReturnType<typeof figureOf>;
 /** 端を縮める量（体の円・パドルの太線と重ならないように） */
 const inset = { body: PLAYER_R + 0.3, paddle: 0.45 * FIG, point: 0 } as const;
 
+/** 線の名前を置ける所の候補（lineOf）。rank は小さいほどよい（0: ネットにも人にも重ならない、1: 人に重なる、2: ネットに重なる） */
+type LabelCand = { pt: Point; rank: number };
 /**
  * 打球・動きの線を計算する。人を指す参照は、打球ならパドルの真ん中、人の動きなら体の中心へ。
  * 弧の大きさは打球の種類で決める（config/court.ts の shotCurve）。
@@ -107,7 +112,9 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const uy = (y2 - y1) / len;
 	const startInset = a.anchor === 'body' ? PLAYER_R : 0;
 	[x1, y1] = [x1 + ux * startInset, y1 + uy * startInset];
-	[x2, y2] = [x2 - ux * inset[b.anchor], y2 - uy * inset[b.anchor]];
+	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）
+	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : inset[b.anchor];
+	[x2, y2] = [x2 - ux * endInset, y2 - uy * endInset];
 	const typeCurve = shotCurve[s.type];
 	const curve = straight ? typeCurve : (s.curve ?? typeCurve);
 	// 曲げる量は距離に比例。正で進行方向の左側へふくらむ
@@ -118,12 +125,17 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 		curve
 			? [(1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t ** 2 * x2, (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t ** 2 * y2]
 			: [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t];
-	// 名前は線の真ん中に置く。ネットの線や人に重なるときは、線の上の別の位置にずらす
+	// 名前は線の真ん中に置く。ネットの線や人に重なるときは、線の上の別の位置にずらす。
+	// 置ける所の候補（labelCands）を、線の真ん中から近い順に持っておく。
+	// コーンに重なるかは、名前の箱の大きさ（文字の大きさ・文字数）が決まってから見る（pickLabel・nudgeOffCones）。ここでは仮に、コーンを見ずに選ぶ
 	const bodies = [...byId.values()].map((p) => [p.x, p.y] as Point);
-	const clear = (p: Point) =>
-		Math.abs(p[1] - COURT.net) >= 1.6 && bodies.every(([bx, by]) => Math.hypot(p[0] - bx, p[1] - by) >= PLAYER_R + 1.6);
-	const candidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map(pointAt);
-	const mid = candidates.find(clear) ?? candidates.find((p) => Math.abs(p[1] - COURT.net) >= 1.6) ?? candidates[0];
+	const netOk = (p: Point) => Math.abs(p[1] - COURT.net) >= 1.6;
+	const bodyOk = (p: Point) => bodies.every(([bx, by]) => Math.hypot(p[0] - bx, p[1] - by) >= PLAYER_R + 1.6);
+	const labelCands: LabelCand[] = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map(pointAt).map((pt) => ({ pt, rank: !netOk(pt) ? 2 : bodyOk(pt) ? 0 : 1 }));
+	// 線の通り道（名前を上下にずらすとき、名前の箱が自分の線にかかっているかを見る。nudgeOffCones）
+	const labelOn = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(pointAt);
+	const minRank = Math.min(...labelCands.map((c) => c.rank));
+	const mid = labelCands.find((c) => c.rank === minRank)!.pt;
 	// 人の動き（move）には名前を付けない（矢印だけで分かり、名前を置くと人に重なるため）
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
 	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
@@ -147,7 +159,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const prePop = TRAP_NO_BOUNCE.has(s.type) && preFromH !== undefined;
 	// 人の動きで、体の中心がどれだけ動くか。線は丸と重ならないよう両端を縮めて描くので、線の長さとは違う
 	const shift: Point | undefined = s.type === 'move' ? [b.pt[0] - a.pt[0], b.pt[1] - a.pt[1]] : undefined;
-	return { ...s, d, mid, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
+	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
 }
 
 /**
@@ -155,6 +167,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
  * 線の長さに沿って区切った高さ（ft）の列にする。script 側で、影を線の上に、ボールを高さの分だけ浮かせて大きく描く。高さの段階と既定値は config/court.ts の heightLevels・shotHeights。
  */
 const ft = (l: HeightLevel) => heightLevels[l].ft;
+/** 柔らかく落とす弧（ディンクの仲間）で、受ける高さがこれ以上（ネットの白帯の高さ以上）なら、山をネットの上に置く（heightFn の arc） */
+const SOFT_NET_PEAK_RECV_FT = ft('tape');
 // ブロックボレーはパドルを立てて取るので、腰より低い球には使わない（書き手と決めた規則）。
 // 低い球にパドルを立てると、手を球より下に置くため、深くしゃがみ込んだ形になる。低い球はリセットなど、ヘッドを下げて取る打ち方にする
 // ドロップは腰より下の球を下から上へ運ぶ打ち方なので、腰より上の球には使わない（書き手と決めた規則: 腰より上のドロップはない）
@@ -240,6 +254,10 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: numb
 		// 浮いた球（山をディンクの山より高く指定した球）は、ネットの上で山になる。ネットの上で決めた低さまで下げると、
 		// 打つ人の側で大きく上がって下がる、ありえない弧になる（書き手の指摘「ディンクの軌道が変」2026-11-28）
 		if (p > ft('dinkArc') + 0.01 && netU !== undefined && netU > 0 && netU < 1) tp = netU;
+		// 受ける人がネットのすぐそば（netSide など）で、白帯より上の高い所で取る球は、ネットの上で山になる（書き手の指摘 2026-11-30。dnk012）。
+		// 受ける高さが白帯より上だと、下の式（ネットの上で決めた低さまで下げる）では山が打つ人の側に寄り、
+		// 球が打つ人の前で急に上がって、ネットの手前から下がり始める
+		else if (hb >= SOFT_NET_PEAK_RECV_FT && netU !== undefined && netU > 0 && netU < 1) tp = netU;
 		else if (netU !== undefined && netU > 0 && netU < 1) {
 			const need = Math.min(p, ft('tape') + SOFT_ARC.netClearFt);
 			const r = Math.sqrt((p - need) / (p - hb));
@@ -390,7 +408,7 @@ const scores = (() => {
 const BOW_OFFSET = 0.6;
 const BOW_RAMP = 0.18;
 /** 線の真ん中を、進む向きの右へ BOW_OFFSET だけずらす（両端は動かさない）。名前とバウンドの印も同じだけずらす */
-function bowLine<L extends { d: string; mid: Point; bounces?: { pt: Point; at: number }[] }>(l: L): L {
+function bowLine<L extends { d: string; mid: Point; labelCands?: LabelCand[]; labelOn?: Point[]; bounces?: { pt: Point; at: number }[] }>(l: L): L {
 	const m = l.d.match(/^M([-\d.]+) ([-\d.]+) L([-\d.]+) ([-\d.]+)$/);
 	if (!m) return l;
 	const [x1, y1, x2, y2] = m.slice(1).map(Number);
@@ -405,6 +423,8 @@ function bowLine<L extends { d: string; mid: Point; bounces?: { pt: Point; at: n
 		...l,
 		d: `M${x1} ${y1} L${ax} ${ay} L${bx} ${by} L${x2} ${y2}`,
 		mid: [l.mid[0] + nx, l.mid[1] + ny],
+		labelCands: l.labelCands?.map((c) => ({ ...c, pt: [c.pt[0] + nx, c.pt[1] + ny] as Point })),
+		labelOn: l.labelOn?.map((p) => [p[0] + nx, p[1] + ny] as Point),
 		bounces: l.bounces?.map((b) => ({ ...b, pt: [b.pt[0] + nx * ramp(b.at), b.pt[1] + ny * ramp(b.at)] as Point })),
 	};
 }
@@ -449,6 +469,15 @@ const backhandAt: Set<string>[] = (() => {
 		return ids;
 	});
 })();
+/**
+ * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
+ * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ
+ */
+const conesOf = (lines: { cone?: number; bounces?: { at: number }[] }[]) =>
+	diagram.cones.map((pt, k) => {
+		const hit = lines.find((l) => l.cone === k);
+		return { pt, hitAt: hit ? (hit.bounces?.[hit.bounces.length - 1]?.at ?? 1) : undefined };
+	});
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
 const panels = groups.map((g) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
@@ -608,7 +637,18 @@ const panels = groups.map((g) => {
 			if (same || reverse) overlapping.add(i).add(j);
 		}
 	for (const k of overlapping) lines[k] = bowLine(lines[k]);
-	return { n: g.n, figures, lines };
+	// ゲーム形式の即勝ち（打球の win）: point の人と、ネットの同じ側にいる人を組にして「B・D の勝ち」と出す（score がない図でも出す）
+	const winShot = g.shots.find((s) => s.win && s.point);
+	const winner = winShot ? byIdTo.get(winShot.point!) : undefined;
+	const win = winner
+		? diagram.players
+				.filter((p) => byIdTo.get(p.id)!.y < COURT.net === winner.y < COURT.net)
+				.sort((a, b) => a.id.localeCompare(b.id))
+				.map((p) => p.label ?? p.id)
+				.join('・')
+		: undefined;
+	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）
+	return { n: g.n, figures, lines, cones: conesOf(lines), win, moveEnds: [...movedTo.values()] };
 });
 const multi = !still && panels.length > 1;
 
@@ -623,6 +663,7 @@ if (diagram.crop === 'auto') {
 	const ys = [
 		COURT.net,
 		...panels.flatMap((pn) => [...pn.figures.flatMap((p) => [p.y, p.face[1]]), ...pn.lines.flatMap((l) => l.ys)]),
+		...diagram.cones.map((c) => c[1]),
 	];
 	const backTop = Math.min(...ys) <= k1 - 3;
 	const backBottom = Math.max(...ys) >= k2 + 3;
@@ -654,20 +695,100 @@ const viewBox = `${-padX} ${top} ${COURT.width + padX * 2 + (side ? SIDE.gap + S
 // 線の名前が図の左右からはみ出さないよう、横位置を内側に寄せる。
 // 文字幅は全角1文字 ≒ フォントサイズとして見積もる（styles/court.css の .shot-label と合わせる）
 const labelFont = multi ? 1.7 : still ? 2 : 1.3;
+/** 名前の箱の高さ（文字の大きさの 1.25 倍）と、半分の幅（文字数 × 文字の大きさ ÷ 2 に、縁取りの分を足す） */
+const labelH = labelFont * 1.25;
+const labelHalf = (label: string) => ([...label].length * labelFont) / 2 + 0.3;
+const clampX = (x: number, half: number) => {
+	const minX = -padX + half;
+	const maxX = COURT.width + padX - half;
+	return minX > maxX ? COURT.width / 2 : Math.min(Math.max(x, minX), maxX);
+};
+/**
+ * 線の名前は、コーンにも重ねない（書き手と決めた 2026-11-30。dnk012 の共有のプレビュー画像で「右へ揺さぶる」がコーンに重なっていた）。
+ * コーンの三角の箱は、描く形（CourtFrame.astro の coneGeom）と同じ config/court.ts の coneScale・coneTriangle で求める（重心を置き場所に合わせ、上へ高さの 2/3、下へ 1/3）。
+ * 縁の線と名前の縁取りの分（CONE_LABEL_GAP）だけ広げて、名前の箱との重なりの面積で見る
+ */
+const coneK = coneScale(diagram.cones, PLAYER_R);
+const CONE_LABEL_GAP = 0.3;
+const coneBoxes = diagram.cones.map((pt) => {
+	const { top, right, left } = coneTriangle(pt, coneK);
+	return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
+});
+const coneOverlap = (x: number, y: number, half: number) =>
+	coneBoxes.reduce(
+		(sum, b) =>
+			sum + Math.max(0, Math.min(x + half, b.x1) - Math.max(x - half, b.x0)) * Math.max(0, Math.min(y + labelH / 2, b.y1) - Math.max(y - labelH / 2, b.y0)),
+		0,
+	);
+/**
+ * 名前を置く所を、線の上の候補（labelCands。線の真ん中から近い順）から選ぶ。
+ * 決まりに合う所（ネットにも人にもコーンにも重ならない所）があれば、そのうち線の真ん中にいちばん近い所。
+ * なければ、人・ネットを先に守り（rank が小さい所）、その中でコーンとの重なりの面積がいちばん小さい所、同じなら真ん中に近い所にする。
+ * 人とネットは、重なると誰の球か・どこを越えるかが読めなくなる。コーンは小さく、少し隠れても場所は分かるので、後にする。
+ * コーンのない図では、重なりはどこも 0 なので、今までと同じ所（rank がいちばん小さい所のうち、真ん中に近い所）になる
+ */
+const pickLabel = <T extends { rank: number; area: number }>(opts: T[]) =>
+	opts.reduce((best, o) => (o.rank < best.rank || (o.rank === best.rank && o.area < best.area - 1e-9) ? o : best));
+/**
+ * 線の上のどこに置いてもコーンに重なるとき（コーンが線の両側にあり、名前が長いときなど）は、候補から上下に labelH / 4 ずつ、
+ * labelH の2つ分（LABEL_NUDGE_MAX）までずらした所も試す。名前の箱に自分の線がかかっていて（線の名前は線の上に書く）、
+ * ネット・人の丸・ほかの名前に重ならず、図の上下からはみ出さない所のうち、コーンとの重なりがいちばん小さい所（同じなら、ずらす量が小さい所）にする。
+ * 線の上の置き場所より重なりが小さいときだけ使う。どこも重なるときは、重なりがいちばん小さい所に置く（コーンは小さいので、少しかかっても場所は分かる）
+ */
+const LABEL_NUDGE_MAX = 2;
+const boxClearOfBodies = (x: number, y: number, half: number, bodies: Point[]) =>
+	bodies.every(([bx, by]) => Math.hypot(bx - Math.min(Math.max(bx, x - half), x + half), by - Math.min(Math.max(by, y - labelH / 2), y + labelH / 2)) >= PLAYER_R);
+/** 線（点の列を順に結んだ折れ線）が、名前の箱にかかっているか */
+const lineInBox = (pts: Point[], x: number, y: number, half: number) =>
+	pts.some((a, i) => {
+		const b = pts[i + 1] ?? a;
+		for (let k = 0; k <= 10; k++) {
+			const px = a[0] + ((b[0] - a[0]) * k) / 10;
+			const py = a[1] + ((b[1] - a[1]) * k) / 10;
+			if (Math.abs(px - x) <= half && Math.abs(py - y) <= labelH / 2) return true;
+		}
+		return false;
+	});
+const nudgeOffCones = (cands: LabelCand[], on: Point[], half: number, bodies: Point[], hitsOther: (x: number, y: number) => boolean) => {
+	const step = labelH / 4;
+	let best: { x: number; y: number; area: number; dy: number } | undefined;
+	for (const c of cands) {
+		const x = clampX(c.pt[0], half);
+		for (let k = 1; k <= LABEL_NUDGE_MAX * 4; k++) {
+			for (const dy of [k * step, -k * step]) {
+				const y = c.pt[1] + dy;
+				if (Math.abs(y - COURT.net) < 1.6 || y - labelH / 2 < top || y + labelH / 2 > bottom) continue;
+				if (!lineInBox(on, x, y, half) || !boxClearOfBodies(x, y, half, bodies) || hitsOther(x, y)) continue;
+				const area = coneOverlap(x, y, half);
+				if (!best || area < best.area - 1e-9 || (area < best.area + 1e-9 && Math.abs(dy) < best.dy)) best = { x, y, area, dy: Math.abs(dy) };
+			}
+		}
+	}
+	return best;
+};
 for (const pn of panels) {
+	// 人の丸は、手の始まりの位置と、その手で動いた先（move の行き先。動いた先で球を受ける byIdTo と同じ）の両方を見る
+	const bodies = [...pn.figures.map((f) => [f.x, f.y] as Point), ...pn.moveEnds];
+	const placed: { x: number; y: number; half: number }[] = [];
 	for (const l of pn.lines) {
 		if (!l.label) continue;
-		const half = ([...l.label].length * labelFont) / 2 + 0.3;
-		const minX = -padX + half;
-		const maxX = COURT.width + padX - half;
-		l.mid = [minX > maxX ? COURT.width / 2 : Math.min(Math.max(l.mid[0], minX), maxX), l.mid[1]];
+		const half = labelHalf(l.label);
+		const cands = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => ({ ...c, pt: [clampX(c.pt[0], half), c.pt[1]] as Point }));
+		l.labelCands = cands;
+		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(c.pt[0], c.pt[1], half) })));
+		const nudged =
+			best.area > 0
+				? nudgeOffCones(cands, l.labelOn ?? [], half, bodies, (x, y) => placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < labelH))
+				: undefined;
+		l.mid = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : best.pt;
+		placed.push({ x: l.mid[0], y: l.mid[1], half });
 	}
 }
 const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x2460 + n - 1) : `${n}.`);
 // 止まった1枚の図: 各手の線を、その手の時点の位置から引いて重ねる。人は最後の手の時点の位置に描く。
 // 行きと帰りの線が重ならないよう、どの線も進む向きの右側へ少しずらす（逆向きの線は反対側にずれて離れる）
 const STILL_OFFSET = 0.6;
-const offsetLine = <L extends { d: string; mid: Point; bounces?: { pt: Point; at: number }[] }>(l: L): L => {
+const offsetLine = <L extends { d: string; mid: Point; labelCands?: LabelCand[]; labelOn?: Point[]; bounces?: { pt: Point; at: number }[] }>(l: L): L => {
 	const m = l.d.match(/^M([-\d.]+) ([-\d.]+) L([-\d.]+) ([-\d.]+)$/);
 	if (!m) return l;
 	const [x1, y1, x2, y2] = m.slice(1).map(Number);
@@ -680,12 +801,16 @@ const offsetLine = <L extends { d: string; mid: Point; bounces?: { pt: Point; at
 		...l,
 		d: `M${x1 + ox} ${y1 + oy} L${x2 + ox} ${y2 + oy}`,
 		mid: sh(l.mid),
+		labelCands: l.labelCands?.map((c) => ({ ...c, pt: sh(c.pt) })),
+		labelOn: l.labelOn?.map(sh),
 		bounces: l.bounces?.map((b) => ({ ...b, pt: sh(b.pt) })),
 	};
 };
 const stillPanel = still
 	? {
 			figures: panels[panels.length - 1].figures,
+			// 止まった図では、どれかの手で球が当たるコーンを、当たった形（光った形）で描く
+			cones: diagram.cones.map((pt, k) => ({ pt, hitAt: panels.some((pn) => pn.cones[k].hitAt !== undefined) ? 1 : undefined })),
 			lines: panels.flatMap((pn) =>
 				pn.lines.map((l) =>
 					offsetLine(l.type !== 'move' && l.label && pn.n !== undefined ? { ...l, label: `${circled(pn.n)}${l.label}` } : l),
@@ -694,23 +819,30 @@ const stillPanel = still
 		}
 	: undefined;
 // 止まった1枚の図では、線の名前どうしが重ならないように、あとの名前を上下にずらす。
-// 名前の箱は「文字数 × 文字の大きさ」の幅と、文字の大きさの 1.25 倍の高さで見積もる
+// 名前の箱は「文字数 × 文字の大きさ」の幅と、文字の大きさの 1.25 倍の高さで見積もる。
+// コーンにも重ねない: 線の上の候補ごとに、ほかの名前をよけた所を求め、コーンとの重なりで選ぶ（pickLabel）。
+// どこもコーンに重なるときは、上下にずらした所も試す（nudgeOffCones）
 if (stillPanel) {
-	const h = labelFont * 1.25;
+	const h = labelH;
+	const bodies = stillPanel.figures.map((f) => [f.x, f.y] as Point);
 	const placed: { x: number; y: number; half: number }[] = [];
 	const hits = (x: number, y: number, half: number) =>
 		placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < h);
 	for (const l of stillPanel.lines) {
 		if (!l.label) continue;
-		const half = ([...l.label].length * labelFont) / 2 + 0.3;
-		// 番号（①など）が付いて長くなった分も、図の左右からはみ出さないように寄せ直す
-		const minX = -padX + half;
-		const maxX = COURT.width + padX - half;
-		const x = minX > maxX ? COURT.width / 2 : Math.min(Math.max(l.mid[0], minX), maxX);
-		const y0 = l.mid[1];
-		// 元の位置から近い順に、下・上・下・上… と1段ずつ試す
-		let y = y0;
-		for (let i = 1; hits(x, y, half) && i <= 8; i++) y = y0 + Math.ceil(i / 2) * h * (i % 2 ? 1 : -1);
+		const half = labelHalf(l.label);
+		const opts = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => {
+			// 番号（①など）が付いて長くなった分も、図の左右からはみ出さないように寄せ直す
+			const x = clampX(c.pt[0], half);
+			const y0 = c.pt[1];
+			// 元の位置から近い順に、下・上・下・上… と1段ずつ試す
+			let y = y0;
+			for (let i = 1; hits(x, y, half) && i <= 8; i++) y = y0 + Math.ceil(i / 2) * h * (i % 2 ? 1 : -1);
+			return { rank: c.rank, area: coneOverlap(x, y, half), x, y };
+		});
+		const best = pickLabel(opts);
+		const nudged = best.area > 0 ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
+		const [x, y] = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : [best.x, best.y];
 		l.mid = [x, y];
 		placed.push({ x, y, half });
 	}
@@ -729,6 +861,7 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
+							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
 							title={`${title}（アニメーション ${i + 1}）`}
@@ -741,7 +874,7 @@ if (stillPanel) {
 								: undefined}
 							win={diagram.score && scores && Math.abs(scores[i].after) >= diagram.score.to && Math.abs(scores[i].before) < diagram.score.to
 								? (scores[i].after > 0 ? diagram.score.plus : diagram.score.minus)
-								: undefined}
+								: pn.win}
 						/>
 					))}
 				</div>
@@ -761,17 +894,16 @@ if (stillPanel) {
 						</div>
 					)
 				}
-				<div class="anim-controls">
-					<button type="button" data-act="prev" aria-label="前の手">◀</button>
-					<button type="button" data-act="toggle" aria-label="一時停止">❚❚</button>
-					<button type="button" data-act="next" aria-label="次の手">▶</button>
-					<span class="anim-steps">
-						{panels.map((pn, i) => (
-							<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目を見る`}>
-								{pn.n !== undefined ? circled(pn.n) : i + 1}
-							</button>
-						))}
-					</span>
+				{/*
+				  * 操作はコマの番号（①②③）だけ。押すとその手へ移り、そこから動き続ける（court-anim.ts）。
+				  * 前へ・次へ・一時停止のボタンは置かない（書き手と決めた 2026-11-30: ほとんど使わないのに場所を取り、ごちゃっとして見えた）
+				  */}
+				<div class="anim-steps" role="group" aria-label="手を選ぶ">
+					{panels.map((pn, i) => (
+						<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目から見る`}>
+							{pn.n !== undefined ? circled(pn.n) : i + 1}
+						</button>
+					))}
 				</div>
 			</div>
 		)
@@ -786,6 +918,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
+						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
 						title={title}
@@ -806,6 +939,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
+							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}
 						title={title}

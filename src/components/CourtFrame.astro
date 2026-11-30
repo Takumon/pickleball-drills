@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { COURT, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
 import { fitPoses } from '../lib/side-render';
@@ -76,6 +76,8 @@ interface Props {
 	viewBox: string;
 	zones: ZoneName[];
 	fences?: [Point, Point][];
+	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
+	cones?: { pt: Point; hitAt?: number }[];
 	uid: string;
 	playerR: number;
 	title: string;
@@ -95,7 +97,7 @@ interface Props {
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
 const NET_FT = 2.9;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
@@ -139,6 +141,26 @@ const FENCE_POST_GAP = 1.6;
 const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 const isSub = (t: string) => t === 'move';
+// コーンの大きさ（人の大きさに合わせ、固めて置いたコーンは重ならない大きさまで）と三角の角は config/court.ts の coneScale・coneTriangle
+const coneK = coneScale(cones.map((c) => c.pt), playerR);
+/**
+ * コーンの形（path の d）。頂点の角だけを少し丸める（書き手の指摘 2026-11-30: プラスチックのコーンの先は丸い）。
+ * 頂点から各辺の CONE.tipRound の割合の所で辺を切り、頂点を制御点にした曲線でつなぐ。下の2つの角は縁の線の丸い角（stroke-linejoin）だけ
+ */
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const coneGeom = (pt: Point) => {
+	const { w, top, right, left } = coneTriangle(pt, coneK);
+	const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	const tl = along(top, left, CONE.tipRound);
+	const tr = along(top, right, CONE.tipRound);
+	const p = (q: Point) => `${r2(q[0])},${r2(q[1])}`;
+	const body = `M${p(tl)} Q${p(top)} ${p(tr)} L${p(right)} L${p(left)} Z`;
+	// つやの光の筋: 左の辺の内側に、辺に沿った細い線（光は左上から当たる）。辺の 36%〜78% の所を、縁の線にかからないよう内側へ幅の 15% ずらす
+	const inX = w * 0.15;
+	const [a, b] = [along(top, left, 0.36), along(top, left, 0.78)];
+	const shine = `M${p([a[0] + inX, a[1]])} L${p([b[0] + inX, b[1]])}`;
+	return { body, shine, shineW: r2(w * 0.08) };
+};
 ---
 
 <svg
@@ -161,6 +183,16 @@ const isSub = (t: string) => t === 'move';
 		<marker id={`${uid}-arrow-sub`} viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="1.3" markerHeight="1.3" orient="auto-start-reverse">
 			<path d="M0 0 L10 5 L0 10 z" class="arrowhead sub" />
 		</marker>
+		{
+			/* コーンのつや（プラスチックの光り方）: 左上が明るく、右下が少し暗いオレンジ。色は court.css の --cone-hi・--cone・--cone-lo */
+			cones.length > 0 && (
+				<linearGradient id={`${uid}-cone`} x1="0.15" y1="0" x2="0.85" y2="1">
+					<stop offset="0" class="cone-stop-hi" />
+					<stop offset="0.5" class="cone-stop" />
+					<stop offset="1" class="cone-stop-lo" />
+				</linearGradient>
+			)
+		}
 	</defs>
 
 	{/* コートの外まわり（ベースラインの後ろなど）も地面として塗る。人がコートの外に立っても、ページの背景に溶けないようにする */}
@@ -279,6 +311,24 @@ const isSub = (t: string) => t === 'move';
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
 				</text>
+			</g>
+		))
+	}
+
+	{
+		/* コーン: 人（パドル）より上、線の名前・ボールより下に描く。地面に置く物だが、人のパドルの下に描くと、ディンクの打ち合いで外へ寄った人のパドルに隠れたため（gam004）。球が当たるコーンは、球が着いた瞬間に光る（court-anim.ts の showMarks） */
+		/* 球が当たるコーンを先に描き、光る輪をほかのコーンの下にする（gam004 の真ん中のように、コーンを固めて置くと、輪が隣のコーンを隠したため） */
+		[...cones.filter((c) => c.hitAt !== undefined), ...cones.filter((c) => c.hitAt === undefined)].map((c) => (
+			<g class:list={['cone', { on: !animated && c.hitAt !== undefined }]} data-cone-hit={c.hitAt !== undefined ? '' : undefined} data-at={c.hitAt}>
+				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />
+				{((g) => (
+					<>
+						{/* つや: 左上が明るく右下が少し暗いグラデーション（図ごとに id を分ける）と、白い光の筋。当たった瞬間は、同じ形を光の色で重ねて光らせる */}
+						<path class="cone-body" d={g.body} fill={`url(#${uid}-cone)`} />
+						<path class="cone-shine" d={g.shine} stroke-width={g.shineW} />
+						<path class="cone-flash" d={g.body} />
+					</>
+				))(coneGeom(c.pt))}
 			</g>
 		))
 	}

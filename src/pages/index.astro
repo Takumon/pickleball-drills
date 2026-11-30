@@ -6,7 +6,7 @@
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { getCollection } from 'astro:content';
-import Court from '../components/Court.astro';
+import HeroCarousel from '../components/HeroCarousel.astro';
 import ShareButtons from '../components/ShareButtons.astro';
 import { categories } from '../config/categories';
 import { circle } from '../config/circle';
@@ -28,10 +28,21 @@ const MENU_MODE_SCRIPT = `if ([...new URLSearchParams(location.search).keys()].s
 // 最初に「練習がたくさんあって、図が動くから分かりやすそう」と感じてもらう（書き手と決めた並び: 案A）
 const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs.map((e) => e.data.drill!);
-// 最初に動かす図（ドリル名やリンクは添えない。トップページでは図だけ見せる。書き手の指摘）: 4種類の球（ディンク・スピードアップ・カウンター・リセット）があり、キッチンだけで動くので横長で収まりやすい（書き手と決めた）
-const HERO_ID = 'spd002';
-const hero = docs.find((e) => e.data.drill!.id === HERO_ID);
-if (!hero?.data.drill?.diagram) throw new Error(`トップページ: ${HERO_ID} の図がない`);
+// 帯の動く図はカテゴリごとの代表を横にめくるカルーセルにする（書き手と決めた 2026-11-30。前は spd002 の1本だけで、名前もリンクも付けなかった）。
+// 各カードにドリル名とページへのリンクを付ける。選んだ理由:
+// - spd002: 1枚目のまま。4種類の球（ディンク・スピードアップ・カウンター・リセット）があり、キッチンだけで動くので横長で収まる（書き手と決めた）
+// - dnk005: 4人が4つの球を同時に打ち合い、1つずつ減って失敗するまでが動く。ディンクのドリルでいちばん動きが多い
+// - drp006: 球出し → ストローク → 前へ出る → ブロック → 5thドロップの5手。ドロップに至る流れと、前へ出る足の動きが見える
+// - lob003: ディンクからロブを上げ、下がって頭の上でボレーするまでの4手。ロブの山の高さが横から見た図で分かる。ロブの図では縦に短い
+// - gam001: 点の目盛りが動き、勝ち負けが決まるまでが見える（ゲーム形式）。キッチンだけで動く
+const HERO_IDS = ['spd002', 'dnk005', 'drp006', 'lob003', 'gam001'];
+const heroSlides = HERO_IDS.map((id) => {
+	const e = docs.find((x) => x.data.drill!.id === id);
+	const d = e?.data.drill;
+	if (!e || !d?.diagram) throw new Error(`トップページ: ${id} の図がない`);
+	const category = categories.find((c) => c.code === d.category)?.label ?? '';
+	return { id, title: e.data.title, category, url: `${base}/${e.id}/`, diagram: d.diagram };
+});
 // カテゴリのタイル: メインカテゴリのドリルだけを数える（サブカテゴリまで含めると、かさ増しに見えるため。書き手の指摘 2026-11-30。
 // ドリル一覧の見出しの数と同じ）。タイルは、サブカテゴリで入るドリルしかないカテゴリも「0本」で出す（今は開発中で、そのうち足すため。書き手と決めた）。
 // ドリルとカテゴリの総数は出さない。タイルが並ぶだけで、たくさんあることが伝わるため（書き手の指摘）
@@ -60,9 +71,7 @@ const tiles = categories
 		<section class="hero">
 			{/* 見出しは1行だけ。図を見れば分かることを先に文で書かない（書き手と決めた） */}
 			<p class="tagline">動く図でわかる<br class="br" />練習方法</p>
-			<figure class="hero-court">
-				<Court diagram={hero.data.drill.diagram} title={`見本: ${HERO_ID}`} />
-			</figure>
+			<HeroCarousel slides={heroSlides} />
 		</section>
 
 		<section class="block">
@@ -317,55 +326,31 @@ const tiles = categories
 		.hero .tagline {
 			padding-inline: 0.25rem;
 		}
-		/* 下に書いた .hero-court の既定より強くするため、.hero を前に付ける */
-		/*
-		 * 図の左右は、見出しの文字の始まり（帯の余白 0.75rem ＋ 見出しの 0.25rem）にそろえる。
-		 * 画面の端までくっつけると、コートと横から見た図の角丸が端で欠けて見えてノイズになるため（書き手の指摘）
-		 */
-		.hero .hero-court {
-			margin: 1rem 0.25rem 0;
-			padding: 0;
-			background: none;
-			border: 0;
-			border-radius: 0;
+		/* 動く図のカルーセル（HeroCarousel.astro）。カードの並びは、部品の中で帯の左右の端まで広げる */
+		.hero :global(.carousel) {
+			margin-top: 1rem;
 		}
 	}
-	/* 広い画面では、見出しを左、動く図を右に並べる（紹介ページでよくある形） */
+	/*
+	 * 広い画面では、見出しを上に1行で置き、その下に動く図のカルーセルを帯の幅いっぱいに並べる（スマホと同じ縦の並び）。
+	 * 前は見出しを左、図を右に並べていたが、図が右半分に収まり、図が何枚もあることが伝わりにくかった（書き手の指摘 2026-11-30）。
+	 * とても広い画面では、図を3枚並べられるよう、帯だけを下の中身より広げる（画面の左右に 2rem ずつ残し、90rem まで）
+	 */
 	@media (min-width: 50rem) {
 		.hero {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-			align-items: center;
-			gap: 2rem;
-			padding: 2.5rem;
+			--hero-w: max(100%, min(90rem, 100vw - 4rem));
+			margin-inline: calc((100% - var(--hero-w)) / 2);
+			padding: 2.5rem 2.5rem 1.5rem;
 		}
 		.hero .tagline {
 			font-size: clamp(2.4rem, 4.2vw, 3.4rem);
 		}
-		.hero-court {
-			margin: 0;
+		.hero .br {
+			display: none;
 		}
-	}
-	.hero-court {
-		margin: 1.25rem 0 0;
-		padding: 0.5rem;
-		border-radius: 0.9rem;
-		background: rgba(0, 0, 0, 0.22);
-		border: 1px solid rgba(244, 241, 230, 0.12);
-	}
-	/* 帯の中の操作ボタンとコマ番号は、ライト・ダークのどちらでも、帯の深い緑の上で読める色にする */
-	.hero-court :global(.anim-controls .anim-step) {
-		color: var(--brand-paper);
-	}
-	.hero-court :global(.court),
-	.hero-court :global(.court .anim) {
-		margin-block: 0;
-	}
-	/* コマ番号（.anim-step）は番号の文字だけを見せるボタンなので、背景と枠は付けない（付けると番号の後ろに四角が出る） */
-	.hero-court :global(.anim-controls button:not(.anim-step)) {
-		background: rgba(244, 241, 230, 0.12);
-		border-color: rgba(244, 241, 230, 0.25);
-		color: var(--brand-paper);
+		.hero :global(.carousel) {
+			margin: 1.75rem 0 0;
+		}
 	}
 	.block {
 		margin-top: 2.5rem;

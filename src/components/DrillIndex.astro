@@ -75,17 +75,48 @@ type Row = (typeof drills)[number];
 </div>
 
 <script>
-	// トップページのタイルなどから #カテゴリ で来たとき、上のボタンのうちそのカテゴリを選んだ形にし、見える位置へ寄せる
+	// 上のボタンの色は、今見ているカテゴリに合わせて動かす（書き手と決めた 2026-11-30: 押したボタンの色が、スクロールしても残って食い違っていた）。
+	// 今見ているカテゴリ = 節の上端が、上に残るボタンの並びの下端から 120px より上へ来た、いちばん下のカテゴリ。まだどれも来ていなければ最初のカテゴリ。
+	// 見出しは scroll-margin があり、ボタンで飛んだ後も並びの下端から約80px 下に止まるので、余裕を 120px にした。
+	// 色の付いたボタンが見えるよう、ボタンの並びだけを横に動かす（ページは動かさない）。
+	const nav = document.querySelector<HTMLElement>('.drill-index .cat-nav');
+	const links = [...document.querySelectorAll<HTMLAnchorElement>('.drill-index .cat-nav a')];
+	const heads = links
+		.map((a) => document.getElementById(a.dataset.cat ?? '')?.closest('section'))
+		.filter((h): h is HTMLElement => !!h);
+	let current = '';
 	const mark = () => {
-		const code = location.hash.slice(1);
-		document.querySelectorAll<HTMLAnchorElement>('.cat-nav a').forEach((a) => {
+		if (!nav || heads.length === 0) return;
+		const line = nav.getBoundingClientRect().bottom + 120;
+		const idOf = (sec: HTMLElement) => sec.querySelector('h2')?.id ?? '';
+		let code = idOf(heads[0]);
+		for (const h of heads) if (h.getBoundingClientRect().top <= line) code = idOf(h);
+		// ページの一番下まで来たら、最後のカテゴリ（見出しが上まで来られないことがあるため）
+		if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) code = idOf(heads[heads.length - 1]);
+		if (code === current) return;
+		current = code;
+		for (const a of links) {
 			const on = a.dataset.cat === code;
 			a.toggleAttribute('aria-current', on);
-			if (on) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+			if (on) {
+				const left = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+				nav.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+			}
+		}
+	};
+	let queued = false;
+	const onScroll = () => {
+		if (queued) return;
+		queued = true;
+		requestAnimationFrame(() => {
+			queued = false;
+			mark();
 		});
 	};
 	mark();
-	window.addEventListener('hashchange', mark);
+	window.addEventListener('scroll', onScroll, { passive: true });
+	window.addEventListener('resize', onScroll);
+	window.addEventListener('hashchange', onScroll);
 </script>
 
 <style>

@@ -84,6 +84,13 @@ const diagram = z.object({
 				/** ゲーム形式: この球で決まり、書いた人（ID）が1点取る。図に score があれば点の目盛りが動く。次の球は新しいボールになる */
 				point: z.string().optional(),
 				/**
+				 * ゲーム形式の即勝ち（書き手と決めた 2026-11-30。gam004 のコーンに当てたら勝ち）: この球で、point に書いた人の組の勝ちが決まる。
+				 * 手が終わったときに、コートの真ん中に「B・D の勝ち」のように組の人の名前で出す（score の「〇 の勝ち」と同じ見た目・出し方）。
+				 * 組の人はコードが決める（point の人と、ネットの同じ側にいる人）。人の名前を書かせないのは、point と食い違わないようにするため。
+				 * score（綱引きの目盛り）がない図でも出せる。point と一緒に書く
+				 */
+				win: z.boolean().default(false),
+				/**
 				 * 失敗した球（書き手と決めた 2026-11-28）。次の手からは、この球を書かない。名前と「×」は、ほかの線と違う色で出す。
 				 * - net: ネットにかかる。受ける人へ向かって飛び、ネットで止まる。名前は「ミス（ネット）」
 				 * - out: 受ける人の外へそれて、コートの外に落ちる（取れない）。名前は「ミス（アウト）」
@@ -98,6 +105,11 @@ const diagram = z.object({
 	fence: z.string().optional(),
 	/** 決まりに当てはまらない柵を、[[x1, y1], [x2, y2]] の線分で直接書くとき */
 	fences: z.array(z.tuple([point, point])).default([]),
+	/**
+	 * コート上に置くコーン（書き手と決めた 2026-11-30）: 置き場所を立ち位置と同じ位置の名前で書く（例: near-leftSide-kitchenEdge）。
+	 * 座標は書かない。打球の to に cone.1（1から数えて何番目のコーンか）と書くと、その球はコーンに当たる（config/court.ts の CONE）
+	 */
+	cones: z.array(z.string()).default([]),
 	/** auto=使っている範囲だけ縦に切り出す / full=コート全体 */
 	crop: z.enum(['auto', 'full']).default('auto'),
 	caption: z.string().optional(),
@@ -131,10 +143,22 @@ const diagram = z.object({
 	// 名前で書いた位置（立ち位置・柵・着地点）を、config/court.ts の決まりで座標にする
 	const fence = d.fence ? fenceGeometry(d.fence) : undefined;
 	const ids = new Set(d.players.map((p) => p.id));
+	// 物を置く所の名前（PLACE_LANES・PLACE_DEPTHS）は、コーンの置き場所だけに使える。人の立ち位置や打球の行き先に書いたときは、そう分かる文で止める
+	const placeOnly = (name: string) => (spotPoint(name, { place: true }) ? '。物を置く所の名前（コーンの置き場所）は、人の立ち位置や打球の行き先には使わない' : '');
+	const cones = d.cones.map((name) => {
+		const pt = spotPoint(name, { place: true });
+		if (!pt) ctx.addIssue({ code: 'custom', message: `コート図: コーン "${name}" は位置の名前ではない（例: near-leftSide-kitchenEdge）` });
+		return pt ?? ([0, 0] as [number, number]);
+	});
+	/** 打球の行き先がコーン（cone.1 など）なら、0 から数えた番号（cone.0 は resolve でエラーにする） */
+	const coneOf = (ref: string | [number, number]): number | undefined => {
+		const m = typeof ref === 'string' ? ref.match(/^cone\.(\d+)$/) : null;
+		return m ? Number(m[1]) - 1 : undefined;
+	};
 	const players = d.players.map((p) => {
 		const spot = p.at ? spotPoint(p.at) : undefined;
-		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は位置の名前ではない（例: near-right-baseline）` });
-		if (!spot && (p.x === undefined || p.y === undefined)) ctx.addIssue({ code: 'custom', message: `コート図: 人 ${p.id} に at か x・y を書く` });
+		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は人の立ち位置の名前ではない（例: near-right-baseline）${placeOnly(p.at)}` });
+		if (!p.at && (p.x === undefined || p.y === undefined)) ctx.addIssue({ code: 'custom', message: `コート図: 人 ${p.id} に at か x・y を書く` });
 		return { ...p, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
 	});
 	const resolve = (ref: string | [number, number]): string | [number, number] => {
@@ -143,6 +167,16 @@ const diagram = z.object({
 			if (!fence) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには fence を書く` });
 			return fence ? fence.targets[ref === 'fence.corner' ? 'corner' : 'inside'] : [0, 0];
 		}
+		// コーンに当てる（例: cone.1）。球はコーンの所で止まる
+		const cone = coneOf(ref);
+		if (cone !== undefined) {
+			if (cone < 0) {
+				ctx.addIssue({ code: 'custom', message: `コート図: ${ref} は使えない。コーンの番号は1から数える（cones の最初のコーンが cone.1）` });
+				return [0, 0];
+			}
+			if (!cones[cone]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} のコーンがない（cones に ${cone + 1} 個以上書く）` });
+			return cones[cone] ?? [0, 0];
+		}
 		// 受ける人の手前に落とす（例: A.front）
 		const front = ref.match(/^(\w+)\.front$/);
 		if (front && ids.has(front[1])) {
@@ -150,7 +184,7 @@ const diagram = z.object({
 			return landInFront(p.x, p.y);
 		}
 		const spot = spotPoint(ref);
-		if (!spot) ctx.addIssue({ code: 'custom', message: `コート図: "${ref}" は人の ID でも位置の名前でもない` });
+		if (!spot) ctx.addIssue({ code: 'custom', message: `コート図: "${ref}" は人の ID でも人の立ち位置の名前でもない${placeOnly(ref)}` });
 		return spot ?? [0, 0];
 	};
 	// ラリー: 1往復ぶんの手を、球出しから始めて rally 回往復させる（球出し → 返球 → … の 2×rally+1 手）
@@ -171,7 +205,7 @@ const diagram = z.object({
 		if (!p.sidestep) continue;
 		const side = spotPoint(p.sidestep);
 		if (!side) {
-			ctx.addIssue({ code: 'custom', message: `コート図: sidestep "${p.sidestep}" は位置の名前ではない` });
+			ctx.addIssue({ code: 'custom', message: `コート図: sidestep "${p.sidestep}" は人の立ち位置の名前ではない${placeOnly(p.sidestep)}` });
 			continue;
 		}
 		const first = hits.find((s) => s.to === p.id || s.from === p.id);
@@ -318,6 +352,10 @@ const diagram = z.object({
 		}
 		shots.push(...run.added);
 	}
+	// 即勝ち（win）は、勝った組を point から決めるので、point と一緒に書く（ないと勝ちの表示が出ないので、ビルドを止める）
+	for (const s of shots)
+		if (s.win && !s.point)
+			ctx.addIssue({ code: 'custom', message: `コート図: 即勝ち（win: true）の球に point（点を取った人）がない: ${String(s.from)} → ${String(s.to)}。win は point と一緒に書く` });
 	// スピードアップやカウンター（パンチボレー）を受けて打つリセットは、腰より上の球を取る（書き手と決めた規則）。hit を書いたときはそのまま
 	const ordered = [...shots].filter((s) => s.type !== 'move').sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
 	for (const s of ordered) {
@@ -328,8 +366,10 @@ const diagram = z.object({
 	return {
 		...d,
 		players,
-		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to) })),
+		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
+		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to), cone: coneOf(s.to) })),
 		fences: [...(fence?.segments ?? []), ...d.fences],
+		cones,
 	};
 });
 export type Diagram = z.infer<typeof diagram>;

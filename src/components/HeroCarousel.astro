@@ -1,0 +1,478 @@
+---
+/**
+ * トップページの緑の帯の、動く図のカルーセル（書き手と決めた 2026-11-30）。
+ * - カードを横に並べ、指でめくる（CSS の scroll-snap。1枚ずつ止まる）。1枚目の右端に2枚目を少し見せて、めくれることを説明なしで伝える。
+ * - 下の点（●○○）で今が何枚目かを見せ、点を押すとその図へ移る。自動ではめくらない。
+ * - 動かすのはいま全部見えているカードだけ（スマホでは、ふつう正面の1枚）。ほかの図は止めておく（スマホが重くならないように）。
+ *   広い画面（画面の幅 50rem 以上）では、カードを2〜3枚同時に見せ、次のカードの端を少し見せる（書き手の指摘 2026-11-30: いろいろな図があることがパッと分かるように）。
+ *   並べる枚数は、1枚の幅が 23rem 以上取れる範囲で多くする（図の中の線の名前や人の記号が、スマホより小さくならないように）。
+ *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
+ *   止めるのも動かすのも、図に court-anim:pause・court-anim:play を送って行う（court-anim.ts。図には一時停止のボタンがないため）。
+ * - カードの中の文字（カテゴリ・ドリル名）・図・コマの番号は、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
+ * - カードの幅はカードごとにその図の幅に合わせる。カードとカードの間隔が、どの図の隣でも同じに見えるように（書き手の指摘 2026-11-30）。
+ *   そのため、同時に全部見えている枚数はカードの並びで変わる。全部見えているかどうかは、カードの位置から1枚ずつ確かめる。
+ *   スマホの幅（50rem 未満）でも、縦長の図の細いカードのときは、次のカードまで全部見えることがある（620px など）。そのときは2枚とも動かし、点も2つ光らせる。
+ * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
+ */
+import Court from './Court.astro';
+import type { Diagram } from '../content.config';
+
+interface Props {
+	slides: { id: string; title: string; category: string; url: string; diagram: Diagram }[];
+}
+const { slides } = Astro.props;
+---
+
+<div class="carousel" data-carousel role="region" aria-roledescription="カルーセル" aria-label="動く図の見本">
+	<div class="track" data-carousel-track>
+		{
+			slides.map((s, i) => (
+				<div class="slide" role="group" aria-roledescription="スライド" aria-label={`${i + 1}枚目（全${slides.length}枚）`}>
+					<a class="slide-head" href={s.url}>
+						<span class="cat">{s.category}</span>
+						<span class="name">
+							{s.title}
+							<span class="arrow" aria-hidden="true">
+								→
+							</span>
+						</span>
+					</a>
+					<div class="slide-court">
+						<Court diagram={s.diagram} title={s.title} />
+					</div>
+				</div>
+			))
+		}
+	</div>
+	{
+		/*
+		 * カードごとに、図の縦横比（幅÷高さ）を --ar に入れる。カードの幅の上限に使う（下のスタイルの .slide）。
+		 * 図の縦横比は Court.astro の中で決まるので、出来上がった図（svg の viewBox）から読む。
+		 * 読み込みの途中でカードの幅が変わらないよう、このスクリプトはカードの並びのすぐ後に置き、画面に描く前に読む
+		 */
+	}
+	<script is:inline>
+		(() => {
+			const track = document.currentScript?.previousElementSibling;
+			if (!track) return;
+			for (const s of track.children) {
+				const vb = s.querySelector('svg.court-svg')?.viewBox?.baseVal;
+				if (vb && vb.height > 0) s.style.setProperty('--ar', String(vb.width / vb.height));
+			}
+		})();
+	</script>
+	<div class="nav">
+		{/* 前へ・次へのボタンは広い画面だけに出す（スマホは指でめくる） */}
+		<button type="button" class="step prev" data-carousel-prev aria-label="前の図へ" disabled>
+			<span aria-hidden="true">‹</span>
+		</button>
+		<div class="dots">
+			{
+				slides.map((s, i) => (
+					<button type="button" class="dot" data-carousel-dot={i} aria-label={`${i + 1}枚目の図（${s.title}）を見る`} aria-current={i === 0 ? 'true' : undefined} />
+				))
+			}
+		</div>
+		<button type="button" class="step next" data-carousel-next aria-label="次の図へ">
+			<span aria-hidden="true">›</span>
+		</button>
+	</div>
+</div>
+
+<script>
+	import { setupCourtAnimations } from '../scripts/court-anim';
+
+	document.querySelectorAll<HTMLElement>('[data-carousel]').forEach(init);
+
+	function init(root: HTMLElement) {
+		const track = root.querySelector<HTMLElement>('[data-carousel-track]')!;
+		const slides = [...track.children] as HTMLElement[];
+		const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-carousel-dot]')];
+		const prev = root.querySelector<HTMLButtonElement>('[data-carousel-prev]');
+		const next = root.querySelector<HTMLButtonElement>('[data-carousel-next]');
+		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）
+		setupCourtAnimations(track);
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
+		// いま全部が見えているカードの範囲（first〜last）
+		let first = -1;
+		let last = -1;
+
+		/*
+		 * カードの幅は図ごとに違う（スタイルの .slide）ので、全部見えている枚数は、どのカードが左端にあるかで変わる。
+		 * 枚数を決め打ちにせず、カードの位置（offsetLeft はめくっても変わらない）と、いま見えている範囲を比べる
+		 */
+		/** k 枚目のカードを左端に置くときの、めくる位置 */
+		const startOf = (k: number) => slides[k].offsetLeft - slides[0].offsetLeft;
+		const maxScroll = () => track.scrollWidth - track.clientWidth;
+		/** めくる位置が x のとき、k 枚目のカードが全部見えるか（端数の分だけ、少しゆるく見る） */
+		const fitsAt = (k: number, x: number) =>
+			slides[k].offsetLeft >= x - 1.5 && slides[k].offsetLeft + slides[k].offsetWidth <= x + track.clientWidth + 1.5;
+		/** いま全部見えているカードの範囲。めくっている途中で1枚も全部見えていないときは、左端に近いカードを1枚 */
+		const shownNow = (): [number, number] => {
+			const x = track.scrollLeft;
+			const ks = slides.map((_, k) => k).filter((k) => fitsAt(k, x));
+			if (ks.length) return [ks[0], ks[ks.length - 1]];
+			let near = 0;
+			slides.forEach((_, k) => {
+				if (Math.abs(startOf(k) - x) < Math.abs(startOf(near) - x)) near = k;
+			});
+			return [near, near];
+		};
+		const shown = (k: number) => k >= first && k <= last;
+
+		/** 全部見えているカードだけを動かし、ほかは止める（動いている図に play を送っても、court-anim.ts は何もしない） */
+		const applyPlayback = () => {
+			if (reduce) return;
+			anims.forEach((a, k) => a?.dispatchEvent(new Event(shown(k) ? 'court-anim:play' : 'court-anim:pause')));
+		};
+
+		let settle = 0;
+		const update = (immediate = false) => {
+			const [a, b] = shownNow();
+			if (a !== first || b !== last) {
+				first = a;
+				last = b;
+				dots.forEach((d, k) => (shown(k) ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+				if (prev) prev.disabled = first <= 0;
+				if (next) next.disabled = last >= slides.length - 1;
+			}
+			// 動かす図を替えるのは、めくり終えてから（点で遠くへ飛ぶとき、途中の図を動かしたり止めたりしない）
+			clearTimeout(settle);
+			if (immediate) applyPlayback();
+			else settle = window.setTimeout(applyPlayback, 150);
+		};
+
+		/** k 枚目のカードを左端にしてめくる */
+		const goTo = (k: number) => {
+			const s = Math.min(slides.length - 1, Math.max(0, k));
+			track.scrollTo({ left: Math.min(maxScroll(), startOf(s)), behavior: reduce ? 'auto' : 'smooth' });
+		};
+		/**
+		 * k 枚目のカードが全部見えるところまでめくる（右にあるときは、右端に来るまで）。
+		 * 右へめくるときは、k 枚目が全部見える位置のうち、いちばん近いカードの位置で止める（カードの位置でしか止まらないため）
+		 */
+		const show = (k: number) => {
+			if (shown(k)) return;
+			if (k < first) return goTo(k);
+			let j = first + 1;
+			while (j < k && !fitsAt(k, Math.min(maxScroll(), startOf(j)))) j++;
+			goTo(j);
+		};
+
+		let raf = 0;
+		track.addEventListener(
+			'scroll',
+			() => {
+				cancelAnimationFrame(raf);
+				raf = requestAnimationFrame(() => update());
+			},
+			{ passive: true },
+		);
+		// 並びが変わったら（ウィンドウの大きさの変更のほか、フォントの読み込みや図の大きさの変化でカードの幅が変わったときも）、
+		// 全部見えているカードを数え直す。並び（track）と各カードの大きさを見て、続けて変わっても1フレームに1回だけ数え直す
+		let layoutRaf = 0;
+		const relayout = () => {
+			if (layoutRaf) return;
+			layoutRaf = requestAnimationFrame(() => {
+				layoutRaf = 0;
+				first = -1;
+				update();
+			});
+		};
+		window.addEventListener('resize', relayout);
+		if ('ResizeObserver' in window) {
+			const ro = new ResizeObserver(relayout);
+			ro.observe(track);
+			slides.forEach((s) => ro.observe(s));
+		}
+		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
+		prev?.addEventListener('click', () => goTo(first - 1));
+		next?.addEventListener('click', () => goTo(first + 1));
+		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のコマの番号やリンクは、全部見えてから使う）
+		slides.forEach((s, k) =>
+			s.addEventListener(
+				'click',
+				(e) => {
+					if (shown(k)) return;
+					e.preventDefault();
+					e.stopPropagation();
+					show(k);
+				},
+				true,
+			),
+		);
+		update(true);
+	}
+</script>
+
+<style>
+	/*
+	 * 帯はライト・ダークのどちらでも深い緑なので、中のコマの番号と点の目盛り（court.css が Starlight の色を使う）は、
+	 * いつもダークの色で描く
+	 */
+	.carousel {
+		--sl-color-white: #f4f1e6;
+		--sl-color-gray-2: #c2c9bd;
+		--sl-color-gray-3: #8d978b;
+		--sl-color-gray-4: #5b665a;
+		--sl-color-gray-5: #3a4539;
+		--sl-color-gray-6: #24302a;
+		--sl-color-text-accent: #c6df4a;
+		/* 横長の図のカードの幅は、見える幅からこの分を引いた幅。次のカードが右端に少し見える */
+		--peek: 2rem;
+		/*
+		 * カードとカードの間。スマホではカードに枠がないので、この間がそのまま図と図の間に見える。
+		 * 狭いと隣の図とくっついて見えるので、広い画面の枠の内側どうしの間（約30px）に近づける
+		 */
+		--gap: 1.25rem;
+		/* 同時に全部見せるカードの枚数。スマホは1枚（広い画面では下で2〜3枚にする） */
+		--per: 1;
+		/* 図の高さの上限。縦長の図（コートの全面を使うドロップやロブ）だけが縮み、カードの高さがそろう */
+		--court-max: min(60vh, 18.75rem);
+		min-width: 0;
+		color: #f4f1e6;
+	}
+	.track {
+		position: relative;
+		display: flex;
+		gap: var(--gap);
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+	}
+	.track::-webkit-scrollbar {
+		display: none;
+	}
+	/*
+	 * カードの中はカテゴリ・ドリル名・図・コマの番号の左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
+	 * 図は高さの上限（--court-max）で縮むと、カードより幅が狭くなる。前は図だけを真ん中に寄せていたので、ドリル名より右から始まっていた。
+	 * いまは図を左に寄せ、カードの幅も、そのカードの図が高さの上限まで大きくなったときの幅（--ar × --court-max）で頭打ちにする。
+	 * 前はカードの幅を全部同じ（いちばん横長の図の幅）にしていたので、縦長の図のカードは図の右が空き、
+	 * 次のカードまでがほかのカードの間より何倍も広く見えた（620px の幅で、ほかは12px、縦長の図の右は158px。書き手の指摘 2026-11-30: 間隔が狭かったり広かったりする）。
+	 * カードの幅を図に合わせ、図と図の間を、どのカードの隣でもカードの間（＋枠の内側の余白）にそろえる。空いた分は次のカードを多めに見せる。
+	 * カードの幅は中身の幅（図とコマの番号の広いほう。max-content）にし、並べたときの1枚分の幅（max-width）で頭打ちにする。
+	 * いまの図では、コマの番号（8手で約275px）はどの図よりも細いので、カードの幅は図の幅で決まる。
+	 * 縦長の図がコマの番号より細いときは、番号を折り返さず、カードを番号の幅にする（図の右が少し空く）。
+	 * ドリル名は折り返してよいので、カードの幅の決め方に入れない（.slide-head の contain）
+	 */
+	.slide {
+		flex: 0 0 auto;
+		width: max-content;
+		max-width: calc((100% - var(--peek) - (var(--per) - 1) * var(--gap)) / var(--per));
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		margin: 0;
+		scroll-snap-align: start;
+		/* 勢いよくめくっても、1枚ずつ止まる */
+		scroll-snap-stop: always;
+	}
+	/* 見出しに左右の余白を付けない（付けると、文字が図の左端より右にずれる） */
+	.slide-head {
+		display: block;
+		contain: inline-size;
+		margin: 0 0 0.6rem;
+		padding-inline: 0;
+		text-decoration: none;
+		color: inherit;
+		line-height: 1.35;
+	}
+	.slide-head .cat {
+		display: block;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: #c6df4a;
+	}
+	.slide-head .name {
+		display: block;
+		margin-top: 0.1rem;
+		font-size: var(--sl-text-base);
+		font-weight: 700;
+		color: #f4f1e6;
+	}
+	.slide-head .arrow {
+		display: inline-block;
+		margin-left: 0.3em;
+		color: #c6df4a;
+		transition: transform 0.15s ease;
+	}
+	.slide-head:hover .name {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.slide-head:hover .arrow {
+		transform: translateX(3px);
+	}
+	/* 図の高さが違うカードでも、コマの番号の位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	.slide-court {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		margin: 0;
+	}
+	.slide-court :global(.court),
+	.slide-court :global(.court .anim) {
+		margin-block: 0;
+		width: 100%;
+	}
+	/* 図・点の目盛り・コマの番号は左に寄せる（court.css では真ん中に寄せている） */
+	/*
+	 * 図の幅は、高さの上限まで大きくしたときの幅（--ar × --court-max）。カードがそれより狭いときは、カードの幅まで縮む（max-width）。
+	 * 図の幅をはっきり決めておくと、カードの幅（max-content）が図の幅から決まる
+	 */
+	.slide-court :global(.court .anim svg.court-svg) {
+		width: calc(var(--court-max) * var(--ar, 100));
+		max-height: var(--court-max);
+		margin-inline: 0;
+	}
+	.slide-court :global(.court .score-track) {
+		margin-inline: 0;
+	}
+	/* コマの番号の行は、左右を押せる余白の分だけ外へ出している（court.css）ので、左に寄せると番号の文字の左端がカードの左端にそろう */
+	.slide-court :global(.court .anim-steps) {
+		justify-content: flex-start;
+	}
+	.slide-court :global(.anim-step) {
+		color: #f4f1e6;
+	}
+	/* 今が何枚目かの点（広い画面では、前へ・次へのボタンで左右をはさむ）。押しやすいよう、点のまわりも押せる大きさにする */
+	.nav {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0.5rem 0 0;
+	}
+	.dots {
+		display: flex;
+		justify-content: center;
+		gap: 0.15rem;
+	}
+	.step {
+		display: none;
+	}
+	.dot {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.dot::before {
+		content: '';
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 50%;
+		background: rgba(244, 241, 230, 0.35);
+		transition: background 0.15s ease, transform 0.15s ease;
+	}
+	.dot[aria-current='true']::before {
+		background: #c6df4a;
+		transform: scale(1.25);
+	}
+	.dot:focus-visible {
+		outline: 2px solid #c6df4a;
+		outline-offset: -2px;
+		border-radius: 50%;
+	}
+	/*
+	 * スマホでは、カードの並びを帯の左右の端（画面の端）まで広げ、次のカードが画面の右端まで見えるようにする。
+	 * 1枚目の左は、見出しの文字の始まりにそろえる（帯の余白 0.75rem ＋ 見出しの 0.25rem）。カードに枠は付けない（枠の中に枠があると線が重なるため。書き手の指摘）
+	 */
+	@media (max-width: 49.99rem) {
+		.track {
+			margin-inline: -0.75rem;
+			padding-inline: 1rem;
+			scroll-padding-inline: 1rem;
+		}
+	}
+	/*
+	 * 広い画面では、帯の幅いっぱいにカードを並べ、カードごとに薄い枠を付ける。カードの並びは帯の左右の端まで広げ、
+	 * 1枚目の左は見出しの文字の始まりにそろえる（帯の余白 2.5rem）。次のカードは帯の右端まで見せる。
+	 * 並べる枚数（--per）は、1枚の幅が 23rem 以上取れる範囲で多くする（線の名前や人の記号が読める大きさ）。
+	 * 2枚: 帯の中の幅が 2×23rem ＋ 間 ＋ 端の分（--peek）以上。3枚: 3×23rem ＋ 間2つ ＋ 端の分以上
+	 */
+	@media (min-width: 50rem) {
+		.carousel {
+			--peek: 1.5rem;
+			/* 広い画面ではカードに枠があるので、枠と枠の間は狭くてよい（図と図の間は、これに枠の内側の余白を足して約30px） */
+			--gap: 0.75rem;
+			/* 縦長の図（ドロップやロブ）も、図の中の文字がスマホより小さくならない高さまで使う */
+			--court-max: min(70vh, 26rem);
+			container-type: inline-size;
+		}
+		.track {
+			margin-inline: -2.5rem;
+			padding-inline: 2.5rem;
+			scroll-padding-inline: 2.5rem;
+		}
+		.slide {
+			padding: 0.75rem 0.5rem 0.5rem;
+			border-radius: 0.9rem;
+			background: rgba(0, 0, 0, 0.22);
+			border: 1px solid rgba(244, 241, 230, 0.12);
+		}
+		/*
+		 * 並んだカードでコマの番号の高さがそろうよう、コマの番号はカードの下の端に置き、図はその上の残りの高さの真ん中に置く
+		 * （縦長の図と横長の図が隣り合うため）
+		 */
+		.slide-court,
+		.slide-court :global(.court),
+		.slide-court :global(.court .anim) {
+			display: flex;
+			flex-direction: column;
+			flex: 1;
+		}
+		.slide-court :global(.court .anim-stage) {
+			margin-block: auto;
+		}
+		/* 前へ・次へのボタン。点の左右に置く。端まで来たら薄くする */
+		.step {
+			display: grid;
+			place-items: center;
+			width: 2.25rem;
+			height: 2.25rem;
+			margin: 0;
+			padding: 0 0 0.15rem;
+			border-radius: 50%;
+			border: 1px solid rgba(244, 241, 230, 0.25);
+			background: rgba(244, 241, 230, 0.12);
+			color: #f4f1e6;
+			font-size: 1.5rem;
+			line-height: 1;
+			cursor: pointer;
+			transition: background 0.15s ease, opacity 0.15s ease;
+		}
+		.step:hover:not(:disabled) {
+			background: rgba(244, 241, 230, 0.22);
+		}
+		.step:disabled {
+			opacity: 0.35;
+			cursor: default;
+		}
+		.step:focus-visible {
+			outline: 2px solid #c6df4a;
+			outline-offset: 2px;
+		}
+	}
+	@media (min-width: 50rem) {
+		@container (min-width: 48.25rem) {
+			.track {
+				--per: 2;
+			}
+		}
+		@container (min-width: 72rem) {
+			.track {
+				--per: 3;
+			}
+		}
+	}
+</style>

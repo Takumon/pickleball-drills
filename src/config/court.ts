@@ -19,22 +19,113 @@ export const TRAN = { top: 7.5, bottom: 36.5 } as const;
  *   kitchenTran = キッチンラインとトランの間（スマッシュの落とし先など）、
  *   kitchenBack = キッチンラインから少し下がった位置（サイドステップで後ろに下がって取るときなど）。
  * - leftInner / rightInner は、レーンの真ん中から少しセンターライン寄り（ボレーを待つ基本の位置など）。
+ * - center はセンターラインの延長の上（コートの左右の真ん中。キッチンの真ん中に置くコーンなど）。
  */
-export const LANES = { leftSide: 1.5, leftOuter: 3, left: 5, leftInner: 7, leftCenter: 8.5, rightCenter: 11.5, rightInner: 13, right: 15, rightOuter: 17, rightSide: 18.5 } as const;
+export const LANES = { leftSide: 1.5, leftOuter: 3, left: 5, leftInner: 7, leftCenter: 8.5, center: 10, rightCenter: 11.5, rightInner: 13, right: 15, rightOuter: 17, rightSide: 18.5 } as const;
 export const DEPTHS = {
 	far: { kitchen: 14, inKitchen: 16.5, netSide: 19, kitchenBack: 12.5, kitchenTran: 11.25, tran: TRAN.top, baseline: -2.5 },
 	near: { kitchen: 30, inKitchen: 27.5, netSide: 25, kitchenBack: 31.5, kitchenTran: 32.75, tran: TRAN.bottom, baseline: 46.5 },
 } as const;
+/**
+ * 物をラインにくっつけて置くときの、ラインからコーンの中心までの距離（ft。約20cm）。CONE.size（1.1）の半分より少し大きくし、
+ * ラインをはさんだ2つのコーンが、ほぼ接して並ぶようにする（中心の間 1.2ft、三角のすき間 約3cm）
+ */
+const PLACE_GAP = 0.6;
+/**
+ * 物（コーンなど）を置くための深さ。名前の書き方は立ち位置と同じ（例: near-leftSide-kitchenEdge）で、spotPoint が DEPTHS と一緒に読む。
+ * 人が立つ深さ（DEPTHS）とは分けておく（人が立つ深さには、横から見た図のホームポジションの場所が決まっている。lib/side-figure.ts）。
+ * - kitchenEdge: キッチンの中、キッチンラインから約30cm（1ft）ネット側（書き手と決めた 2026-11-30。ボレーディンクの練習で、
+ *   キッチンラインの少し手前に置くコーン。vdk001）
+ * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
+ *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
+ */
+export const PLACE_DEPTHS = {
+	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },
+	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP },
+} as const;
+/**
+ * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。
+ * 守る範囲は、サイドラインからセンターラインをこの幅だけ越えた所まで（コートの外は含めない。書き手 2026-11-30）。
+ * 範囲の両端にはコーンを置いて示す（塗らない。書き手の指摘 2026-11-30）。越えた側の端が PLACE_LANES の centerOverLeft・centerOverRight。
+ * 越えた所で受ける人の立ち位置は、LANES の leftCenter・rightCenter（センターラインから 1.5ft。端のコーンの少し内側）
+ */
+export const HALF_OVER_FT = 2;
+/**
+ * 物（コーンなど）を置くためのレーン。人の立ち位置のレーン（LANES）とは分けておく（LANES は人の寄りの幅などの目安で、
+ * ラインにくっつける置き場所とは意味が違うため）。名前の書き方は LANES と同じで、spotPoint が LANES と一緒に読む。
+ * - leftSideLine / rightSideLine: 左右のサイドラインのすぐ内（キッチンラインと合わせて、コートの四隅に置くコーン）
+ * - centerLineLeft / centerLineRight: センターライン（の延長）のすぐ左とすぐ右（2つを並べて、センターラインをはさんで置くコーン）
+ * どれもラインから PLACE_GAP 離す（書き手 2026-11-30。gam004）
+ * - centerOverLeft / centerOverRight: センターラインを左・右へ HALF_OVER_FT（約60cm）越えた所。半面より少し広い範囲を守る練習で、
+ *   守る範囲の、センターラインを越えた側の端に置くコーン（書き手の指摘 2026-11-30。dnk012）
+ */
+export const PLACE_LANES = {
+	leftSideLine: PLACE_GAP,
+	centerOverLeft: COURT.width / 2 - HALF_OVER_FT,
+	centerLineLeft: COURT.width / 2 - PLACE_GAP,
+	centerLineRight: COURT.width / 2 + PLACE_GAP,
+	centerOverRight: COURT.width / 2 + HALF_OVER_FT,
+	rightSideLine: COURT.width - PLACE_GAP,
+} as const;
 export type Side = keyof typeof DEPTHS;
 export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
-const SPOT = /^(near|far)-(leftSide|leftOuter|left|leftInner|leftCenter|rightCenter|rightInner|right|rightOuter|rightSide)-(kitchenBack|kitchenTran|inKitchen|netSide|kitchen|tran|baseline)$/;
+type PlaceDepth = keyof (typeof PLACE_DEPTHS)['far'];
+type PlaceLane = keyof typeof PLACE_LANES;
+const spotRegExp = (lanes: string[], depths: string[]) => new RegExp(`^(near|far)-(${lanes.join('|')})-(${depths.join('|')})$`);
+/** 人の立ち位置（at・sidestep・動きや打球の行き先）に使える名前: LANES と DEPTHS だけ */
+const SPOT = spotRegExp(Object.keys(LANES), Object.keys(DEPTHS.far));
+/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）を足したもの */
+const PLACE_SPOT = spotRegExp([...Object.keys(LANES), ...Object.keys(PLACE_LANES)], [...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)]);
 
-/** 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined */
-export function spotPoint(name: string): [number, number] | undefined {
-	const m = name.match(SPOT);
+/**
+ * 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined。
+ * 物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）は、物を置く所を読むとき（place: true。コーンの置き場所）だけ読む。
+ * 人の立ち位置には使わない決まり（add-drill スキル）を、ここで守る（人の at や打球の to に書くと、人の立ち位置の名前ではないとしてビルドが止まる）
+ */
+export function spotPoint(name: string, { place = false }: { place?: boolean } = {}): [number, number] | undefined {
+	const m = name.match(place ? PLACE_SPOT : SPOT);
 	if (!m) return undefined;
-	return [LANES[m[2] as Lane], DEPTHS[m[1] as Side][m[3] as Depth]];
+	const side = m[1] as Side;
+	const depth = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : PLACE_DEPTHS[side][m[3] as PlaceDepth];
+	const lane = m[2] in LANES ? LANES[m[2] as Lane] : PLACE_LANES[m[2] as PlaceLane];
+	return [lane, depth];
+}
+
+/**
+ * コーン（書き手と決めた 2026-11-30）: 図のデータの `cones: [位置の名前, …]` に置く的。上から見た図に小さなオレンジの三角で描き、
+ * 横から見た図には描かない。打球の行き先に `to: cone.1`（1から数えて何番目のコーンか）と書くと、球はコーンの上で止まり
+ * （弾む印もコーンの所）、球が着いた瞬間にコーンが一瞬光る。当たった球の勝ち負けは打球の point で書く（当てた人の得点）。
+ * - size: 三角の底辺と高さ（ft）。人（半径 1.3）やボールより小さく、キッチンの中で見つけられる大きさ
+ * - stopBefore: 当たる球を、コーンの中心からどれだけ手前（打った人の側）で止めるか（ft）。中心で止めると、ボール（地面で半径約 0.6）が
+ *   コーンをほとんど隠し、当たった瞬間にコーンが見えなかったため、コーンの手前の縁に触れる所で止める
+ * - tipRound: 頂点の角を丸める大きさ（頂点から辺の長さのこの割合の所までを曲線にする。書き手の指摘 2026-11-30: プラスチックのコーンの先は丸い）
+ */
+export const CONE = { size: 1.1, stopBefore: 0.7, tipRound: 0.22 } as const;
+/**
+ * コーンを描く大きさの倍率（CONE.size に掛ける）。人の大きさ（playerR。ページの図で 1.3）に合わせて、共有のプレビュー画像では大きく描く。
+ * ただし、固めて置いたコーン（gam004 の、ラインをはさんでくっつけた組）が大きくして重ならないよう、いちばん近いコーンどうしの距離の
+ * 0.92 倍（ページの図で、くっつけた2つのコーンの幅と中心の間の比。1.1 / 1.2）までにとどめる。離して置いたコーン（vdk001）は今までどおり大きくする。
+ * 描く所（CourtFrame.astro）と、線の名前をコーンからよける所（Court.astro）の両方で使う
+ */
+export function coneScale(cones: readonly (readonly [number, number])[], playerR: number): number {
+	const gap = Math.min(Infinity, ...cones.flatMap((a, i) => cones.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+	return Math.min(playerR / 1.3, Math.max(1, (gap * 0.92) / CONE.size));
+}
+/**
+ * コーンの三角（上が頂点）の3つの角と、幅・高さ。三角の重心を置き場所に合わせる（上へ高さの 2/3、下へ 1/3。当たる球は、その手前の縁で止まる）。
+ * 描く形（CourtFrame.astro の coneGeom）と、線の名前との重なりを見る箱（Court.astro の coneBoxes）の両方で使う
+ */
+export function coneTriangle([x, y]: readonly [number, number], scale: number) {
+	const w = CONE.size * scale;
+	const h = CONE.size * scale;
+	return {
+		w,
+		h,
+		top: [x, y - (h * 2) / 3] as [number, number],
+		right: [x + w / 2, y + h / 3] as [number, number],
+		left: [x - w / 2, y + h / 3] as [number, number],
+	};
 }
 
 /**
@@ -459,6 +550,13 @@ export const WAIST_FT = 2.95;
  */
 export const VOLLEY_TILT = 45;
 /**
+ * 腰より上のボレーディンク（keyPoses の volleyDink:high）のパドルの傾き（度）: 面で受けるボレー（VOLLEY_TILT）より寝かせて、
+ * ヘッドを体の横へ倒す（腰の高さのリセットの RESET_TILT と同じ 60°）。腰の高さの球を、手を腰の前に置いてパドルを立てて取ると、
+ * 横から見た手首の角度が大きくなる（前腕はほぼ水平、パドルはほぼ真上）。45° では、ホームポジションとのあいだの形で
+ * パドルが長く見えるこまがあり、/dev/joints/ で手首（掌屈 78〜84°）が外れた。60° にすると横から見た長さが 50% になり、外れない
+ */
+export const VOLLEY_DINK_HIGH_TILT = 60;
+/**
  * 腰の高さのリセットのパドルの傾き（度）: パドルを体の前でほぼ水平に持ち、ヘッドは手首より少し上（shotSwing.reset.high の説明）なので、
  * ボレーより寝かせて真上から 60°（ヘッドは水平より 30° 上）。横から見たパドルの長さは 50%。
  * 前は真横（90°。面の幅だけの短い線）で描いていたが、手の上に短い線が立ち、パドルを立てているように見えた（書き手の指摘 2026-11-30）
@@ -541,7 +639,15 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		turn: [150, 140],
 		note: 'パドルを腰の後ろへ引き、低い球を体の前でヘッドを下げたまま下から前へ打つ。振り抜きは上へ上げず、腕を目標へ伸ばして前に残す',
 	},
-	volleyDink: { back: [0, -0.15], follow: [0.15, 0.3], turn: [0, 5], note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる' },
+	// 腰より上のボレーディンク（high）: ネットのすぐそば（netSide）に立つ人が、ネットを越えてすぐの球を取るときの形。打つ高さは図に
+	// hit で書く（dnk012）。形は決めのポーズ（keyPoses の volleyDink:high）で動かす。ここは「図の見方」のカードの説明の文
+	volleyDink: {
+		back: [0, -0.15],
+		follow: [0.15, 0.3],
+		turn: [0, 5],
+		note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる',
+		high: { back: [0, -0.1], follow: [0.05, 0.25], turn: [0, 0], straight: true, note: '腰より上の球（ネットのすぐそばで、ネットを越えたばかりの球を取るとき）。パドルを立て、ヘッドを体の横へ傾けて、面をネットへ向ける。面の向きを変えずに、前へほんの少しだけ押し出して当てる' },
+	},
 	// ブロックボレーもバックハンドで打つのが基本（BACKHAND_SHOTS。書き手 2026-11-30）。bh がその形で、フォアは paddle: fh と書いた人だけ
 	block: {
 		back: [0, 0],
@@ -714,6 +820,24 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 60, lean: 25, shoulder: 35, elbow: 14, paddle: -22 },
 			contact: { knee: 60, lean: 25, shoulder: 40, elbow: 10, paddle: -20 },
 			finish: { knee: 60, lean: 25, shoulder: 46, elbow: 8, paddle: -18 },
+		},
+	},
+	// 腰より上のボレーディンク（2026-11-30。dnk012 で、ネットのすぐそば（netSide）に立つ相手役が、ネットを越えたばかりの球を
+	// ノーバウンドで取る）。ネットのそばでは、腰の下で取ると球はネットを越えるために急に上がり（飛ぶ向きは前上 70〜80°）、
+	// 腰の下の形（面は前上 約30°）のまま上へ回して打つ高さに合わせると、面が 40° ずれた。ネットを越えたばかりの球は白帯より上にあるので、
+	// 腰より上で取り、ほぼ水平に押し出す（飛ぶ向きは前上 10°〜前下 5° くらい）。
+	// 形: 腰より上ではヘッドを上へ向ける（docs/diagrams.md の決まり）。パドルを立て、ヘッドを見ている人のほう（体の横）へ
+	// VOLLEY_DINK_HIGH_TILT 傾け、面をネットへ向ける。面の向きは across で決める（面の縁の線が真上から 3° 後ろ = 面は前上 3°）。
+	// across で決めると、打つ高さに合わせて上腕を回しても（fitPoses）面の向きは変わらない（手首の角度で決めると、上腕を回したぶん面も回る）。
+	// 構え → 引き切り → 打つ瞬間 → 振り抜きで、手を少し引いてから前へほんの少し押し出す。面の向きはほぼ変えない。
+	// 上腕の向きは、白帯のちょい上（約1m）で打つときに、ほとんど回さずに面の真ん中が球に来る値
+	'volleyDink:high': {
+		source: '',
+		poses: {
+			ready: { knee: 50, lean: 20, shoulder: 17, elbow: 62, paddle: 0, across: 184, tilt: VOLLEY_DINK_HIGH_TILT },
+			back: { knee: 50, lean: 20, shoulder: 14, elbow: 64, paddle: 0, across: 185, tilt: VOLLEY_DINK_HIGH_TILT },
+			contact: { knee: 50, lean: 20, shoulder: 20, elbow: 60, paddle: 0, across: 183, tilt: VOLLEY_DINK_HIGH_TILT },
+			finish: { knee: 50, lean: 20, shoulder: 27, elbow: 55, paddle: 0, across: 181, tilt: VOLLEY_DINK_HIGH_TILT },
 		},
 	},
 	// スピードアップ（書き手と決めた 2026-11-29。見比べた案 a〜d から案 d に決め、打つ高さを白帯のちょい下へ下げて作り直した）。

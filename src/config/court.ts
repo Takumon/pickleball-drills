@@ -448,6 +448,22 @@ export const defaultReceiveHeight: HeightLevel = 'waistToShoulder';
 /** フォアかバックかで、打つ動きの形を選ぶ */
 /** 腰の高さ（ft、約 90cm）。打つ高さがこれより上か下かで形が変わる打ち方がある（shotSwing の high。リセット） */
 export const WAIST_FT = 2.95;
+/**
+ * 面で受けるボレー（パンチボレー・ブロックボレー。フォアもバックも）のパドルの傾き（度。書き手の指摘 2026-11-30）: ヘッドは手首から
+ * 真上（横から見た絵の面の中）に立てず、見ている人のほうの軸（奥行き。右利きのフォアなら体の右、バックなら左）へ傾ける。
+ * 面はネットへ向けたまま、面に垂直な軸のまわりに回す形なので、面の向き（横から見ると、縁の線に垂直な向き）は変わらない。
+ * 真上と真横（体の前を横切るパドル）のちょうど間の 45°（正面から見て10時半・1時半）。横から見たパドルの長さは cos 45° ≒ 71% になる。
+ * 30° では 87% で、傾けたことが横から見て分かりにくい。60° より寝かせると、パドルが体の前を横切る形（腰の高さのリセット）に近くなる。
+ * 横から見た図は、パドルの軸（グリップの端から面の先まで）をこの割合に縮めて描き、面の真ん中（手から 9 インチの縮めた所）を球に置く
+ * （面の幅は描かない。フリックの図と同じ描き方。書き手の指摘 2026-11-28）。lib/side-figure.ts の STANCE_BY_SHOT の tilt
+ */
+export const VOLLEY_TILT = 45;
+/**
+ * 腰の高さのリセットのパドルの傾き（度）: パドルを体の前でほぼ水平に持ち、ヘッドは手首より少し上（shotSwing.reset.high の説明）なので、
+ * ボレーより寝かせて真上から 60°（ヘッドは水平より 30° 上）。横から見たパドルの長さは 50%。
+ * 前は真横（90°。面の幅だけの短い線）で描いていたが、手の上に短い線が立ち、パドルを立てているように見えた（書き手の指摘 2026-11-30）
+ */
+export const RESET_TILT = 60;
 /** 打ち方と打つ高さから、決めのポーズを選ぶ（腰より上で「打ち方:high」があればそれ） */
 export const keyPoseOf = (t0: string, hitH?: number) => {
 	const t = baseShot(t0);
@@ -533,7 +549,7 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		turn: [0, 0],
 		straight: true,
 		note: '振らずに面で止める（前へ数cm だけ）',
-		bh: { back: [0, 0], follow: [-0.05, 0.25], turn: [0, 0], straight: true, note: '体の正面、胸の前でパドルを立てて構え、ひじを体の前へ出す。振らずに面で止める（前へ数cm だけ）' },
+		bh: { back: [0, 0], follow: [-0.05, 0.25], turn: [0, 0], straight: true, note: '体の正面、胸の前でヘッドを上げ、体の横へ傾けて構え、ひじを体の前へ出す。振らずに面で止める（前へ数cm だけ）' },
 	},
 	// ロールボレーは肩を軸に、フリックはひじを軸に振る（動画「フリックは肘起点、ロールは肩起点」）。はるきコーチのロールボレーの動画:
 	// 「前ならえをして手のひらを相手に向ける」「ヘッドを下げてパドルをセットする」「インパクト後にヘッドを上げてフィニッシュ」、
@@ -569,7 +585,7 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		turn: [0, -5],
 		straight: true,
 		note: '胸の前から、前へ（少し下へ）まっすぐ短く押し出す（30〜45cm）',
-		bh: { back: [0.05, -0.15], follow: [-0.3, 0.8], turn: [0, -5], straight: true, note: '体の正面、胸の前でパドルを立てて構え、ひじを体の前へ出す。手首を固めたまま、前腕を伸ばして前へ（少し下へ）まっすぐ短く押し出す' },
+		bh: { back: [0.05, -0.15], follow: [-0.3, 0.8], turn: [0, -5], straight: true, note: '体の正面、胸の前でヘッドを上げ、体の横へ傾けて構え、ひじを体の前へ出す。手首を固めたまま、前腕を伸ばして前へ（少し下へ）まっすぐ短く押し出す' },
 	},
 	// スピードアップ（フォア）は決めのポーズ（keyPoses.speedup）で動かす。ここは決めのポーズを使えないとき（バックハンド）の手の位置の振りと、
 	// 上から見た図の前後の動き。turn: 打つ瞬間（先は前下 75°）から回す角度。構えはヘッドを真下近く（-85°）、振り抜きは前上（40°）
@@ -649,7 +665,7 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
  */
 /** 決めのポーズの名前: 打ち方、または「打ち方:high」（打つ高さが腰より上のときの形） */
 export type KeyPoseName = Exclude<ShotType, 'move'> | `${Exclude<ShotType, 'move'>}:high`;
-export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Record<'ready' | 'back' | 'contact' | 'finish', { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number }> }>> = {
+export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Record<'ready' | 'back' | 'contact' | 'finish', { knee: number; lean: number; shoulder: number; elbow: number; paddle: number; across?: number; tilt?: number }> }>> = {
 	// Richard Pickleball「ドライブをマスター！」3:38〜（正面から撮った動画。横から見た角度は読み取り）
 	drive: {
 		source: 'https://youtu.be/ZhiDMU3nemg?t=218',
@@ -675,14 +691,15 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 	// 腰の高さのリセット（Briones Pickleball Academy「なぜリセットが浮いてしまうのか」1:22〜、書き手の指定）: 低く構え、バックハンドで
 	// パドルを体の前に横切らせて持つ（手はおなかの前）。面は少しだけ開き（上の端が体の側へ 15°）、ネットの方を向く。
 	// 字幕「パドルの面を開いたまま、肩から持ち上げるように打つ。前に押し出すのではなく」: 面の向きを変えずに、肩から胸の高さへ持ち上げる。
-	// 横から見ると、パドルはこちらを向くので面の幅だけが短い線に見える（PoseAngles の across）
+	// 横から見ると、パドルのヘッドは見ている人のほうへ傾いている（RESET_TILT）。across は横から見たパドルの向き（面の縁の線。
+	// 真下から回る角度で、195 は上の端が体の側へ 15°）で、パドルの軸を cos(RESET_TILT) に縮めて描く（PoseAngles の across・tilt）
 	'reset:high': {
 		source: 'https://youtu.be/efOysBmrWfw?t=82',
 		poses: {
-			ready: { knee: 60, lean: 28, shoulder: 20, elbow: 75, paddle: 0, across: 195 },
-			back: { knee: 60, lean: 28, shoulder: 15, elbow: 80, paddle: 0, across: 195 },
-			contact: { knee: 60, lean: 28, shoulder: 25, elbow: 70, paddle: 0, across: 195 },
-			finish: { knee: 55, lean: 25, shoulder: 45, elbow: 60, paddle: 0, across: 195 },
+			ready: { knee: 60, lean: 28, shoulder: 20, elbow: 75, paddle: 0, across: 195, tilt: RESET_TILT },
+			back: { knee: 60, lean: 28, shoulder: 15, elbow: 80, paddle: 0, across: 195, tilt: RESET_TILT },
+			contact: { knee: 60, lean: 28, shoulder: 25, elbow: 70, paddle: 0, across: 195, tilt: RESET_TILT },
+			finish: { knee: 55, lean: 25, shoulder: 45, elbow: 60, paddle: 0, across: 195, tilt: RESET_TILT },
 		},
 	},
 

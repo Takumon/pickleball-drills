@@ -1,4 +1,4 @@
-import { baseShot, COURT, DEPTHS, heightLevels, WAIST_FT, type Depth } from '../config/court';
+import { baseShot, COURT, DEPTHS, heightLevels, RESET_TILT, VOLLEY_TILT, WAIST_FT, type Depth } from '../config/court';
 /**
  * 横から見た高さの図に描く人（棒人間）を組み立てる。
  *
@@ -78,7 +78,7 @@ const ARM_W = { shoulder: 0.056, elbowUpper: 0.044, elbowFore: 0.047, wrist: 0.0
  * すねの前傾はひざの曲げの半分なので、上体の前傾はひざの曲げの半分以下にする。
  * ロールボレーだけは、低い球に手を前へ伸ばして待ち構えるので、ひざを深く曲げ、上体も前に倒す（書き手の指示）
  */
-const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: number; reach: number; paddleTip?: number; setupH?: number; elbowHigh?: boolean; elbowFront?: number; across?: number } = { kneeReady: 36, kneeMax: 60, leanReady: 12, leanMax: 22, reach: 0 };
+const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: number; reach: number; paddleTip?: number; setupH?: number; elbowHigh?: boolean; elbowFront?: number; across?: number; tilt?: number } = { kneeReady: 36, kneeMax: 60, leanReady: 12, leanMax: 22, reach: 0 };
 /** ひじを体より前に置く量（身長の割合。0.06H ≒ 10cm）と、そのために体を後ろに置く最大（ft） */
 const ELBOW_FRONT = 0.06;
 const BACK_MAX = 1.2;
@@ -99,6 +99,8 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	lob: { ...DINK_CROUCH },
 	// reach: 手をネットの側へ伸ばす量（ft）。体をそのぶん後ろに置き、パドルを体の前へ出す。
 	// paddleTip: 打つときのパドルの先の向き（度。前の水平が 0、上が +、下が -）。高さによるパドルの向きの規則より優先する。
+	// tilt: パドルのヘッドを、見ている人のほうの軸（奥行き）へ傾ける角度（度）。面に垂直な軸のまわりに回すので面の向きは変わらず、
+	// 横から見たパドルは cos(tilt) に縮んで見える（パンチ・ブロック・腰の高さのリセット）
 	// ロールボレー: ひじを前に出して前のめりになり、ネット近くの球にも届くように遠くで待ち構える（書き手の指示）。
 	// 下半身はバレーボールのレシーブのように大きく下げる（記事:「低い椅子に座ったまま立ち上がれない感じ」）。
 	// 手首を返さずに、肩で腕ごと持ち上げる（書き手の指摘）
@@ -111,7 +113,8 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// パドルの先を前下 40° に向けると、面はネットの側の上 50° を向く。低い球なので、ひざと上体を深く曲げられるようにする
 	reset: { paddleTip: -40, kneeMax: 80, leanMax: 34 },
 	// 腰より上のリセット: パドルを上へ斜めに（先を前上 50°）、ブロックボレーのように体の前で構える
-	'reset:high': { paddleTip: 50 },
+	// ヘッドは見ている人のほうへ RESET_TILT 傾ける（横から見ると短く見える）
+	'reset:high': { paddleTip: 50, tilt: RESET_TILT },
 	// スピードアップ: 白帯のちょい下の球を、ディンクと同じ構えから打つ。少し前のめりで、ひじは体の前に置いたまま、
 	// 手を体の前（前腕1本ぶん）に出す。打つときのパドルはほぼ水平（記事:「ヘッドを下げて構え、打つ所でほぼ水平、振り抜きで少し上」）
 	// setupH: 構えを決める高さ（ft）。スピードアップはディンクと同じ構え（ひざの高さの球を打つ構え）から打つので、
@@ -125,25 +128,26 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// ショートホップ: すねの高さで取るので、ひざと上体を深く曲げる。パドルの先は前下 55°（面は前上へ少し開く。動画のコマ）
 	// （前は前下 65° だったが、真ん中寄りの短いクロスでは球が急に上がるので、面の向きが球の飛ぶ向きと 30° ずれた。前下 55° にした）
 	shortHop: { paddleTip: -55, kneeMax: 85, leanMax: 36 },
-	// ブロックボレー・パンチボレー: パドルはほぼ立て、面は地面と垂直より少しかぶせるだけ（先を前へ 10°。書き手の指摘:
-	// かぶせすぎると球が下へ向かう）
+	// ブロックボレー・パンチボレー: 横から見たパドルの向き（paddleTip）は前上 75〜80°で、面は地面と垂直より少しかぶせるだけ
+	// （先を前へ 10°。書き手の指摘: かぶせすぎると球が下へ向かう）。ヘッドは見ている人のほうへ傾ける（tilt。config/court.ts の VOLLEY_TILT）
 	// ドライブ: ヘッドを下げて押し出す（打つ所でパドルの先は前下 30°）
 	// ドライブ: 低く構え（ひざを曲げ、上体を前へ）、膝の高さの球を、ヘッドを下げて（先は前下 60°）体の前で打つ。
 	// 打つ瞬間、腕は下へ伸び、ひじは手首の真上近くにある（動画）
 	// ひじは人の曲がる向き（下の側）に曲げる。上の側に曲げると、振り抜きでひじがこぶしより上がり、逆に曲がって見える（書き手の指摘）
 	drive: { kneeReady: 50, kneeMax: 66, leanReady: 28, leanMax: 36, paddleTip: -60, reach: 0.4, elbowFront: 0.02 },
 	// ブロックボレーはパドルを立てて（上にして）取る（書き手の指摘。低い球でも下へ向けない）
-	block: { paddleTip: 80 },
+	// ヘッドは真上でなく、見ている人のほうの軸（奥行き）へ VOLLEY_TILT 傾ける（パンチも同じ。書き手の指摘 2026-11-30）
+	block: { paddleTip: 80, tilt: VOLLEY_TILT },
 	// バックのブロック（ブロックボレーの基本の形。書き手 2026-11-30）: バックのパンチと同じく、体の正面でひじを体の前へ出して、
 	// パドルを立てて（先は前上 75°）面で止める。フォアの 80° より少し寝かせて、手首の掌屈を小さくする
-	'block:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05 },
+	'block:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
 	// パンチは胸の前の、ひじを曲げた所から押し出すので、構え（打つ所）は体の近く（reach が負: 体を球の側へ寄せる）
 	// elbowFront: ひじを体より前に置く量（身長の割合）。パンチはひじを曲げて体の前に引きつけるので小さく
-	punch: { paddleTip: 80, reach: -0.9, elbowFront: 0.015 },
+	punch: { paddleTip: 80, reach: -0.9, elbowFront: 0.015, tilt: VOLLEY_TILT },
 	// バックのパンチ（パンチボレーの基本の形。書き手の指摘 2026-11-30）: 体の正面で、ひじをフォアより前（身長の 5%、約8cm）へ出して構え、
 	// 前腕で前へ押し出す。パドルの先は前上 75°（面は 15° かぶせる）。フォアの 80° より少し寝かせて、手首の掌屈を小さくする
 	// （構えの形で掌屈 約75°。フォアは約78°）。75° より寝かせると、面が球の飛ぶ向き（gam002 のもしもの場面は前上 6°）から 25° 外れる
-	'punch:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05 },
+	'punch:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
 	// フリック: ひじを軸に前腕を回すので、ひじは体の前で直角近くに曲げ、手は伸ばしきらない。少し低く構える。
 	// バックはひじを手首より高く上げる（elbowHigh: ひじを、肩と手を結ぶ線より上の側に曲げる）
 	// 打点は遠く（書き手の指摘）: 上体を前に倒し、手を前へ伸ばす。顔は前へ向けたまま、あごを引く（頭の傾きの規則）
@@ -161,6 +165,8 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 const VOLLEYS = new Set(['punch', 'block', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
+/** 見ている人のほうへ tilt（度）傾けたパドルが、横から見て縮んで見える割合 */
+const tiltK = (tilt?: number) => (tilt === undefined ? 1 : Math.cos(rad(tilt)));
 
 export interface SideFigureInput {
 	/** 図の座標: 地面の線の x と、高さ 1ft あたりの長さ */
@@ -208,6 +214,12 @@ export interface PoseAngles {
 	 * グリップは手に隠れる。面の真ん中は手の少し前
 	 */
 	across?: number;
+	/**
+	 * パドルのヘッドを、見ている人のほうの軸（奥行き）へ傾ける角度（度。0 = 絵の面の中、90 = 真横で across と同じ向き）。across と一緒に
+	 * 書くと、across の向きを絵の面の中のパドルの向き（面の縁の線の向き）として、パドルの軸を cos(tilt) に縮めて描く（面の幅は描かない）。
+	 * 腰の高さのリセット（config/court.ts の keyPoses）
+	 */
+	tilt?: number;
 }
 
 export interface SideFigure {
@@ -328,7 +340,8 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 					u = { h: Math.sin(th), d: Math.cos(th) };
 				}
 			}
-			const toFace = crossing ? 0.15 : PADDLE.toFace;
+			// 見ている人のほうへ傾けたパドル（tilt）は、横から見ると cos(tilt) に縮んで見えるので、面の真ん中もそのぶん手に近い
+			const toFace = crossing ? 0.15 : PADDLE.toFace * (own ? tiltK(stance.tilt) : 1);
 			return { grip: { h: f.h - u.h * toFace, d: f.d - u.d * toFace }, u };
 		};
 		// 構えを決める高さ: ふつうは打つ高さ。setupH があれば（ほかの球と同じ構えから打つ打ち方）、その高さで構える
@@ -381,9 +394,10 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 		const elbowA: P = { h: sjA.h + upper * ua.h, d: sjA.d + upper * ua.d };
 		const fa = dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)));
 		const gripA: P = { h: elbowA.h + lower * fa.h, d: elbowA.d + lower * fa.d };
-		const uA = dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)) + Math.max(-80, Math.min(80, A.paddle)));
-		// 体を後ろに置く量: 描く面の真ん中（横切るパドルは手の 0.15ft 前）が、球の奥行きに来るように
-		const faceD = A.across !== undefined ? gripA.d + 0.15 : gripA.d + uA.d * PADDLE.toFace;
+		// 傾けたパドル（tilt）は、絵の面の中の向きを across で決める（手首の角度 paddle では決めない）
+		const uA = A.across !== undefined && A.tilt !== undefined ? dir(A.across) : dir(A.shoulder + Math.max(0, Math.min(150, A.elbow)) + Math.max(-80, Math.min(80, A.paddle)));
+		// 体を後ろに置く量: 描く面の真ん中（横切るパドルは手の 0.15ft 前、傾けたパドルは縮めた長さの所）が、球の奥行きに来るように
+		const faceD = A.across !== undefined && A.tilt === undefined ? gripA.d + 0.15 : gripA.d + uA.d * PADDLE.toFace * tiltK(A.tilt);
 		r = { p: q, grip: gripA, u: uA, sj: sjA, elbow: elbowA, back: o.bodyBack ?? Math.max(minBack, faceD - face.d), ok: true };
 	}
 	// パドルの面の真ん中は、いつも球に当てる: 手が届かないときは、体を少しずつ前（球の側）に置く（最大 FORWARD_MAX）
@@ -401,11 +415,14 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	shiftBack = bodyBack;
 	const toGrip = Math.atan2(grip.d - elbow.d, grip.h - elbow.h);
 	const hand: P = { h: elbow.h + lower * Math.cos(toGrip), d: elbow.d + lower * Math.sin(toGrip) };
-	let butt: P = { h: hand.h - u.h * PADDLE.toButt, d: hand.d - u.d * PADDLE.toButt };
-	let tip: P = { h: hand.h + u.h * PADDLE.toTip, d: hand.d + u.d * PADDLE.toTip };
-	let faceStart: P = { h: tip.h - u.h * PADDLE.faceLen, d: tip.d - u.d * PADDLE.faceLen };
+	// 見ている人のほうへ傾けたパドル（tilt）は、軸を cos(tilt) に縮めて描く（向きは絵の面の中の向きのまま）
+	const tiltDeg = o.angles ? o.angles.tilt : stance.tilt;
+	const kT = tiltK(tiltDeg);
+	let butt: P = { h: hand.h - u.h * PADDLE.toButt * kT, d: hand.d - u.d * PADDLE.toButt * kT };
+	let tip: P = { h: hand.h + u.h * PADDLE.toTip * kT, d: hand.d + u.d * PADDLE.toTip * kT };
+	let faceStart: P = { h: tip.h - u.h * PADDLE.faceLen * kT, d: tip.d - u.d * PADDLE.faceLen * kT };
 	const acrossDeg = o.angles ? o.angles.across : stance.across;
-	if (acrossDeg !== undefined) {
+	if (acrossDeg !== undefined && tiltDeg === undefined) {
 		// 体の前を横切るパドル: 面の幅（約 8 インチ）だけを、across の向きの短い線で描く。真ん中は手の 0.15ft 前
 		const a = rad(acrossDeg);
 		const w = { h: -Math.cos(a), d: Math.sin(a) };

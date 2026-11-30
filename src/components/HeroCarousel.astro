@@ -9,6 +9,7 @@
  *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
  *   止めるのも動かすのも図の一時停止のボタンをスクリプトで押して行う（court-anim.ts は変えない）。
  *   見る人が自分で止めた図は、めくって戻っても止めたままにする。
+ * - カードの中の文字（カテゴリ・ドリル名）・図・操作ボタンは、左端をそろえる（書き手の指摘 2026-11-30。下のスタイルの .slide）。
  * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
  */
 import Court from './Court.astro';
@@ -41,6 +42,25 @@ const { slides } = Astro.props;
 			))
 		}
 	</div>
+	{
+		/*
+		 * いちばん横長の図の縦横比（幅÷高さ）を --fig-ar に入れる。カードの幅の上限に使う（下のスタイルの .slide）。
+		 * 図の縦横比は Court.astro の中で決まるので、出来上がった図（svg の viewBox）から読む。
+		 * 読み込みの途中でカードの幅が変わらないよう、このスクリプトはカードの並びのすぐ後に置き、画面に描く前に読む
+		 */
+	}
+	<script is:inline>
+		(() => {
+			const track = document.currentScript?.previousElementSibling;
+			if (!track) return;
+			let ar = 0;
+			for (const s of track.children) {
+				const vb = s.querySelector('svg.court-svg')?.viewBox?.baseVal;
+				if (vb && vb.height > 0) ar = Math.max(ar, vb.width / vb.height);
+			}
+			if (ar > 0) track.style.setProperty('--fig-ar', String(ar));
+		})();
+	</script>
 	<div class="nav">
 		{/* 前へ・次へのボタンは広い画面だけに出す（スマホは指でめくる） */}
 		<button type="button" class="step prev" data-carousel-prev aria-label="前の図へ" disabled>
@@ -83,18 +103,29 @@ const { slides } = Astro.props;
 		let first = -1;
 		let per = 1;
 
-		/** 同時に全部見せるカードの枚数（スタイルの --per。画面の幅で変わる） */
+		/** カード1枚分のめくる幅（カードの幅＋間） */
+		const stepNow = () => (slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 0);
+		/**
+		 * 同時に全部見せるカードの枚数（スタイルの --per。画面の幅で変わる）。
+		 * カードの幅は図の幅で頭打ちになる（スタイルの .slide）ので、横長の画面では --per より多く全部見えることがある。そのときは見えている枚数にする
+		 */
 		const perNow = () => {
 			const n = parseInt(getComputedStyle(track).getPropertyValue('--per'), 10);
-			return Math.min(slides.length, Math.max(1, Number.isFinite(n) ? n : 1));
+			const step = stepNow();
+			const cs = getComputedStyle(track);
+			const gap = parseFloat(cs.columnGap) || 0;
+			const fit = step > 0 ? Math.floor((track.clientWidth - (parseFloat(cs.paddingLeft) || 0) + gap) / step) : 1;
+			return Math.min(slides.length, Math.max(1, Number.isFinite(n) ? n : 1, fit));
 		};
 		const lastStart = () => slides.length - per;
 		const shown = (k: number) => k >= first && k < first + per;
 
 		/** いま左端に全部見えているカードの番号（左端が止まる位置に近いカード） */
 		const firstNow = () => {
-			const step = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 0;
+			const step = stepNow();
 			if (step <= 0) return 0;
+			// 右の端までめくったときは、最後のカードまで全部見えている（カードの幅が頭打ちのとき、最後のカードは左端まで来ない）
+			if (track.scrollLeft >= track.scrollWidth - track.clientWidth - 1) return lastStart();
 			return Math.min(lastStart(), Math.max(0, Math.round(track.scrollLeft / step)));
 		};
 
@@ -209,8 +240,20 @@ const { slides } = Astro.props;
 	.track::-webkit-scrollbar {
 		display: none;
 	}
+	/*
+	 * カードの中はカテゴリ・ドリル名・図・操作ボタンの左端をそろえる（書き手の指摘 2026-11-30: 中くらいの幅で、図の左端とドリル名の左端が合っていなかった）。
+	 * 図は高さの上限（--court-max）で縮むと、カードより幅が狭くなる。前は図だけを真ん中に寄せていたので、ドリル名より右から始まっていた。
+	 * いまは図を左に寄せ、カードの幅も、いちばん横長の図が高さの上限まで大きくなったときの幅（--fig-ar × --court-max）で頭打ちにする。
+	 * 図の右に大きな空きが出ないようにし、空いた分は次のカードを多めに見せる。縦長の図のカードだけは、図の右が空く（カードの幅は全部同じにするため）
+	 */
 	.slide {
-		flex: 0 0 calc((100% - var(--peek) - (var(--per) - 1) * var(--gap)) / var(--per));
+		/* カードの左右の内側の余白と枠の幅（広い画面だけ。下で上書きする） */
+		--pad-x: 0px;
+		flex: 0 0
+			min(
+				calc((100% - var(--peek) - (var(--per) - 1) * var(--gap)) / var(--per)),
+				calc(var(--court-max) * var(--fig-ar, 100) + 2 * var(--pad-x))
+			);
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
@@ -219,10 +262,11 @@ const { slides } = Astro.props;
 		/* 勢いよくめくっても、1枚ずつ止まる */
 		scroll-snap-stop: always;
 	}
+	/* 見出しに左右の余白を付けない（付けると、文字が図の左端より右にずれる） */
 	.slide-head {
 		display: block;
 		margin: 0 0 0.6rem;
-		padding-inline: 0.25rem;
+		padding-inline: 0;
 		text-decoration: none;
 		color: inherit;
 		line-height: 1.35;
@@ -267,8 +311,16 @@ const { slides } = Astro.props;
 		margin-block: 0;
 		width: 100%;
 	}
+	/* 図・点の目盛り・操作ボタンは左に寄せる（court.css では真ん中に寄せている） */
 	.slide-court :global(.court .anim svg.court-svg) {
 		max-height: var(--court-max);
+		margin-inline: 0;
+	}
+	.slide-court :global(.court .score-track) {
+		margin-inline: 0;
+	}
+	.slide-court :global(.court .anim-controls) {
+		justify-content: flex-start;
 	}
 	/* コマ番号（.anim-step）は番号の文字だけを見せるボタンなので、背景と枠は付けない */
 	.slide-court :global(.anim-controls button:not(.anim-step)) {
@@ -353,6 +405,7 @@ const { slides } = Astro.props;
 			scroll-padding-inline: 2.5rem;
 		}
 		.slide {
+			--pad-x: calc(0.5rem + 1px);
 			padding: 0.75rem 0.5rem 0.5rem;
 			border-radius: 0.9rem;
 			background: rgba(0, 0, 0, 0.22);

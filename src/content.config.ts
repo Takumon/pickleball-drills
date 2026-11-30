@@ -81,6 +81,12 @@ const diagram = z.object({
 				 * false なら印を付けない（ノーバウンド）。
 				 */
 				bounce: z.union([point, z.literal(false), z.literal('front')]).optional(),
+				/**
+				 * この球を受ける人の構え（fh＝フォア / bh＝バック）。受ける手と、続けて打ち返す手（次に自分が打つ手）をこの構えで描く。
+				 * 人は動かさない（書き手と決めた 2026-11-30: 打つ側を切り替えるだけの手では人を動かさない。vly003 の8の字ボレー）。
+				 * 打ち方で決まるバック（BACKHAND_SHOTS）や、バックの側へ動いて取るバック（Court.astro の backhandAt）より優先する
+				 */
+				paddle: z.enum(['fh', 'bh']).optional(),
 				/** 打つ前に、打つ人の手前で一度弾ませてから打つ（ワンバウンドさせてから出す球出しなど） */
 				afterBounce: z.boolean().default(false),
 				/** 打つ高さ・山の高さ（config/court.ts の heightLevels）。省略時は打球の種類で決まる。例: ロールのスピードアップは hit: underTape */

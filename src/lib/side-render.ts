@@ -71,21 +71,44 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 	// （2026-11-30。drv001 の自由の B のバックのドライブは 0.75ft 離れた）。そこで、高さと奥行きの両方で面の真ん中が球にいちばん近づく所まで
 	// 上腕を回す。上腕を回すと面の向きも同じだけ回り、球の飛ぶ向きからずれる（同じ図で 26°）ので、手首を逆に回してパドルの向きは決めのポーズのままにする
 	// （面の向きを across で決めたポーズは、上腕を回しても面の向きは変わらないので、手首は回さない）
+	// e: ひじの曲げを足す量（度）。上腕を回すだけでは届かないときだけ使う（下の reach）
 	const fixed = input.bodyBack !== undefined;
-	const turn = (a: PoseAngles, d: number): PoseAngles => ({ ...a, shoulder: a.shoulder + d, ...(fixed && a.across === undefined ? { paddle: a.paddle - d } : {}) });
-	const figAt = (d: number) => sideFigure({ ...input, angles: turn(poses.contact, d) });
+	const turn = (a: PoseAngles, d: number, e = 0): PoseAngles => {
+		const elbow = e === 0 ? a.elbow : Math.max(0, Math.min(150, a.elbow + e));
+		return { ...a, shoulder: a.shoulder + d, elbow, ...(fixed && a.across === undefined ? { paddle: a.paddle - d - (elbow - a.elbow) } : {}) };
+	};
+	const figAt = (d: number, e = 0) => sideFigure({ ...input, angles: turn(poses.contact, d, e) });
 	const faceAt = (d: number) => figAt(d).faceH;
 	let d: number;
+	let e = 0;
 	if (fixed) {
 		const ball: [number, number] = [input.x0 + input.hitH * input.k, input.faceY];
-		const missAt = (a: number) => {
-			const [x1, y1, x2, y2] = figAt(a).face;
+		const missAt = (a: number, b = 0) => {
+			const [x1, y1, x2, y2] = figAt(a, b).face;
 			return Math.hypot((x1 + x2) / 2 - ball[0], (y1 + y2) / 2 - ball[1]);
 		};
 		// 1° 刻みで近い所を探し、そのまわりを細かく探す
 		d = 0;
 		for (let a = -50; a <= 50; a += 1) if (missAt(a) < missAt(d)) d = a;
 		for (let step = 0.5; step >= 0.01; step /= 2) for (const a of [d - step, d + step]) if (Math.abs(a) <= 50 && missAt(a) < missAt(d)) d = a;
+		// 面の向きを across で決めたポーズ（腰の高さのリセットなど）で、上腕を回しても面の真ん中が絵のボールの外（SIDE_BALL_R より遠く）に
+		// 残るときは、ひじの曲げも変えて届かせる（面の向きは across で決まるので、ひじを曲げても変わらない）。
+		// 2026-12-01: rst004 でフォア側・バック側・体の正面の3球を同じ所で取ると、体を3つの手の平均の位置に置くので、面が体の横に来る
+		// フォアでは、上腕を 32° 回しても面が球から 0.55ft 離れた（ビルドの「図の確かめ」）。ひじを曲げて手を体へ寄せると届く。
+		// 届いている人（絵のボールの中）は、今までどおり上腕だけを回す（形を変えない）
+		if (poses.contact.across !== undefined && missAt(d) > SIDE_BALL_R) {
+			let best = missAt(d);
+			for (let step = 8; step >= 0.05; step /= 2) {
+				for (let moved = true, n = 0; moved && n < 40; n++) {
+					moved = false;
+					for (const [x, y] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+						if (Math.abs(d + x) > 50 || Math.abs(e + y) > 60) continue;
+						const m = missAt(d + x, e + y);
+						if (m < best - 1e-6) [d, e, best, moved] = [d + x, e + y, m, true];
+					}
+				}
+			}
+		}
 	} else {
 		// 上腕を前へ回すほど面は上がる（構えの範囲では）。二分探索
 		let lo = -50;
@@ -100,7 +123,7 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 		if (Math.abs(faceAt(d) - input.hitH) >= 0.05)
 			console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
 	}
-	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, turn(a as PoseAngles, d)])) as Record<K, PoseAngles>;
+	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, turn(a as PoseAngles, d, e)])) as Record<K, PoseAngles>;
 	const bodyBack = fixed ? input.bodyBack! : sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
 	// 受ける形（catch。手で投げる球の keyPoses）は、手のひらに乗った球の真ん中が、打つ瞬間と同じ所（球を受ける所）に来るようにする
 	// （受けた球を手に乗せたまま、打つ手の初めに引き切りへ下がるので、受けた所で球と手が離れていると、球が跳ぶ）

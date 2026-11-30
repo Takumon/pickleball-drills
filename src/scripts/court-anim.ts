@@ -24,6 +24,14 @@ const TRAP_POP_FT = 0.8;
 const TRAP_DROP_MS = 620;
 /** 弾んでから打点まで上がる時間 */
 const PRE_RISE_MS = PRE_MS - PRE_DROP_MS;
+/**
+ * 手で投げる球（data-carry。書き手 2026-12-01: リセットキャッチボール）: 投げる手の初めに、球を手に乗せたまま、受ける形（keyPoses の catch）から
+ * 引き切り（ひざを深く曲げて腰を落とした形）へ下がり、そこから投げる。CARRY_MS: 手の初めから、手から離れる（打つ瞬間）まで。
+ * CARRY_ABSORB: そのうち、受ける形から引き切りへ下がり終える割合（振り始めまでの時間に対して）。残りは引き切りの形で止まる。
+ * 前の手で受けた球（catch）は、受けた勢いを下半身で吸収する動きなので、手と手の間を入れずに続ける（pauseBefore）
+ */
+const CARRY_MS = 1000;
+const CARRY_ABSORB = 0.7;
 /** 受けた高さ h0 から pop だけ上がって地面（0）に落ちる放物線（u: 0〜1） */
 /** ボレーのトラップ: 受けた高さ h0 から pop だけ上がって、打つ高さ h1 まで落ちる放物線（弾ませない） */
 const popTo = (h0: number, pop: number, h1: number) => {
@@ -418,7 +426,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	// （パドルの先が上）から、ヘッドを下げた構えへ戻ると、打ったあとにパドルが垂れ下がって見えた（書き手の指摘 2026-11-28）
 	// 振り終わりで止める打ち方（data-hold。フリック）は、打ったあとも振り終わりの形のまま（手を戻さない）
 	const hold = ball.dataset.hold !== undefined;
-	return { apply, back, follow, contact: path.contact, at: path.at, home: hold ? follow : baseRig && mode === 'home' ? NEXT : REST, prepFrom: baseRig && mode === 'prep' ? HERE : REST, setup };
+	return { apply, back, follow, contact: path.contact, at: path.at, home: hold ? follow : baseRig && mode === 'home' ? NEXT : REST, prepFrom: baseRig && mode === 'prep' ? HERE : REST, setup, prepTo: undefined as Vec3 | undefined, palm: undefined as (() => [number, number]) | undefined };
 }
 /**
  * 決めのポーズで動かす道具: 構え（ready）→ 引き切り（back）→ 打つ瞬間（contact）→ 振り抜き（finish）→ 構え の角度のあいだを混ぜ、
@@ -431,8 +439,14 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	const fit = fitPoses(input, JSON.parse(ball.dataset.keyposes!) as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>);
 	const poses = fit.poses;
 	const contactFig = sideFigure({ ...input, angles: poses.contact, bodyBack: fit.bodyBack });
-	const order = [poses.contact, poses.back, poses.finish, poses.ready];
-	for (const a of ['x1', 'y1', 'x2', 'y2']) arm.dataset[a] ??= arm.getAttribute(a) ?? '0';
+	// 4 = 受ける形（catch。手で投げる球だけ）。球を待つ人は、構えからこの形へ移って受け（prepTo）、投げる手の初めにこの形から引き切りへ下がる
+	const catchPose = (poses as { catch?: PoseAngles }).catch;
+	const order = [poses.contact, poses.back, poses.finish, poses.ready, ...(catchPose ? [catchPose] : [])];
+	// 素手の人の左腕（.arm2）も、右腕と同じだけ手の先を動かす
+	const arm2 = arm.parentElement?.querySelector<SVGLineElement>('.arm2') ?? undefined;
+	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= el.getAttribute(a) ?? '0';
+	// 最後に描いた形の、面の真ん中（素手なら手のひらに乗った球の真ん中）。横から見た図の座標（運ぶ球を手に乗せて描くのに使う）
+	let lastFig: SideFigure = contactFig;
 	const len = ball.getTotalLength();
 	const a0 = ball.getPointAtLength(0);
 	const z = ball.getPointAtLength(Math.min(len, 3));
@@ -448,14 +462,22 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 		const leaving = Math.round(p[0]) === 3 && Math.round(q[0]) !== 3;
 		if (leaving && !restShape) restShape = snapshotGroup(side);
 		const fig = sideFigure({ ...input, angles: mixPose(at(p), at(q), t), bodyBack: fit.bodyBack });
+		lastFig = fig;
 		side.dataset.posed = '1';
 		renderSide(side, fig);
 		if (leaving && restShape) blendGroup(side, restShape, t);
 		// 上から見た図: 手が打つ瞬間より前に出たぶんだけ、パドルを打球の向きへ動かす
 		const fwd = (fig.hand.cy - contactFig.hand.cy) * Math.sign(uy || 1);
 		paddle.setAttribute('transform', fwd ? `translate(${ux * fwd} ${uy * fwd})` : '');
-		arm.setAttribute('x2', String(Number(arm.dataset.x2) + ux * fwd));
-		arm.setAttribute('y2', String(Number(arm.dataset.y2) + uy * fwd));
+		for (const el of [arm, arm2]) {
+			if (!el) continue;
+			el.setAttribute('x2', String(Number(el.dataset.x2) + ux * fwd));
+			el.setAttribute('y2', String(Number(el.dataset.y2) + uy * fwd));
+		}
+	};
+	const palm = (): [number, number] => {
+		const [x1, y1, x2, y2] = lastFig.face;
+		return [(x1 + x2) / 2, (y1 + y2) / 2];
 	};
 	// 振りを止める設定（SWING_SCALE = 0）では、打つ瞬間のポーズのまま動かさない
 	if (SWING_SCALE === 0) order.splice(0, 4, poses.contact, poses.contact, poses.contact, poses.contact);
@@ -463,7 +485,7 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	// 振り抜きの点は 1.5（四捨五入で 2 = 振り抜き）。道のりの比で、打つ瞬間が振りの 40% の所に来る（図の見方のカードと同じ）
 	const follow: Vec3 = [1.5, 0, 0];
 	const path = swingPath(back, follow);
-	return { apply, back, follow, contact: path.contact, at: path.at, home: [3, 0, 0] as Vec3, prepFrom: [3, 0, 0] as Vec3, setup: false };
+	return { apply, back, follow, contact: path.contact, at: path.at, home: [3, 0, 0] as Vec3, prepFrom: [3, 0, 0] as Vec3, setup: false, prepTo: catchPose ? ([4, 0, 0] as Vec3) : undefined, palm };
 }
 type Rig = NonNullable<ReturnType<typeof hitterRig>>;
 /** 手の位置の振り（shotSwing）だけで動かす打ち方か（決めのポーズ・3次元の振り・関節を軸に回す振りでない）。次の手の形に合わせる（hitterRig の base）のは、この打ち方だけ */
@@ -763,6 +785,9 @@ function setup(root: HTMLElement) {
 		// トラップの間だけ出す「トラップ」の文字
 		const trapLabels = [...frame.querySelectorAll<SVGTextElement>('[data-trap-label]')];
 		const setTrapLabels = (on: boolean) => trapLabels.forEach((t) => t.classList.toggle('on', on));
+		// 手で投げる球を受けた人の「受ける」の文字（受けた勢いを吸収している間だけ）
+		const carryLabels = [...frame.querySelectorAll<SVGTextElement>('[data-carry-label]')];
+		const setCarryLabels = (on: boolean) => carryLabels.forEach((t) => t.classList.toggle('on', on));
 		const setPreRings = (on: boolean) =>
 			preRings.forEach((m) => {
 				if (on && !m.classList.contains('on')) m.classList.add('on', ...(animate ? ['pop'] : []));
@@ -790,6 +815,11 @@ function setup(root: HTMLElement) {
 		};
 		/** 球 k の打つ前（手から落とす・トラップ）の位置と、地面までの落ち方 */
 		const preOf = (k: number) => {
+			// 手で投げる球（data-carry）: 打つ瞬間まで、球は投げる人の手に乗って動く（ボールの位置は毎こま手のひらから決める。carryAt）
+			if (balls[k]?.dataset.carry !== undefined) {
+				const st = ballAt(balls[k], 0);
+				return { carry: true, fx: st.x, fy: st.y, x: st.x, y: st.y, h0: st.h, dropMs: CARRY_MS, pop: true, fall: () => st.h };
+			}
 			const p = balls[k]?.dataset.pre?.split(',').map(Number);
 			if (!p) return undefined;
 			const th = balls[k].dataset.preFromH !== undefined ? Number(balls[k].dataset.preFromH) : undefined;
@@ -806,10 +836,12 @@ function setup(root: HTMLElement) {
 				dropMs: th !== undefined ? TRAP_DROP_MS : PRE_DROP_MS,
 				pop,
 				fall: pop ? popTo(th, TRAP_POP_FT, ballAt(balls[k], 0).h) : th !== undefined ? popArc(th, TRAP_POP_FT) : (u: number) => HAND_FT * (1 - u * u),
+				carry: false,
 			};
 		};
 		const reset = () => {
 			setTrapLabels(false);
+			setCarryLabels(false);
 			showMarks(animate ? -1 : 1);
 			balls.forEach((_, k) => setReveal(k, animate ? 0 : 1));
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
@@ -877,9 +909,11 @@ function setup(root: HTMLElement) {
 			const fb = i === frames.length - 1 && frames.length > 1 ? frames[0].querySelector<SVGPathElement>(`path[data-kind="ball"][data-hitter="${id}"]`) : null;
 			return fb && plainSwing(fb) ? frames[0].querySelector<SVGGElement>(`[data-side-player="${id}"]`) : undefined;
 		};
+		// 手で投げる球（data-carry）を投げる人: 手の初めは受ける形で、球を手に乗せたまま引き切りへ下がってから投げる（受ける形がある決めのポーズだけ）
+		const carried = (b: SVGPathElement) => b.dataset.carry !== undefined;
 		const rigs = balls.flatMap((b) => {
 			const r = hitterRig(frame, b, loopBase(b.dataset.hitter), 'home');
-			return r ? [Object.assign(r, { trap: trapped(b) })] : [];
+			return r ? [Object.assign(r, { trap: trapped(b), carry: carried(b) && !!r.prepTo, hitter: b.dataset.hitter })] : [];
 		});
 		const next = frames[i + 1];
 		// 走って下がる人（data-run）は、走る形のまま次の手へつなぐので、この手の後半で振りかぶらない
@@ -1007,7 +1041,8 @@ function setup(root: HTMLElement) {
 					if (prev) aim = [prev[0] + clamp(aim[0] - prev[0], maxStep), prev[1] + clamp(aim[1] - prev[1], maxStep)];
 					trackRot.set(id, aim);
 					const torso = aim[0] * w;
-					const armD = aim[1] * w;
+					// 素手の人（.bare。両手を体の前で合わせる）は、腕だけを肩で回さない（両腕が離れるため）。上体の向きだけでボールへ向ける
+					const armD = g.classList.contains('bare') ? 0 : aim[1] * w;
 					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
 					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
 					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
@@ -1057,7 +1092,15 @@ function setup(root: HTMLElement) {
 		};
 		// 動かす手は、振りかぶった形から始める（前の手の後半で振りかぶってある）
 		const AT_BALL: Vec3 = [0, 0, 0];
-		if (animate) rigs.forEach((r) => r.apply(r.trap ? AT_BALL : r.back));
+		if (animate) rigs.forEach((r) => r.apply(r.trap ? AT_BALL : r.carry ? r.prepTo! : r.back));
+		/** 運ぶ球 k の位置: 投げる人の手のひらに乗った所（横から見た図の手のひらから、高さと奥行きを決める。左右は打球の線の始まり） */
+		const carryAt = (k: number, start: BallPos): BallPos => {
+			const r = rigs.find((q) => q.carry && q.hitter === balls[k].dataset.hitter);
+			if (!r?.palm) return start;
+			const [px, py] = r.palm();
+			const sg = frame.querySelector(`[data-side-player="${balls[k].dataset.hitter}"]`);
+			return { x: start.x, y: py + translateOf(sg)[1], h: (px - sideX0) / sideK };
+		};
 		// パドルが打つ所を通る時刻（easeInOut で振るので、ease の逆で求める）
 		const hitDelay = rigs.length ? SWING_MS * easeInv(rigs[0].contact) : 0;
 		const drops = pres.flatMap((pr) => (pr ? [pr.dropMs] : []));
@@ -1082,14 +1125,19 @@ function setup(root: HTMLElement) {
 				rigs.forEach((r) => {
 					// トラップする人: 球を受けた形から、振り始めまでに振りかぶる
 					if (r.trap && elapsed < swingStart) r.apply(AT_BALL, r.back, easeInOut(Math.min(1, elapsed / Math.max(1, swingStart))));
+					// 手で投げる人: 受ける形から、球を手に乗せたまま引き切りへ下がり（受けた勢いを下半身で吸収する）、振り始めまで止まる
+					else if (r.carry && elapsed < swingStart) r.apply(r.prepTo!, r.back, easeInOut(Math.min(1, elapsed / Math.max(1, swingStart * CARRY_ABSORB))));
 					else swingAt(r, elapsed - swingStart);
 				});
 				setTrapLabels(true);
+				setCarryLabels(elapsed < swingStart * CARRY_ABSORB + 150);
 				setPreRings(elapsed >= dropMs && pres.some((pr) => pr && !pr.pop));
 				// 打つ前に弾ませる球（手から落とす・トラップ）は、球ごとに地面まで落ちて弾み、打点まで上がる
 				pres.forEach((pr, k) => {
 					const start = ballAt(balls[k], 0);
 					if (!pr) return drawBall(start, k);
+					// 手で投げる球: 手のひらに乗せて運ぶ
+					if (pr.carry) return drawBall(carryAt(k, start), k);
 					const rise = preMs - pr.dropMs;
 					if (pr.pop) {
 						// ボレーのトラップ: ポンと上げて、打つ高さまで落ちる（弾ませない）
@@ -1115,6 +1163,7 @@ function setup(root: HTMLElement) {
 			setPreRings(preMs > 0 && pres.some((pr) => pr && !pr.pop));
 			// 「トラップ」の文字は、打つまで残す
 			setTrapLabels(elapsed < hitAt + 150);
+			setCarryLabels(false);
 			// 振り: swingStart から振り、パドルが打つ所を通る瞬間（hitAt）にボールが飛び出す
 			const s = elapsed - swingStart;
 			rigs.forEach((r) => swingAt(r, s));
@@ -1125,7 +1174,8 @@ function setup(root: HTMLElement) {
 			preps.forEach((r) => {
 				const from = r.setup ? 0 : PREP_FROM;
 				const to = r.setup ? 0.35 : 1;
-				if (t > from) r.apply(r.prepFrom, r.back, easeInOut(Math.min(1, (t - from) / (to - from))));
+				// 手で投げる球を受ける人（prepTo）は、振りかぶらずに、受ける形へ移る
+				if (t > from) r.apply(r.prepFrom, r.prepTo ?? r.back, easeInOut(Math.min(1, (t - from) / (to - from))));
 			});
 			const eb = Math.sin((t * Math.PI) / 2); // ボール: 打った瞬間が速く、少しずつ減速する
 			showMarks(eb);
@@ -1171,7 +1221,7 @@ function setup(root: HTMLElement) {
 				drawTrace(1);
 				// ボールは消さずに、届いた位置に残す（次の手はそこから始まる）
 				balls.forEach((b, k) => drawBall(ballAt(b, 1), k));
-				preps.forEach((r) => r.apply(r.back));
+				preps.forEach((r) => r.apply(r.prepTo ?? r.back));
 				setScore(scoreOf(frame, 'scoreAfter'), false);
 				frame.querySelectorAll('[data-end], [data-win]').forEach((t) => t.classList.add('on'));
 				// 「〇 の勝ち」を出すときは、線の名前を薄くして重ならないようにする
@@ -1283,7 +1333,7 @@ function setup(root: HTMLElement) {
 			if (fade) balls.forEach((b) => (b.style.opacity = String(Math.max(0, 1 - (now - t0) / BALL_FADE_MS))));
 			holds0.forEach((r) => r.apply(r.follow, REST, e));
 			// 最後の手で打った人は、もう最初の手の止まった形にいる（hitterRig の mode 'home'）ので、そこから振りかぶる（REST は次の形の止まった形）
-			preps0.forEach((r, k) => r.apply(r.prepFrom === HERE && lastHitters.has(firstHitters[k]) ? REST : r.prepFrom, r.back, e));
+			preps0.forEach((r, k) => r.apply(r.prepFrom === HERE && lastHitters.has(firstHitters[k]) ? REST : r.prepFrom, r.prepTo ?? r.back, e));
 			if (t < 1) raf = requestAnimationFrame(tick);
 			else done();
 		};
@@ -1294,8 +1344,11 @@ function setup(root: HTMLElement) {
 	 * 手 i の前の間。ふつうは PAUSE_MS（1手ずつ区切ると、誰が何を打ったかを読み取りやすい）。
 	 * 手 i がトラップ（受けた球を面でポンと上げてから打つ）で始まるときは、受けた球の続きの動きなので、間を入れずに続ける
 	 */
-	const pauseBefore = (i: number) =>
-		frames[i]?.querySelector<SVGPathElement>('path[data-kind="ball"]')?.dataset.preFromH !== undefined ? 0 : PAUSE_MS;
+	const pauseBefore = (i: number) => {
+		const b = frames[i]?.querySelector<SVGPathElement>('path[data-kind="ball"]');
+		// 手で投げる球を受けて投げ返す手（data-carry="catch"）も、受けた球の続きの動きなので間を入れない
+		return b?.dataset.preFromH !== undefined || b?.dataset.carry === 'catch' ? 0 : PAUSE_MS;
+	};
 
 	function playFrom(i: number) {
 		show(i, true, () => {

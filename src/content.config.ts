@@ -37,8 +37,11 @@ const diagram = z.object({
 				y: z.number().optional(),
 				role: z.enum(keysOf<Role>(roleLabels)).default('practice'),
 				label: z.string().optional(),
-				/** パドルの構え: ready=体の前 / fh=フォア側 / bh=バック側 */
-				paddle: z.enum(['ready', 'fh', 'bh']).default('ready'),
+				/**
+				 * パドルの構え: ready=体の前 / fh=フォア側 / bh=バック側 / none=パドルを持たない（素手。書き手 2026-12-01: リセットキャッチボール）。
+				 * 素手の人は、上から見た図では両腕を体の前で合わせ、横から見た図でもパドルを描かない。手で投げる球（toss）だけを投げる
+				 */
+				paddle: z.enum(['ready', 'fh', 'bh', 'none']).default('ready'),
 				/** 向き。省略時はネット側（y<22 なら down、それ以外は up） */
 				facing: z.enum(['up', 'down']).optional(),
 				/** 左利きで描く（既定は右利き） */
@@ -207,7 +210,13 @@ const diagram = z.object({
 		const cycle = steps.map((n) => d.shots.filter((s) => (s.n ?? 0) === n));
 		base = Array.from({ length: 2 * d.rally + 1 }, (_, k) =>
 			cycle[k % cycle.length].map((s) =>
-				k === 0 && s.type !== 'move' ? { ...s, n: 1, feed: true, afterBounce: true, label: undefined } : { ...s, n: k + 1 },
+				// 手で投げる球（toss）の最初の1球は、手元で弾ませずに、手に乗せた球から投げ始める。2人とも同じ練習をするキャッチボールなので、
+				// 線の名前も「球出し（…）」にせず、ほかの手と同じ「手で投げる」にする（書き手 2026-12-01: リセットキャッチボール）
+				k === 0 && s.type === 'toss'
+					? { ...s, n: 1, feed: true, afterBounce: false, label: s.label ?? shotLabels.toss }
+					: k === 0 && s.type !== 'move'
+						? { ...s, n: 1, feed: true, afterBounce: true, label: undefined }
+						: { ...s, n: k + 1 },
 			),
 		).flat();
 	}
@@ -364,6 +373,20 @@ const diagram = z.object({
 			for (const p of players) [p.x, p.y] = start.get(p.id)!;
 		}
 		shots.push(...run.added);
+	}
+	// 素手の人（paddle: none）と手で投げる球（toss）: 手で投げる球は素手の人だけが投げ、素手の人は手で投げる球だけを投げる
+	// （パドルを持たないので、パドルで打つ打ち方は描けない。パドルを持った人の手投げの球出しは、dnk009 のように打ち方と fall で書く）
+	{
+		const bare = new Set(d.players.filter((p) => p.paddle === 'none').map((p) => p.id));
+		for (const s of shots) {
+			if (s.type === 'move' || typeof s.from !== 'string') continue;
+			if (s.type === 'toss' && !bare.has(s.from))
+				ctx.addIssue({ code: 'custom', message: `コート図: 手で投げる球（toss）は、パドルを持たない人（paddle: none）だけが投げる: ${s.from}` });
+			if (s.type !== 'toss' && bare.has(s.from))
+				ctx.addIssue({ code: 'custom', message: `コート図: パドルを持たない人（paddle: none）${s.from} は、手で投げる球（toss）だけを投げる（${s.type} は打てない）` });
+			if (s.type === 'toss' && s.afterBounce)
+				ctx.addIssue({ code: 'custom', message: `コート図: 手で投げる球（toss）は手に乗せた球から投げるので、afterBounce は書かない: ${s.from}` });
+		}
 	}
 	// 経由点（via）は、人の動き（move）で、人（ID）が動くときだけに書ける
 	for (const s of shots)

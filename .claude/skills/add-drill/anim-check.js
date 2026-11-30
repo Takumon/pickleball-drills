@@ -11,6 +11,8 @@
 //    新しい球を出す手に切り替わる瞬間、ループで消したボールを出し直すときは数えない。
 // 2. 打つ瞬間（横から見た図のボールが動き出したこま）: 打つ人のパドルの面の真ん中が、ボールから 0.7ft 以内にある。
 // 3. 打つ瞬間の面の向き: 面に垂直な向きと、ボールが飛び出す向きの差が 25° 以内。面の向きは、動き出す前と動き出したこまの面を、打つ瞬間の時刻に合わせて補って測る。
+//    素手の人（パドルを持たない。横から見た人に data-bare。手で投げる球）は面がないので、面の向きは測らない。2 は手のひら（手のひらに乗った球の真ん中を
+//    通る、見えない面の線 .side-paddle）で測る。手で投げる球は、手に乗せて運んでいた球が動き出したこま（受けた形から下がり始めたこま）で測る（2026-12-01）。
 // 時計: 測る図の時計（performance.now・requestAnimationFrame・setTimeout）を、測る側が進める時計に差し替え、1こまをいつもちょうど 1/60 秒にして、
 // 最初の手から動かし直して測る（2026-11-30）。前は本当の時計で測っていたので、ブラウザが重いとこまの間がのび（いくつも同時に測るときなど）、
 // 跳びや面の向きが測るたびに変わった（gam005 の派生形は3つ同時のときだけ「1こまで 3ft 跳んだ」、drv001 のフォアは 13° の面が 26° と出た）。
@@ -232,6 +234,7 @@
 								hitter,
 								type: path.dataset.type ?? '',
 								lateral: path.dataset.lateral !== undefined,
+								bare: g.dataset.bare !== undefined,
 								p0: prev.p,
 								p1: p,
 								dt1: dt,
@@ -260,8 +263,8 @@
 						let diff = Math.abs(((dir - line) * 180) / Math.PI) % 180;
 						diff = Math.abs(90 - diff);
 						// 3次元で動かす打ち方（data-lateral。フリック）は、横から見た線がパドルの軸（面の幅は描かない）なので、面の向きは測らない（2026-11-28）
-						if (opts.angles && !q.lateral) issues.push(`（参考）${q.where} ${q.hitter}（${q.type}）: 面の向きの差 ${diff.toFixed(1)}°${q.dbg ?? ''}`);
-						if (diff > 25 && !q.lateral) issues.push(`${q.where} ${q.hitter}（${q.type}）: 打つ瞬間の面の向きが、球の飛ぶ向きと ${diff.toFixed(0)}° ずれている`);
+						if (opts.angles && !q.lateral && !q.bare) issues.push(`（参考）${q.where} ${q.hitter}（${q.type}）: 面の向きの差 ${diff.toFixed(1)}°${q.dbg ?? ''}`);
+						if (diff > 25 && !q.lateral && !q.bare) issues.push(`${q.where} ${q.hitter}（${q.type}）: 打つ瞬間の面の向きが、球の飛ぶ向きと ${diff.toFixed(0)}° ずれている`);
 					}
 					ballPrev[key] = { p, still: movingD ? 0 : (prev?.still ?? 0) + 1, checked: movingD ? (prev?.checked ?? false) : false };
 				}

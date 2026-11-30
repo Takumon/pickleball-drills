@@ -17,6 +17,10 @@ interface Figure {
 	x: number;
 	y: number;
 	shoulder: Point;
+	/** 素手の人（paddle: none）の左肩。左腕を、ここから両手（hand）まで描く */
+	shoulder2?: Point;
+	/** 素手の人の左手（左腕の先） */
+	hand2?: Point;
 	hand: Point;
 	tip: Point;
 	/** 横から見た図で描くパドルの高さ（ft） */
@@ -71,6 +75,10 @@ interface Line {
 	shift?: Point;
 	/** ロブに下がる人: 後ろを向いて走り、最後に前足を踏み込んで前を向き直る（横から見た図） */
 	run?: boolean;
+	/** 手で投げる球: 投げる前に球を手に乗せて運ぶ（catch: 前の手で受けた球、new: 新しい球）。court-anim.ts の運ぶ球 */
+	carry?: 'catch' | 'new';
+	/** 受けた球を運ぶ人の体の真ん中（上から見た図）。「受ける」の文字をこの横（コートの真ん中の側）に出す（両手の横に出すと、線の名前と重なった） */
+	carryAt?: Point;
 }
 interface Props {
 	figures: Figure[];
@@ -401,6 +409,7 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 						data-run={animated && l.run ? '' : undefined}
 						data-fresh={animated && l.type !== 'move' && (l.feed || l.fresh || (l.pre && l.preFromH === undefined)) ? '' : undefined}
 						data-delay={animated && l.delay ? l.delay : undefined}
+						data-carry={animated && l.carry ? l.carry : undefined}
 						data-h={animated ? l.heights : undefined}
 					/>
 				</>
@@ -428,10 +437,13 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 
 	{
 		figures.map((p) => (
-			<g class:list={['player', `role-${p.role}`, { 'gloss-light': isLightFill(fillOf(p.role)) }]} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+			<g class:list={['player', `role-${p.role}`, { 'gloss-light': isLightFill(fillOf(p.role)), bare: p.paddle === 'none' }]} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
 				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
+					{/* 素手の人の左腕（右腕 .arm のあとに置く。スクリプトは最初の .arm を右腕として使う） */}
+					{p.shoulder2 && p.hand2 && <line class="arm arm2" x1={p.shoulder2[0]} y1={p.shoulder2[1]} x2={p.hand2[0]} y2={p.hand2[1]} />}
+					{/* 素手の人のパドルは描かない（.bare .paddle）。線は、打つ動き・ボールを指す動きの計算に使うので残す */}
 					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
@@ -493,6 +505,19 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 					l.preFromH !== undefined && (
 						<text class="trap-label" x={l.pre[0] + (l.pre[0] < COURT.width / 2 ? 2.6 : -2.6)} y={l.pre[1]} data-trap-label>
 							トラップ
+						</text>
+					),
+			)
+	}
+	{
+		/* 手で投げる球を受けた人（運ぶ球の catch）: 受けた球の勢いを下半身で吸収している間だけ、体の横に「受ける」と出す（トラップの文字と同じ出し方）。止まった図では出さない */
+		animated &&
+			lines.map(
+				(l) =>
+					l.carry === 'catch' &&
+					l.carryAt && (
+						<text class="trap-label" x={l.carryAt[0] + (l.carryAt[0] < COURT.width / 2 ? 3.6 : -3.6)} y={l.carryAt[1]} data-carry-label>
+							受ける
 						</text>
 					),
 			)
@@ -590,6 +615,7 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 						hand: p.paddle,
 						faceY: (p.hand[1] + p.tip[1]) / 2,
 						...(p.sideBack !== undefined ? { bodyBack: p.sideBack } : {}),
+						...(p.paddle === 'none' ? { bare: true } : {}),
 					};
 					const kp = sideKeyPose(p);
 					// 止まった形は構え（ready）。体の前後の位置は打つ瞬間のポーズに合わせる（動き出しで体が滑らないように）
@@ -611,7 +637,7 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 					const [gx1, gy1, gx2, gy2] = fig.grip;
 					const [px1, py1, px2, py2] = fig.face;
 					return (
-						<g class={`side-person role-${p.role}`} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
+						<g class:list={['side-person', `role-${p.role}`, { bare: p.paddle === 'none' }]} data-bare={p.paddle === 'none' ? '' : undefined} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
 							{/* スニーカー、足（足首〜ひざ〜股関節）、胴、首、頭、腕（肩〜ひじ〜手）、パドル */}
 							{/* 奥の足（走る・踏み込むときだけ手前の足と離れて見える） */}
 							<polygon class="side-shoe2" points={fig.shoe2} />

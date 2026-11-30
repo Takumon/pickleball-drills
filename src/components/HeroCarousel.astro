@@ -169,10 +169,23 @@ const { slides } = Astro.props;
 			},
 			{ passive: true },
 		);
-		window.addEventListener('resize', () => {
-			first = -1;
-			update();
-		});
+		// 並びが変わったら（ウィンドウの大きさの変更のほか、フォントの読み込みや図の大きさの変化でカードの幅が変わったときも）、
+		// 全部見えているカードを数え直す。並び（track）と各カードの大きさを見て、続けて変わっても1フレームに1回だけ数え直す
+		let layoutRaf = 0;
+		const relayout = () => {
+			if (layoutRaf) return;
+			layoutRaf = requestAnimationFrame(() => {
+				layoutRaf = 0;
+				first = -1;
+				update();
+			});
+		};
+		window.addEventListener('resize', relayout);
+		if ('ResizeObserver' in window) {
+			const ro = new ResizeObserver(relayout);
+			ro.observe(track);
+			slides.forEach((s) => ro.observe(s));
+		}
 		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
 		prev?.addEventListener('click', () => goTo(first - 1));
 		next?.addEventListener('click', () => goTo(first + 1));

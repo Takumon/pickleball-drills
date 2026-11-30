@@ -72,13 +72,19 @@ export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
 type PlaceDepth = keyof (typeof PLACE_DEPTHS)['far'];
 type PlaceLane = keyof typeof PLACE_LANES;
-const SPOT = new RegExp(
-	`^(near|far)-(${[...Object.keys(LANES), ...Object.keys(PLACE_LANES)].join('|')})-(${[...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)].join('|')})$`,
-);
+const spotRegExp = (lanes: string[], depths: string[]) => new RegExp(`^(near|far)-(${lanes.join('|')})-(${depths.join('|')})$`);
+/** 人の立ち位置（at・sidestep・動きや打球の行き先）に使える名前: LANES と DEPTHS だけ */
+const SPOT = spotRegExp(Object.keys(LANES), Object.keys(DEPTHS.far));
+/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）を足したもの */
+const PLACE_SPOT = spotRegExp([...Object.keys(LANES), ...Object.keys(PLACE_LANES)], [...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)]);
 
-/** 名前の付いた立ち位置（例: near-right-baseline）の座標。物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）も読む。名前でなければ undefined */
-export function spotPoint(name: string): [number, number] | undefined {
-	const m = name.match(SPOT);
+/**
+ * 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined。
+ * 物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）は、物を置く所を読むとき（place: true。コーンの置き場所）だけ読む。
+ * 人の立ち位置には使わない決まり（add-drill スキル）を、ここで守る（人の at や打球の to に書くと、人の立ち位置の名前ではないとしてビルドが止まる）
+ */
+export function spotPoint(name: string, { place = false }: { place?: boolean } = {}): [number, number] | undefined {
+	const m = name.match(place ? PLACE_SPOT : SPOT);
 	if (!m) return undefined;
 	const side = m[1] as Side;
 	const depth = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : PLACE_DEPTHS[side][m[3] as PlaceDepth];
@@ -96,6 +102,31 @@ export function spotPoint(name: string): [number, number] | undefined {
  * - tipRound: 頂点の角を丸める大きさ（頂点から辺の長さのこの割合の所までを曲線にする。書き手の指摘 2026-11-30: プラスチックのコーンの先は丸い）
  */
 export const CONE = { size: 1.1, stopBefore: 0.7, tipRound: 0.22 } as const;
+/**
+ * コーンを描く大きさの倍率（CONE.size に掛ける）。人の大きさ（playerR。ページの図で 1.3）に合わせて、共有のプレビュー画像では大きく描く。
+ * ただし、固めて置いたコーン（gam004 の、ラインをはさんでくっつけた組）が大きくして重ならないよう、いちばん近いコーンどうしの距離の
+ * 0.92 倍（ページの図で、くっつけた2つのコーンの幅と中心の間の比。1.1 / 1.2）までにとどめる。離して置いたコーン（vdk001）は今までどおり大きくする。
+ * 描く所（CourtFrame.astro）と、線の名前をコーンからよける所（Court.astro）の両方で使う
+ */
+export function coneScale(cones: readonly (readonly [number, number])[], playerR: number): number {
+	const gap = Math.min(Infinity, ...cones.flatMap((a, i) => cones.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+	return Math.min(playerR / 1.3, Math.max(1, (gap * 0.92) / CONE.size));
+}
+/**
+ * コーンの三角（上が頂点）の3つの角と、幅・高さ。三角の重心を置き場所に合わせる（上へ高さの 2/3、下へ 1/3。当たる球は、その手前の縁で止まる）。
+ * 描く形（CourtFrame.astro の coneGeom）と、線の名前との重なりを見る箱（Court.astro の coneBoxes）の両方で使う
+ */
+export function coneTriangle([x, y]: readonly [number, number], scale: number) {
+	const w = CONE.size * scale;
+	const h = CONE.size * scale;
+	return {
+		w,
+		h,
+		top: [x, y - (h * 2) / 3] as [number, number],
+		right: [x + w / 2, y + h / 3] as [number, number],
+		left: [x - w / 2, y + h / 3] as [number, number],
+	};
+}
 
 /**
  * ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29。The Dink・pickleball.com の記事の目安）。

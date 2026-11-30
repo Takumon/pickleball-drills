@@ -991,13 +991,14 @@ if (stillPanel) {
 					)
 				}
 				{/*
-				  * 操作はコマの番号（①②③）だけ。押すとその手へ移り、そこから動き続ける（court-anim.ts）。
-				  * 前へ・次へ・一時停止のボタンは置かない（書き手と決めた 2026-11-30: ほとんど使わないのに場所を取り、ごちゃっとして見えた）
+				  * 操作は、手の数で区切った横長のバー（コマのバー）だけ。区間を押すか、バーをなぞると、その手へ移り、そこから動き続ける（court-anim.ts）。
+				  * 番号は出さない（書き手の指摘 2026-11-30: 何番目の手かを話すことはあまりないので、番号の丸はいらない）。
+				  * 区間はボタンにして、読み上げでは「N手目から見る」と読む
 				  */}
-				<div class="anim-steps" role="group" aria-label="手を選ぶ">
-					{panels.map((pn, i) => (
+				<div class="anim-steps" role="group" aria-label="手を選ぶ" data-steps>
+					{panels.map((_, i) => (
 						<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目から見る`}>
-							{pn.n !== undefined ? circled(pn.n) : i + 1}
+							<span class="anim-step-bar" aria-hidden="true" />
 						</button>
 					))}
 				</div>

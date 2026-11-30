@@ -566,7 +566,12 @@ function setup(root: HTMLElement) {
 	const frames = [...root.querySelectorAll<SVGSVGElement>('svg.frame')];
 	// 横から見た人の止まった形を、動かす前に覚えておく（ホームポジションを毎コマこの形の上に重ねる）
 	frames.forEach((f) => f.querySelectorAll('[data-side-player]').forEach(keepBase));
+	// コマのバー（Court.astro）: 手ごとの区間（ボタン）。今の手の区間は、手の進み具合（--p: 0〜1）だけ満ちる
+	const steps = root.querySelector<HTMLElement>('[data-steps]');
 	const dots = [...root.querySelectorAll<HTMLElement>('[data-step-dot]')];
+	const fills = dots.map((d) => d.querySelector<HTMLElement>('.anim-step-bar'));
+	/** 今の手 i の区間を p まで満たす（前の手は満ちたまま、先の手は空） */
+	const fillTo = (i: number, p: number) => fills.forEach((f, k) => f?.style.setProperty('--p', String(k < i ? 1 : k > i ? 0 : p)));
 	// ゲーム形式の点の目盛り: 手の始まりは「前の点」、手が終わったら「後の点」へ印を動かす
 	const track = root.querySelector<HTMLElement>('[data-score-track]');
 	const marker = track?.querySelector<HTMLElement>('.score-marker');
@@ -578,7 +583,7 @@ function setup(root: HTMLElement) {
 	};
 	const scoreOf = (f: SVGSVGElement, k: 'scoreBefore' | 'scoreAfter') => (f.dataset[k] !== undefined ? Number(f.dataset[k]) : undefined);
 	let current = 0;
-	// 「視差効果を減らす」設定のときは自動再生せず、コマの番号で1手ずつ切り替えて静止した図を見せる
+	// 「視差効果を減らす」設定のときは自動再生せず、コマのバーで1手ずつ切り替えて静止した図を見せる
 	const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// 動かしてよいか。見る人が止める操作はない（書き手と決めた 2026-11-30: 止める必要はない）。
 	// false にするのは、トップページのカルーセルが端のカードを止めるとき（court-anim:pause）だけ
@@ -653,7 +658,13 @@ function setup(root: HTMLElement) {
 		});
 		current = i;
 		frames.forEach((f, k) => (f.style.display = k === i ? '' : 'none'));
-		dots.forEach((d, k) => d.classList.toggle('active', k === i));
+		dots.forEach((d, k) => {
+			d.classList.toggle('active', k === i);
+			if (k === i) d.setAttribute('aria-current', 'step');
+			else d.removeAttribute('aria-current');
+		});
+		// 動かす手は空から満たしていく。止まった図（視差効果を減らす設定）は、その手まで満ちた形で見せる
+		fillTo(i, animate ? 0 : 1);
 		const frame = frames[i];
 		// 点の目盛り: 動かす手は前の点から、止まった図は後の点を見せる
 		setScore(scoreOf(frames[i], animate ? 'scoreBefore' : 'scoreAfter'), true);
@@ -1055,9 +1066,13 @@ function setup(root: HTMLElement) {
 		// そのため振りは、打点に来る hitDelay 前から始める（弾んでいる間・落ちてくる間に振る）
 		const swingStart = Math.max(0, preMs - hitDelay);
 		const hitAt = swingStart + hitDelay;
+		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでの長いほう（tick が手を終える時刻）
+		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0);
+		const fill = fills[i];
 		const t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
+			fill?.style.setProperty('--p', String(Math.min(1, elapsed / Math.max(1, stepMs))));
 			// 横から見た人を止まった形に戻してから、打つ動きを描く（ホームポジションは最後に重ねる）
 			restoreSide();
 			if (preMs > 0 && elapsed < preMs) {
@@ -1147,6 +1162,7 @@ function setup(root: HTMLElement) {
 			// 振り抜いて元の構えに戻るまでは、手を終えない（途中で次の手に切り替わると、パドルが跳ぶため）
 			if (t < 1 || (rigs.length > 0 && s < SWING_MS + HOLD_MS + RETURN_MS)) raf = requestAnimationFrame(tick);
 			else {
+				fill?.style.setProperty('--p', '1');
 				balls.forEach((_, k) => setReveal(k, 1));
 				showMarks(1);
 				drawTrace(1);
@@ -1297,15 +1313,61 @@ function setup(root: HTMLElement) {
 	}
 
 	/**
-	 * コマの番号を押したら、その手へ移り、そこから動き続ける（止めない。書き手と決めた 2026-11-30）。
+	 * コマのバーの区間を押したら、その手へ移り、そこから動き続ける（止めない。書き手と決めた 2026-11-30）。
 	 * 「視差効果を減らす」設定では、その手の止まった図を見せる
 	 */
-	dots.forEach((d, k) =>
-		d.addEventListener('click', () => {
-			if (reduce) return show(k, false);
-			playing = true;
-			playFrom(k);
-		}),
+	const go = (k: number) => {
+		if (reduce) return show(k, false);
+		playing = true;
+		playFrom(k);
+	};
+	dots.forEach((d, k) => d.addEventListener('click', () => go(k)));
+	/*
+	 * バーを指やマウスでなぞると、なぞった区間の手へ移る。押してすぐ離したとき（タップ・クリック）は、上の click で移る
+	 * （読み上げやキーボードで押したときも click だけが来るので、移すのは click に任せる）。
+	 * 横に 6px 以上動かしたら、なぞる操作とみなして指を捕まえ、区間が変わるたびに移る。離したあとに来る click は捨てる（同じ手から始め直さないように）
+	 */
+	const stepAt = (x: number) => {
+		let k = dots.findIndex((d) => x < d.getBoundingClientRect().right);
+		if (k < 0) k = dots.length - 1;
+		return k;
+	};
+	let drag: { id: number; x: number; on: boolean; k: number } | undefined;
+	let swallowUntil = 0;
+	steps?.addEventListener('pointerdown', (e) => {
+		if (!e.isPrimary || e.button !== 0) return;
+		// 新しく押したら、前になぞった操作の click を捨てる決まりは終わり（なぞってすぐ押した区間へも移れるように）
+		swallowUntil = 0;
+		drag ={ id: e.pointerId, x: e.clientX, on: false, k: -1 };
+	});
+	steps?.addEventListener('pointermove', (e) => {
+		if (!drag || e.pointerId !== drag.id) return;
+		if (!drag.on) {
+			if (Math.abs(e.clientX - drag.x) < 6) return;
+			drag.on = true;
+			steps.setPointerCapture(e.pointerId);
+		}
+		const k = stepAt(e.clientX);
+		if (k === drag.k) return;
+		drag.k = k;
+		go(k);
+	});
+	const endDrag = (e: PointerEvent) => {
+		if (!drag || e.pointerId !== drag.id) return;
+		if (drag.on) swallowUntil = performance.now() + 400;
+		drag = undefined;
+	};
+	steps?.addEventListener('pointerup', endDrag);
+	steps?.addEventListener('pointercancel', endDrag);
+	steps?.addEventListener(
+		'click',
+		(e) => {
+			if (performance.now() > swallowUntil) return;
+			swallowUntil = 0;
+			e.stopPropagation();
+			e.preventDefault();
+		},
+		true,
 	);
 	/*
 	 * ほかのスクリプトから止める・動かす（トップページのカルーセルが、端だけ見えているカードを止めるのに使う）。

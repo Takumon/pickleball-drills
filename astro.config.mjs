@@ -19,6 +19,10 @@ const inWorktree = new URL('.', import.meta.url).pathname.includes('/.claude/wor
 export default defineConfig({
 	site: 'https://takumon.github.io',
 	base: '/pickleball-drills',
+	// 付け替えたドリルの古いページの URL（移り先には base も付ける。vdk001 は、カテゴリ vdk をなくして dnk013 になった。書き手 2026-12-01）
+	redirects: {
+		'/drills/vdk/vdk001': '/pickleball-drills/drills/dnk/dnk013',
+	},
 	vite: {
 		server: {
 			// エージェントの作業ツリー（.claude/worktrees/）は見張らない。そこでのビルドや設定の変更で、

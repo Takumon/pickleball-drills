@@ -2,14 +2,22 @@
 // 開発サーバーのどのページから実行してもよい。ドリルの一覧（/drills/ のページのリンク）を集め、
 // 各ドリルを画面の上に並べた小さな枠（iframe）で開き、アニメーションを1周（最後の手のあと最初の手に戻るまで）見ながら測る。
 // 調べたいドリルだけにするときは、最後の行の引数に ID を並べる（例: ['spd002', 'drp006']）。
+// 派生形（図を切り替えるもの）を測るときは、ID のあとに ?variant=キーを付ける（例: ['drv/drv001?variant=fh', 'vly001?variant=bh']。
+// カテゴリの付いたパスでも、ID だけでもよい）。?variant=* はそのドリルの全部の派生形。
+// 2つ目の引数に { variants: true } を渡すと、測るドリルの派生形をすべて測る（最初の図のほかに、ほかの派生形も1つずつ）。
 //
 // 測ること（docs/diagrams.md「アニメーション」「横から見た図」の決まり）:
 // 1. つながり: 1こま（約16ms）の動きが、ボール・人・パドルの先で 1.5ft、横から見た図の手・ひじで 1.2ft を超えない（スマッシュのパドルの先は1こまで約1.3ft 動く）。
-//    こまが飛んだとき（40ms 以上）、新しい球を出す手に切り替わる瞬間、ループで消したボールを出し直すときは数えない。
+//    新しい球を出す手に切り替わる瞬間、ループで消したボールを出し直すときは数えない。
 // 2. 打つ瞬間（横から見た図のボールが動き出したこま）: 打つ人のパドルの面の真ん中が、ボールから 0.7ft 以内にある。
 // 3. 打つ瞬間の面の向き: 面に垂直な向きと、ボールが飛び出す向きの差が 25° 以内。面の向きは、動き出す前と動き出したこまの面を、打つ瞬間の時刻に合わせて補って測る。
+// 時計: 測る図の時計（performance.now・requestAnimationFrame・setTimeout）を、測る側が進める時計に差し替え、1こまをいつもちょうど 1/60 秒にして、
+// 最初の手から動かし直して測る（2026-11-30）。前は本当の時計で測っていたので、ブラウザが重いとこまの間がのび（いくつも同時に測るときなど）、
+// 跳びや面の向きが測るたびに変わった（gam005 の派生形は3つ同時のときだけ「1こまで 3ft 跳んだ」、drv001 のフォアは 13° の面が 26° と出た）。
+// 今は何度測っても、同時にいくつ測っても同じ結果になる。2つ目の引数の speed（既定 4）は、画面の1こまのあいだに進める図のこまの数（大きいほど速く終わる）。
+// 2つ目の引数に angles: true を渡すと、外れていない打つ瞬間の面の向きの差も「（参考）」として出す。
 // 結果は、外れたドリルと場所の一覧。全部合っていれば「全部 OK」。
-(async (only = []) => {
+(async (only = [], opts = {}) => {
 	const base = location.pathname.split('/drills/')[0].replace(/\/$/, '').replace(/\/(legend|builder|menu).*$/, '');
 	const root = base.includes('/pickleball-drills') ? '/pickleball-drills' : base;
 	// ドリルの一覧: ドリル一覧のページ（/drills/）のリンクから集める
@@ -17,16 +25,86 @@
 	const res = await fetch(`${root}/drills/`).catch(() => undefined);
 	const html = res?.ok ? await res.text() : '';
 	for (const m of html.matchAll(/\/drills\/([a-z0-9]{3})\/([a-z0-9]{3}\d{3})\//g)) ids.add(`${m[1]}/${m[2]}`);
-	const list = [...ids].filter((p) => only.length === 0 || only.includes(p.split('/')[1])).sort();
+	// 測るもの: 'cat/id' か 'cat/id?variant=キー'
+	const wants = only.map((s) => {
+		const [p, q = ''] = s.split('?');
+		return { id: p.split('/').pop(), variant: new URLSearchParams(q).get('variant') ?? '' };
+	});
+	// ドリルの派生形のキー（図を切り替えるドリルだけ。最初に出る派生形を除く）
+	const variantsOf = async (p) => {
+		const h = await fetch(`${root}/drills/${p}/`).then((r) => (r.ok ? r.text() : ''), () => '');
+		const sw = h.match(/data-variant-switch[^>]*data-default="([^"]*)"/);
+		if (!sw) return [];
+		const keys = [...new Set([...h.matchAll(/role="tab" data-v="([^"]+)"/g)].map((m) => m[1]))];
+		return keys.filter((k) => k !== sw[1]);
+	};
+	const list = [];
+	for (const p of [...ids].sort()) {
+		const ws = wants.filter((w) => w.id === p.split('/')[1]);
+		if (only.length > 0 && ws.length === 0) continue;
+		const vs = only.length === 0 ? [''] : ws.map((w) => w.variant);
+		for (const v of vs) {
+			if (v === '*' || (v === '' && opts.variants)) {
+				list.push(p);
+				for (const k of await variantsOf(p)) list.push(`${p}?variant=${k}`);
+			} else list.push(v ? `${p}?variant=${v}` : p);
+		}
+	}
 	if (list.length === 0) return 'ドリルが見つからない';
 
+	const SPEED = Math.max(1, opts.speed ?? 4);
+	/**
+	 * 図（iframe）の時計を、測る側が進める時計に差し替える。step() で 1/60 秒進め、そのあいだに時刻が来た setTimeout と、
+	 * 予約された requestAnimationFrame を呼ぶ。差し替える前に予約されたもの（本当の時計の番号）は、本当の取り消しに回す
+	 */
+	const virtualClock = (win) => {
+		const real = { raf: win.requestAnimationFrame.bind(win), caf: win.cancelAnimationFrame.bind(win), st: win.setTimeout.bind(win), ct: win.clearTimeout.bind(win) };
+		let vt = win.performance.now();
+		let id = 1e9;
+		let rafs = new Map();
+		const timers = new Map();
+		win.performance.now = () => vt;
+		win.requestAnimationFrame = (cb) => (rafs.set(++id, cb), id);
+		win.cancelAnimationFrame = (i) => void (rafs.delete(i) || real.caf(i));
+		win.setTimeout = (cb, ms, ...args) => {
+			if (typeof cb !== 'function') return real.st(cb, ms);
+			timers.set(++id, { at: vt + Math.max(0, Number(ms) || 0), cb, args });
+			return id;
+		};
+		win.clearTimeout = (i) => void (timers.delete(i) || real.ct(i));
+		return {
+			now: () => vt,
+			realRaf: real.raf,
+			step() {
+				vt += 1000 / 60;
+				// 時刻が来た setTimeout を、時刻の順（同じなら予約の順）に呼ぶ。呼んだ中で予約された 0ms のものも、このこまで呼ぶ
+				for (;;) {
+					let next;
+					for (const e of timers) if (e[1].at <= vt && (!next || e[1].at < next[1].at)) next = e;
+					if (!next) break;
+					timers.delete(next[0]);
+					next[1].cb(...next[1].args);
+				}
+				const cbs = [...rafs.values()];
+				rafs = new Map();
+				for (const cb of cbs) cb(vt);
+				return vt;
+			},
+		};
+	};
 	// 1つのドリルを測る（iframe の中で）
 	const measure = (win) =>
 		new Promise((resolve) => {
 			const doc = win.document;
-			const anim = doc.querySelector('[data-court-anim]');
+			// 見えている図（派生形を切り替えるドリルは、選んでいる派生形の図。ほかの派生形の図は visibility: hidden で重ねてある）
+			const anim = [...doc.querySelectorAll('[data-court-anim]')].find((a) => a.offsetParent !== null && win.getComputedStyle(a).visibility !== 'hidden');
 			if (!anim) return resolve(['アニメーションの図がない']);
 			anim.scrollIntoView({ block: 'start' });
+			// 図の時計を差し替える: 先に止め（本当の時計で予約した次のこまを取り消す）、時計を差し替えてから、最初の手から動かし直す。
+			// ほかの図（ほかの派生形・もしもの場面）は止めておく（測る図だけを動かす）
+			for (const a of doc.querySelectorAll('[data-court-anim]')) a.dispatchEvent(new Event('court-anim:pause'));
+			const clock = virtualClock(win);
+			anim.dispatchEvent(new Event('court-anim:restart'));
 			const frames = [...anim.querySelectorAll('svg.frame')];
 			const issues = [];
 			const worst = {};
@@ -37,7 +115,7 @@
 			let prevFaces = {};
 			let prevFrameForBalls = -1;
 			let prevFrame = -1;
-			let prevT = win.performance.now();
+			let prevT = clock.now();
 			const t0 = prevT;
 			let seenLast = false;
 			let doneAt = Infinity;
@@ -56,7 +134,7 @@
 				prevT = now;
 				const fi = frames.findIndex((f) => f.style.display !== 'none');
 				const svg = frames[fi];
-				if (!svg) return resolve(['表示中の手がない']);
+				if (!svg) return resolve(['表示中の手がない']), false;
 				const fresh = fi !== prevFrame && !!svg.querySelector('path[data-kind="ball"][data-fresh]');
 				const where = `${fi + 1}手目`;
 				if (fi === frames.length - 1) seenLast = true;
@@ -98,8 +176,11 @@
 					if (elbow) put(`横の${id}のひじ`, pt(svg, elbow, num(elbow, 'cx'), num(elbow, 'cy')), 1.2, false);
 					if (pad) put(`横の${id}のパドルの先`, pt(svg, pad, num(pad, 'x2'), num(pad, 'y2')), 1.5, false);
 				}
-				// 横から見た図のボール: 止まっていたボールが、打つ高さ（data-h の最初）から動き出したこまを、打つ瞬間とみなす
+				// 横から見た図のボール: 前後（コートの奥行き）に止まっていたボールが、打つ高さ（data-h の最初）から前後に動き出したこまを、打つ瞬間とみなす
 				// （ループで戻る・新しい球を出し直すときの動き出しは、打つ高さからではないので数えない）。
+				// 上下の動きだけでは打つ瞬間にしない: 打つ前に弾ませる球（球出し・トラップ。data-pre）は、パドルの所で手から落とし（手の高さ 3ft）、
+				// 弾んで打つ高さまで上がってから前へ飛ぶ。前は、手から落とし始めたこまを打つ瞬間とみなすことがあり（ボレーの打つ高さ 3.2ft が手の高さに近いため）、
+				// 真下へ落ちる球と面の向きを比べて「57° ずれている」と出ていた（2026-11-30。drv001・vly002 の球出し）。今は弾んで上がった球を打つ瞬間を測る。
 				// 面の位置は、動き出す前のこまと動き出したこまの、球に近いほうで測る（1こまのあいだにもパドルは進むため）。面の向きは、2つのこまを打つ瞬間の時刻で補う
 				const paths = [...svg.querySelectorAll('path[data-kind="ball"]')];
 				const faces = {};
@@ -123,7 +204,9 @@
 					put(`横のボール${k}`, p, 1.5, fresh);
 					const prev = ballPrev[key];
 					const moving = prev && Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]) > 0.01;
-					if (prev && moving && prev.still >= 2 && !prev.checked) {
+					// 前後に動いたか（横から見た図の縦の向きが、コートの前後）
+					const movingD = prev && Math.abs(p[1] - prev.p[1]) > 0.01;
+					if (prev && movingD && prev.still >= 2 && !prev.checked) {
 						prev.checked = true;
 						const path = paths[Number(k)];
 						const hitter = path?.dataset.hitter;
@@ -172,24 +255,30 @@
 							const since = v > 0 ? Math.hypot(q.p1[0] - q.p0[0], q.p1[1] - q.p0[1]) / v : 0;
 							const u = dt < 40 && q.dt1 < 40 ? Math.max(0, Math.min(1, 1 - since / Math.max(1, q.dt1))) : 0.5;
 							line = l0 + d * u;
+							q.dbg = `（こまの間の面の回り ${((d * 180) / Math.PI).toFixed(1)}°、u ${u.toFixed(2)}、こま ${q.dt1.toFixed(0)}ms/${dt.toFixed(0)}ms）`;
 						}
 						let diff = Math.abs(((dir - line) * 180) / Math.PI) % 180;
 						diff = Math.abs(90 - diff);
 						// 3次元で動かす打ち方（data-lateral。フリック）は、横から見た線がパドルの軸（面の幅は描かない）なので、面の向きは測らない（2026-11-28）
+						if (opts.angles && !q.lateral) issues.push(`（参考）${q.where} ${q.hitter}（${q.type}）: 面の向きの差 ${diff.toFixed(1)}°${q.dbg ?? ''}`);
 						if (diff > 25 && !q.lateral) issues.push(`${q.where} ${q.hitter}（${q.type}）: 打つ瞬間の面の向きが、球の飛ぶ向きと ${diff.toFixed(0)}° ずれている`);
 					}
-					ballPrev[key] = { p, still: moving ? 0 : (prev?.still ?? 0) + 1, checked: moving ? (prev?.checked ?? false) : false };
+					ballPrev[key] = { p, still: movingD ? 0 : (prev?.still ?? 0) + 1, checked: movingD ? (prev?.checked ?? false) : false };
 				}
 				prevFaces = faces;
 				for (const k of Object.keys(next)) last[k] = next[k];
 				prevFrameForBalls = fi;
-				if (now < doneAt && now - t0 < 30000) win.requestAnimationFrame(tick);
-				else {
-					for (const k of Object.keys(worst)) if (!k.endsWith('@')) issues.push(`${worst[`${k}@`]} ${k}: 1こまで ${worst[k].toFixed(2)}ft 跳んだ`);
-					resolve([...new Set(issues)]);
-				}
+				if (now < doneAt && now - t0 < 60000) return true;
+				for (const k of Object.keys(worst)) if (!k.endsWith('@')) issues.push(`${worst[`${k}@`]} ${k}: 1こまで ${worst[k].toFixed(2)}ft 跳んだ`);
+				resolve([...new Set(issues)]);
+				return false;
 			};
-			win.requestAnimationFrame(tick);
+			// 画面の1こまごとに、図の時計を speed こま進め、こまごとに測る（図が動いたあとに測る）
+			const pump = () => {
+				for (let n = 0; n < SPEED; n++) if (!tick(clock.step())) return;
+				clock.realRaf(pump);
+			};
+			clock.realRaf(pump);
 		});
 
 	// 画面の上に枠を並べて、いくつかずつ同時に測る（画面に見えていないとアニメーションが止まるため、見える所に置く）
@@ -205,7 +294,8 @@
 			cell.appendChild(f);
 			box.appendChild(cell);
 			f.onload = () => setTimeout(() => measure(f.contentWindow).then((r) => (cell.remove(), resolve([p, r]))), 800);
-			f.src = `${root}/drills/${p}/`;
+			const [path, q] = p.split('?');
+			f.src = `${root}/drills/${path}/${q ? `?${q}` : ''}`;
 		});
 	const results = [];
 	// 同時に測る数。多いとこまの間がのびて、跳びや向きを正しく測れないことがある
@@ -216,6 +306,6 @@
 	for (const r of results) if (r[1].length > 0) r[1] = (await one(r[0]))[1];
 	box.remove();
 	const bad = results.map(([p, r]) => [p.split('/')[1], r]).filter(([, r]) => r.length > 0);
-	if (bad.length === 0) return `${results.length} ドリル: 全部 OK`;
-	return `${results.length} ドリル中 ${bad.length} で外れ:\n` + bad.map(([id, r]) => `${id}\n  ${r.join('\n  ')}`).join('\n');
+	if (bad.length === 0) return `${results.length} 図: 全部 OK`;
+	return `${results.length} 図中 ${bad.length} で外れ:\n` + bad.map(([id, r]) => `${id}\n  ${r.join('\n  ')}`).join('\n');
 })();

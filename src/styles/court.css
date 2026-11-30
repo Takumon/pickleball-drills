@@ -31,6 +31,13 @@
 	--paddle-face: #ffffff;
 	--side-paddle: #5e6d63;
 	--fence: #a9b3a5;
+	/*
+	 * コーン（書き手と決めた 2026-11-30）: 実物と同じオレンジ。キッチンの緑の上ではオレンジだけだと明るさの差が小さい（約2.5）ので、
+	 * 人と同じ濃いインクの縁を付けて形を見せる（縁とキッチンの差は約3.8）。光る色は、ボールに近い明るい黄色。コートと同じく、ライトとダークで変えない
+	 */
+	--cone: #ff9a3c;
+	--cone-edge: #10241a;
+	--cone-glow: #ffe08a;
 	/* コートの外（横から見た高さの帯）に描く線と文字。ページの背景の上で見えるように、ライトとダークで変える */
 	--side-ink: #5e6d63;
 	/* 横から見た図の腕と手（肌の色）。パドルの大きさと見比べられるように、体とは別の色にする */
@@ -349,6 +356,47 @@
 }
 .court .fence rect {
 	fill: var(--fence);
+}
+/* コーン: 小さなオレンジの三角。球が当たったコーンは、球が着いた瞬間に大きく光ってから、うすく光ったまま残る */
+.court .cone-body {
+	fill: var(--cone);
+	stroke: var(--cone-edge);
+	stroke-width: 0.16;
+	stroke-linejoin: round;
+}
+.court .cone-glow {
+	fill: var(--cone-glow);
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.court .cone.on .cone-glow {
+	opacity: 0.45;
+}
+.court .cone.pop .cone-glow {
+	animation: cone-flash 0.7s ease-out;
+}
+.court .cone.pop .cone-body {
+	animation: cone-body-flash 0.7s ease-out;
+}
+@keyframes cone-flash {
+	0% {
+		opacity: 0;
+		transform: scale(0.5);
+	}
+	30% {
+		opacity: 1;
+		transform: scale(1.6);
+	}
+	100% {
+		opacity: 0.45;
+		transform: scale(1);
+	}
+}
+@keyframes cone-body-flash {
+	30% {
+		fill: var(--cone-glow);
+	}
 }
 .court .bounce {
 	fill: none;

@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { COURT, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
 import { fitPoses } from '../lib/side-render';
@@ -76,6 +76,8 @@ interface Props {
 	viewBox: string;
 	zones: ZoneName[];
 	fences?: [Point, Point][];
+	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
+	cones?: { pt: Point; hitAt?: number }[];
 	uid: string;
 	playerR: number;
 	title: string;
@@ -95,7 +97,7 @@ interface Props {
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
 const NET_FT = 2.9;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
@@ -139,6 +141,22 @@ const FENCE_POST_GAP = 1.6;
 const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 const isSub = (t: string) => t === 'move';
+/**
+ * コーンの三角（上が頂点）。人の大きさ（playerR）に合わせて、共有のプレビュー画像では大きく描く。
+ * 三角の重心を置き場所に合わせる（当たる球は、その手前の縁で止まる。Court.astro の lineOf）
+ */
+const coneScale = playerR / 1.3;
+const conePoints = ([x, y]: Point) => {
+	const w = CONE.size * coneScale;
+	const h = CONE.size * coneScale;
+	return [
+		[x, y - (h * 2) / 3],
+		[x + w / 2, y + h / 3],
+		[x - w / 2, y + h / 3],
+	]
+		.map((p) => p.map((v) => Math.round(v * 100) / 100).join(','))
+		.join(' ');
+};
 ---
 
 <svg
@@ -279,6 +297,16 @@ const isSub = (t: string) => t === 'move';
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
 				</text>
+			</g>
+		))
+	}
+
+	{
+		/* コーン: 人（パドル）より上、線の名前・ボールより下に描く。地面に置く物だが、人のパドルの下に描くと、ディンクの打ち合いで外へ寄った人のパドルに隠れたため（gam004）。球が当たるコーンは、球が着いた瞬間に光る（court-anim.ts の showMarks） */
+		cones.map((c) => (
+			<g class:list={['cone', { on: !animated && c.hitAt !== undefined }]} data-cone-hit={c.hitAt !== undefined ? '' : undefined} data-at={c.hitAt}>
+				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneScale * 1.15} />
+				<polygon class="cone-body" points={conePoints(c.pt)} />
 			</g>
 		))
 	}

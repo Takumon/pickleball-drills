@@ -19,23 +19,48 @@ export const TRAN = { top: 7.5, bottom: 36.5 } as const;
  *   kitchenTran = キッチンラインとトランの間（スマッシュの落とし先など）、
  *   kitchenBack = キッチンラインから少し下がった位置（サイドステップで後ろに下がって取るときなど）。
  * - leftInner / rightInner は、レーンの真ん中から少しセンターライン寄り（ボレーを待つ基本の位置など）。
+ * - center はセンターラインの延長の上（コートの左右の真ん中。キッチンの真ん中に置くコーンなど）。
  */
-export const LANES = { leftSide: 1.5, leftOuter: 3, left: 5, leftInner: 7, leftCenter: 8.5, rightCenter: 11.5, rightInner: 13, right: 15, rightOuter: 17, rightSide: 18.5 } as const;
+export const LANES = { leftSide: 1.5, leftOuter: 3, left: 5, leftInner: 7, leftCenter: 8.5, center: 10, rightCenter: 11.5, rightInner: 13, right: 15, rightOuter: 17, rightSide: 18.5 } as const;
 export const DEPTHS = {
 	far: { kitchen: 14, inKitchen: 16.5, netSide: 19, kitchenBack: 12.5, kitchenTran: 11.25, tran: TRAN.top, baseline: -2.5 },
 	near: { kitchen: 30, inKitchen: 27.5, netSide: 25, kitchenBack: 31.5, kitchenTran: 32.75, tran: TRAN.bottom, baseline: 46.5 },
 } as const;
+/**
+ * 物（コーンなど）を置くための深さ。名前の書き方は立ち位置と同じ（例: near-leftSide-kitchenEdge）で、spotPoint が DEPTHS と一緒に読む。
+ * 人が立つ深さ（DEPTHS）とは分けておく（人が立つ深さには、横から見た図のホームポジションの場所が決まっている。lib/side-figure.ts）。
+ * - kitchenEdge: キッチンの中、キッチンラインから約30cm（1ft）ネット側（書き手と決めた 2026-11-30。ボレーディンクの練習で、
+ *   キッチンラインの少し手前に置くコーン。vdk001・gam004）
+ */
+export const PLACE_DEPTHS = {
+	far: { kitchenEdge: COURT.net - COURT.kitchen + 1 },
+	near: { kitchenEdge: COURT.net + COURT.kitchen - 1 },
+} as const;
 export type Side = keyof typeof DEPTHS;
 export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
-const SPOT = /^(near|far)-(leftSide|leftOuter|left|leftInner|leftCenter|rightCenter|rightInner|right|rightOuter|rightSide)-(kitchenBack|kitchenTran|inKitchen|netSide|kitchen|tran|baseline)$/;
+type PlaceDepth = keyof (typeof PLACE_DEPTHS)['far'];
+const SPOT = /^(near|far)-(leftSide|leftOuter|left|leftInner|leftCenter|center|rightCenter|rightInner|right|rightOuter|rightSide)-(kitchenBack|kitchenTran|inKitchen|kitchenEdge|netSide|kitchen|tran|baseline)$/;
 
-/** 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined */
+/** 名前の付いた立ち位置（例: near-right-baseline）の座標。物を置く深さ（PLACE_DEPTHS）も読む。名前でなければ undefined */
 export function spotPoint(name: string): [number, number] | undefined {
 	const m = name.match(SPOT);
 	if (!m) return undefined;
-	return [LANES[m[2] as Lane], DEPTHS[m[1] as Side][m[3] as Depth]];
+	const side = m[1] as Side;
+	const depth = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : PLACE_DEPTHS[side][m[3] as PlaceDepth];
+	return [LANES[m[2] as Lane], depth];
 }
+
+/**
+ * コーン（書き手と決めた 2026-11-30）: 図のデータの `cones: [位置の名前, …]` に置く的。上から見た図に小さなオレンジの三角で描き、
+ * 横から見た図には描かない。打球の行き先に `to: cone.1`（1から数えて何番目のコーンか）と書くと、球はコーンの上で止まり
+ * （弾む印もコーンの所）、球が着いた瞬間にコーンが一瞬光る。当たった球の勝ち負けは打球の point で書く（当てた人の得点）。
+ * - size: 三角の底辺と高さ（ft）。人（半径 1.3）やボールより小さく、キッチンの中で見つけられる大きさ
+ * - labelClear: 線の名前をコーンからどれだけ離すか（ft。コーンの中心から名前の中心まで）
+ * - stopBefore: 当たる球を、コーンの中心からどれだけ手前（打った人の側）で止めるか（ft）。中心で止めると、ボール（地面で半径約 0.6）が
+ *   コーンをほとんど隠し、当たった瞬間にコーンが見えなかったため、コーンの手前の縁に触れる所で止める
+ */
+export const CONE = { size: 1.1, labelClear: 1.5, stopBefore: 0.7 } as const;
 
 /**
  * ディンクの打ち合いの立ち位置（書き手と決めた 2026-11-29。The Dink・pickleball.com の記事の目安）。

@@ -98,6 +98,11 @@ const diagram = z.object({
 	fence: z.string().optional(),
 	/** 決まりに当てはまらない柵を、[[x1, y1], [x2, y2]] の線分で直接書くとき */
 	fences: z.array(z.tuple([point, point])).default([]),
+	/**
+	 * コート上に置くコーン（書き手と決めた 2026-11-30）: 置き場所を立ち位置と同じ位置の名前で書く（例: near-leftSide-kitchenEdge）。
+	 * 座標は書かない。打球の to に cone.1（1から数えて何番目のコーンか）と書くと、その球はコーンに当たる（config/court.ts の CONE）
+	 */
+	cones: z.array(z.string()).default([]),
 	/** auto=使っている範囲だけ縦に切り出す / full=コート全体 */
 	crop: z.enum(['auto', 'full']).default('auto'),
 	caption: z.string().optional(),
@@ -131,6 +136,16 @@ const diagram = z.object({
 	// 名前で書いた位置（立ち位置・柵・着地点）を、config/court.ts の決まりで座標にする
 	const fence = d.fence ? fenceGeometry(d.fence) : undefined;
 	const ids = new Set(d.players.map((p) => p.id));
+	const cones = d.cones.map((name) => {
+		const pt = spotPoint(name);
+		if (!pt) ctx.addIssue({ code: 'custom', message: `コート図: コーン "${name}" は位置の名前ではない（例: near-leftSide-kitchenEdge）` });
+		return pt ?? ([0, 0] as [number, number]);
+	});
+	/** 打球の行き先がコーン（cone.1 など）なら、0 から数えた番号 */
+	const coneOf = (ref: string | [number, number]): number | undefined => {
+		const m = typeof ref === 'string' ? ref.match(/^cone\.(\d+)$/) : null;
+		return m ? Number(m[1]) - 1 : undefined;
+	};
 	const players = d.players.map((p) => {
 		const spot = p.at ? spotPoint(p.at) : undefined;
 		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は位置の名前ではない（例: near-right-baseline）` });
@@ -142,6 +157,12 @@ const diagram = z.object({
 		if (ref === 'fence.corner' || ref === 'fence.inside') {
 			if (!fence) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには fence を書く` });
 			return fence ? fence.targets[ref === 'fence.corner' ? 'corner' : 'inside'] : [0, 0];
+		}
+		// コーンに当てる（例: cone.1）。球はコーンの所で止まる
+		const cone = coneOf(ref);
+		if (cone !== undefined) {
+			if (!cones[cone]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} のコーンがない（cones に ${cone + 1} 個以上書く）` });
+			return cones[cone] ?? [0, 0];
 		}
 		// 受ける人の手前に落とす（例: A.front）
 		const front = ref.match(/^(\w+)\.front$/);
@@ -328,8 +349,10 @@ const diagram = z.object({
 	return {
 		...d,
 		players,
-		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to) })),
+		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
+		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to), cone: coneOf(s.to) })),
 		fences: [...(fence?.segments ?? []), ...d.fences],
+		cones,
 	};
 });
 export type Diagram = z.infer<typeof diagram>;

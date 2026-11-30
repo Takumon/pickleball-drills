@@ -38,6 +38,8 @@ const PLACE_GAP = 0.6;
  *   キッチンラインの少し手前に置くコーン。vdk001）
  * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
  *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
+ * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
+ * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
  */
 export const PLACE_DEPTHS = {
 	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },

@@ -44,16 +44,27 @@ export const PLACE_DEPTHS = {
 	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP },
 } as const;
 /**
+ * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。
+ * 守る範囲は、サイドラインからセンターラインをこの幅だけ越えた所まで（コートの外は含めない。書き手 2026-11-30）。
+ * 範囲の両端にはコーンを置いて示す（塗らない。書き手の指摘 2026-11-30）。越えた側の端が PLACE_LANES の centerOverLeft・centerOverRight。
+ * 越えた所で受ける人の立ち位置は、LANES の leftCenter・rightCenter（センターラインから 1.5ft。端のコーンの少し内側）
+ */
+export const HALF_OVER_FT = 2;
+/**
  * 物（コーンなど）を置くためのレーン。人の立ち位置のレーン（LANES）とは分けておく（LANES は人の寄りの幅などの目安で、
  * ラインにくっつける置き場所とは意味が違うため）。名前の書き方は LANES と同じで、spotPoint が LANES と一緒に読む。
  * - leftSideLine / rightSideLine: 左右のサイドラインのすぐ内（キッチンラインと合わせて、コートの四隅に置くコーン）
  * - centerLineLeft / centerLineRight: センターライン（の延長）のすぐ左とすぐ右（2つを並べて、センターラインをはさんで置くコーン）
  * どれもラインから PLACE_GAP 離す（書き手 2026-11-30。gam004）
+ * - centerOverLeft / centerOverRight: センターラインを左・右へ HALF_OVER_FT（約60cm）越えた所。半面より少し広い範囲を守る練習で、
+ *   守る範囲の、センターラインを越えた側の端に置くコーン（書き手の指摘 2026-11-30。dnk012）
  */
 export const PLACE_LANES = {
 	leftSideLine: PLACE_GAP,
+	centerOverLeft: COURT.width / 2 - HALF_OVER_FT,
 	centerLineLeft: COURT.width / 2 - PLACE_GAP,
 	centerLineRight: COURT.width / 2 + PLACE_GAP,
+	centerOverRight: COURT.width / 2 + HALF_OVER_FT,
 	rightSideLine: COURT.width - PLACE_GAP,
 } as const;
 export type Side = keyof typeof DEPTHS;
@@ -382,13 +393,7 @@ export function animMs(type: ShotType, distanceFt: number): number {
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }
 
-/**
- * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。
- * 守る範囲は、サイドラインからセンターラインをこの幅だけ越えた所まで（コートの外は含めない。書き手 2026-11-30）。
- * 越えた所で受ける人の立ち位置は、LANES の leftCenter・rightCenter（センターラインから 1.5ft）
- */
-export const HALF_OVER_FT = 2;
-/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]）。left-bottom-over・right-bottom-over は、手前の半面をセンターラインの向こうへ HALF_OVER_FT 広げた範囲 */
+/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]） */
 export const zoneRects = {
 	left: [0, 0, 10, 44],
 	right: [10, 0, 10, 44],
@@ -398,8 +403,6 @@ export const zoneRects = {
 	'right-top': [10, 0, 10, 22],
 	'left-bottom': [0, 22, 10, 22],
 	'right-bottom': [10, 22, 10, 22],
-	'left-bottom-over': [0, 22, 10 + HALF_OVER_FT, 22],
-	'right-bottom-over': [10 - HALF_OVER_FT, 22, 10 + HALF_OVER_FT, 22],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type ZoneName = keyof typeof zoneRects;
 

@@ -161,6 +161,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
  * 線の長さに沿って区切った高さ（ft）の列にする。script 側で、影を線の上に、ボールを高さの分だけ浮かせて大きく描く。高さの段階と既定値は config/court.ts の heightLevels・shotHeights。
  */
 const ft = (l: HeightLevel) => heightLevels[l].ft;
+/** 柔らかく落とす弧（ディンクの仲間）で、受ける高さがこれ以上（ネットの白帯の高さ以上）なら、山をネットの上に置く（heightFn の arc） */
+const SOFT_NET_PEAK_RECV_FT = ft('tape');
 // ブロックボレーはパドルを立てて取るので、腰より低い球には使わない（書き手と決めた規則）。
 // 低い球にパドルを立てると、手を球より下に置くため、深くしゃがみ込んだ形になる。低い球はリセットなど、ヘッドを下げて取る打ち方にする
 // ドロップは腰より下の球を下から上へ運ぶ打ち方なので、腰より上の球には使わない（書き手と決めた規則: 腰より上のドロップはない）
@@ -246,6 +248,10 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: numb
 		// 浮いた球（山をディンクの山より高く指定した球）は、ネットの上で山になる。ネットの上で決めた低さまで下げると、
 		// 打つ人の側で大きく上がって下がる、ありえない弧になる（書き手の指摘「ディンクの軌道が変」2026-11-28）
 		if (p > ft('dinkArc') + 0.01 && netU !== undefined && netU > 0 && netU < 1) tp = netU;
+		// 受ける人がネットのすぐそば（netSide など）で、白帯より上の高い所で取る球は、ネットの上で山になる（書き手の指摘 2026-11-30。dnk012）。
+		// 受ける高さが白帯より上だと、下の式（ネットの上で決めた低さまで下げる）では山が打つ人の側に寄り、
+		// 球が打つ人の前で急に上がって、ネットの手前から下がり始める
+		else if (hb >= SOFT_NET_PEAK_RECV_FT && netU !== undefined && netU > 0 && netU < 1) tp = netU;
 		else if (netU !== undefined && netU > 0 && netU < 1) {
 			const need = Math.min(p, ft('tape') + SOFT_ARC.netClearFt);
 			const r = Math.sqrt((p - need) / (p - hb));

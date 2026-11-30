@@ -1,0 +1,304 @@
+---
+/**
+ * トップページの緑の帯の、動く図のカルーセル（書き手と決めた 2026-11-30）。
+ * - カードを横に並べ、指でめくる（CSS の scroll-snap。1枚ずつ止まる）。1枚目の右端に2枚目を少し見せて、めくれることを説明なしで伝える。
+ * - 下の点（●○○）で今が何枚目かを見せ、点を押すとその図へ移る。自動ではめくらない。
+ * - 動かすのは、いま正面にある1枚だけ。ほかの図は止めておく（スマホが重くならないように）。
+ *   止めるのも動かすのも図の一時停止のボタンをスクリプトで押して行う（court-anim.ts は変えない）。
+ *   見る人が自分で止めた図は、めくって戻っても止めたままにする。
+ * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
+ */
+import Court from './Court.astro';
+import type { Diagram } from '../content.config';
+
+interface Props {
+	slides: { id: string; title: string; category: string; url: string; diagram: Diagram }[];
+}
+const { slides } = Astro.props;
+---
+
+<div class="carousel" data-carousel role="region" aria-roledescription="カルーセル" aria-label="動く図の見本">
+	<div class="track" data-carousel-track>
+		{
+			slides.map((s, i) => (
+				<div class="slide" role="group" aria-roledescription="スライド" aria-label={`${i + 1}枚目（全${slides.length}枚）`}>
+					<a class="slide-head" href={s.url}>
+						<span class="cat">{s.category}</span>
+						<span class="name">
+							{s.title}
+							<span class="arrow" aria-hidden="true">
+								→
+							</span>
+						</span>
+					</a>
+					<div class="slide-court">
+						<Court diagram={s.diagram} title={s.title} />
+					</div>
+				</div>
+			))
+		}
+	</div>
+	<div class="dots">
+		{
+			slides.map((s, i) => (
+				<button type="button" class="dot" data-carousel-dot={i} aria-label={`${i + 1}枚目の図（${s.title}）を見る`} aria-current={i === 0 ? 'true' : undefined} />
+			))
+		}
+	</div>
+</div>
+
+<script>
+	import { setupCourtAnimations } from '../scripts/court-anim';
+
+	document.querySelectorAll<HTMLElement>('[data-carousel]').forEach(init);
+
+	function init(root: HTMLElement) {
+		const track = root.querySelector<HTMLElement>('[data-carousel-track]')!;
+		const slides = [...track.children] as HTMLElement[];
+		const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-carousel-dot]')];
+		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）
+		setupCourtAnimations(track);
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
+		const toggleOf = (a: HTMLElement) => a.querySelector<HTMLButtonElement>('[data-act="toggle"]');
+		// court-anim.ts は、止めているとき一時停止のボタンに paused を付ける
+		const playing = (a: HTMLElement) => !toggleOf(a)?.classList.contains('paused');
+		// こちらで止めた図（正面に戻ったら動かす）。見る人が自分で止めた図は入れない
+		const autoPaused = new Set<HTMLElement>();
+		let active = -1;
+
+		/** いま正面にあるカードの番号（左端が止まる位置に近いカード） */
+		const indexNow = () => {
+			const step = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 0;
+			if (step <= 0) return 0;
+			return Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / step)));
+		};
+
+		/** 正面の1枚だけを動かし、ほかは止める */
+		const applyPlayback = () => {
+			if (reduce) return;
+			anims.forEach((a, k) => {
+				const btn = a && toggleOf(a);
+				if (!a || !btn) return;
+				if (k === active) {
+					if (autoPaused.delete(a) && !playing(a)) btn.click();
+				} else if (playing(a)) {
+					btn.click();
+					autoPaused.add(a);
+				}
+			});
+		};
+
+		let settle = 0;
+		const update = (immediate = false) => {
+			const i = indexNow();
+			if (i !== active) {
+				active = i;
+				dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+			}
+			// 動かす図を替えるのは、めくり終えてから（点で遠くへ飛ぶとき、途中の図を動かしたり止めたりしない）
+			clearTimeout(settle);
+			if (immediate) applyPlayback();
+			else settle = window.setTimeout(applyPlayback, 150);
+		};
+
+		const goTo = (k: number) => {
+			track.scrollTo({ left: slides[k].offsetLeft - slides[0].offsetLeft, behavior: reduce ? 'auto' : 'smooth' });
+		};
+
+		let raf = 0;
+		track.addEventListener(
+			'scroll',
+			() => {
+				cancelAnimationFrame(raf);
+				raf = requestAnimationFrame(() => update());
+			},
+			{ passive: true },
+		);
+		window.addEventListener('resize', () => update());
+		dots.forEach((d, k) => d.addEventListener('click', () => goTo(k)));
+		// 端に少し見えているカードを押したら、そのカードへめくる（中のボタンやリンクは、正面に来てから使う）
+		slides.forEach((s, k) =>
+			s.addEventListener(
+				'click',
+				(e) => {
+					// 図を止める・動かすためにスクリプトが押す一時停止のボタン（isTrusted でない）は、そのまま通す
+					if (k === active || !e.isTrusted) return;
+					e.preventDefault();
+					e.stopPropagation();
+					goTo(k);
+				},
+				true,
+			),
+		);
+		update(true);
+	}
+</script>
+
+<style>
+	/*
+	 * 帯はライト・ダークのどちらでも深い緑なので、中の操作ボタンと点の目盛り（court.css が Starlight の色を使う）は、
+	 * いつもダークの色で描く
+	 */
+	.carousel {
+		--sl-color-white: #f4f1e6;
+		--sl-color-gray-2: #c2c9bd;
+		--sl-color-gray-3: #8d978b;
+		--sl-color-gray-4: #5b665a;
+		--sl-color-gray-5: #3a4539;
+		--sl-color-gray-6: #24302a;
+		--sl-color-text-accent: #c6df4a;
+		/* カードの幅は、見える幅からこの分を引いた幅。次のカードが右端に少し見える */
+		--peek: 1.5rem;
+		--gap: 0.75rem;
+		/* 図の高さの上限。縦長の図（コートの全面を使うドロップやロブ）だけが縮み、カードの高さがそろう */
+		--court-max: min(60vh, 18.75rem);
+		min-width: 0;
+		color: #f4f1e6;
+	}
+	.track {
+		position: relative;
+		display: flex;
+		gap: var(--gap);
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+	}
+	.track::-webkit-scrollbar {
+		display: none;
+	}
+	.slide {
+		flex: 0 0 calc(100% - var(--peek));
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		margin: 0;
+		scroll-snap-align: start;
+		/* 勢いよくめくっても、1枚ずつ止まる */
+		scroll-snap-stop: always;
+	}
+	.slide-head {
+		display: block;
+		margin: 0 0 0.6rem;
+		padding-inline: 0.25rem;
+		text-decoration: none;
+		color: inherit;
+		line-height: 1.35;
+	}
+	.slide-head .cat {
+		display: block;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: #c6df4a;
+	}
+	.slide-head .name {
+		display: block;
+		margin-top: 0.1rem;
+		font-size: var(--sl-text-base);
+		font-weight: 700;
+		color: #f4f1e6;
+	}
+	.slide-head .arrow {
+		display: inline-block;
+		margin-left: 0.3em;
+		color: #c6df4a;
+		transition: transform 0.15s ease;
+	}
+	.slide-head:hover .name {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.slide-head:hover .arrow {
+		transform: translateX(3px);
+	}
+	/* 図の高さが違うカードでも、操作ボタンの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	.slide-court {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		margin: 0;
+	}
+	.slide-court :global(.court),
+	.slide-court :global(.court .anim) {
+		margin-block: 0;
+		width: 100%;
+	}
+	.slide-court :global(.court .anim svg.court-svg) {
+		max-height: var(--court-max);
+	}
+	/* コマ番号（.anim-step）は番号の文字だけを見せるボタンなので、背景と枠は付けない */
+	.slide-court :global(.anim-controls button:not(.anim-step)) {
+		background: rgba(244, 241, 230, 0.12);
+		border-color: rgba(244, 241, 230, 0.25);
+		color: #f4f1e6;
+	}
+	.slide-court :global(.anim-controls .anim-step) {
+		color: #f4f1e6;
+	}
+	/* 今が何枚目かの点。押しやすいよう、点のまわりも押せる大きさにする */
+	.dots {
+		display: flex;
+		justify-content: center;
+		gap: 0.15rem;
+		margin: 0.5rem 0 0;
+	}
+	.dot {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.dot::before {
+		content: '';
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 50%;
+		background: rgba(244, 241, 230, 0.35);
+		transition: background 0.15s ease, transform 0.15s ease;
+	}
+	.dot[aria-current='true']::before {
+		background: #c6df4a;
+		transform: scale(1.25);
+	}
+	.dot:focus-visible {
+		outline: 2px solid #c6df4a;
+		outline-offset: -2px;
+		border-radius: 50%;
+	}
+	/*
+	 * スマホでは、カードの並びを帯の左右の端（画面の端）まで広げ、次のカードが画面の右端まで見えるようにする。
+	 * 1枚目の左は、見出しの文字の始まりにそろえる（帯の余白 0.75rem ＋ 見出しの 0.25rem）。カードに枠は付けない（枠の中に枠があると線が重なるため。書き手の指摘）
+	 */
+	@media (max-width: 49.99rem) {
+		.track {
+			margin-inline: -0.75rem;
+			padding-inline: 1rem;
+			scroll-padding-inline: 1rem;
+		}
+	}
+	/* 広い画面では、帯の右の列にカードを並べ、カードごとに薄い枠を付ける。次のカードは帯の右端まで見せる */
+	@media (min-width: 50rem) {
+		.carousel {
+			--peek: 2rem;
+			--court-max: min(60vh, 22rem);
+		}
+		.track {
+			margin-inline-end: -2.5rem;
+			padding-inline-end: 2.5rem;
+		}
+		.slide {
+			padding: 0.75rem 0.5rem 0.5rem;
+			border-radius: 0.9rem;
+			background: rgba(0, 0, 0, 0.22);
+			border: 1px solid rgba(244, 241, 230, 0.12);
+		}
+	}
+</style>

@@ -1,0 +1,69 @@
+---
+/**
+ * Starlight の Footer を差し替え、元の中身（最終更新・前後のページなど）の下に、ライセンスの短い表記を足す（書き手と決めた 2026-11-30）。
+ * Starlight の枠を使う全部のページ（ドリルのページ、トップページ・練習メニュー、ビルダー、見つからないページ）に出る。
+ * コードは PolyForm Strict 1.0.0（LICENSE.md）、文と図は CC BY-NC-ND 4.0（LICENSE-CONTENT.md）。どちらも GitHub の本文へリンクする。
+ * 運営者の名前は、テニスベアのサークルのページへリンクする（AGENTS.md の例外）。文字は小さく、灰色で控えめにする
+ */
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { circle } from '../config/circle';
+
+const repo = 'https://github.com/Takumon/pickleball-drills/blob/main';
+---
+
+<div class="site-footer">
+	<Default />
+	<p class="site-license">
+		<span>© <a href={circle.url} target="_blank" rel="noopener">{circle.name}</a></span>
+		{/* スマホの幅では名前の行とライセンスの行に分かれる */}
+		<span class="licenses">
+			<span>コード：<a href={`${repo}/LICENSE.md`} target="_blank" rel="noopener">PolyForm Strict 1.0.0</a></span>
+			<span aria-hidden="true">／</span>
+			<span>文と図：<a href={`${repo}/LICENSE-CONTENT.md`} target="_blank" rel="noopener">CC BY-NC-ND 4.0</a></span>
+		</span>
+	</p>
+</div>
+
+<style>
+	/*
+	 * このサイトは最終更新・前後のページを出さないので、元のフッターの欄は空になる。空の欄が取る上の余白（3rem）だけを消し、
+	 * ページの終わりと表記の間が空きすぎないようにする。欄に中身があるときは、元のとおりに出す
+	 */
+	.site-footer :global(footer .meta:empty) {
+		display: none;
+	}
+	.site-license {
+		/*
+		 * 練習メニューのページでは、前にある足もとの帯（index.astro の .site-foot。影と clip-path で画面の下まで色を広げる）が
+		 * 後から描かれてこの表記を隠していた。位置を持たせて、帯より後（上）に描く
+		 */
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.25rem 1rem;
+		margin: 2.5rem 0 0;
+		padding-top: 1rem;
+		border-top: 1px solid var(--sl-color-gray-6);
+		font-size: var(--sl-text-xs);
+		line-height: 1.6;
+		color: var(--sl-color-gray-3);
+	}
+	.site-license span {
+		white-space: nowrap;
+	}
+	.site-license .licenses {
+		display: inline-flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0 0.4rem;
+		white-space: normal;
+	}
+	.site-license a {
+		color: inherit;
+		text-underline-offset: 0.15em;
+	}
+	.site-license a:hover {
+		color: var(--sl-color-white);
+	}
+</style>

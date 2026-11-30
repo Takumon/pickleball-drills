@@ -2,6 +2,7 @@
   "name": "pickleball-drills",
   "type": "module",
   "version": "0.0.1",
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",

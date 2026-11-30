@@ -193,7 +193,10 @@ export interface SideFigureInput {
 	hand?: string;
 	/** 決めのポーズを関節の角度で与える（与えたときは、手の位置からの計算をしない）。docs: 決めのポーズ */
 	angles?: PoseAngles;
-	/** 体を後ろに置く量（ft）を決めて渡す（決めのポーズのあいだで動かすとき、体が前後に滑らないように打つ瞬間の値を使う） */
+	/**
+	 * 体を後ろに置く量（ft）を決めて渡す（決めのポーズのあいだで動かすとき、体が前後に滑らないように打つ瞬間の値を使う）。
+	 * 決めのポーズでない形（angles なし）でも、渡せばその位置に体を置き、腕だけで球へ届かせる（上から見た図で動かない人。Court.astro の sideBack）
+	 */
 	bodyBack?: number;
 	/**
 	 * 2本の足を別々に描くとき（走る・踏み込む）: [ももの向き（度。真下から前へ +）, ひざの曲げ（度）]。near は手前の足、far は奥の足。
@@ -390,7 +393,9 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	const kitchenLine = COURT.net - o.toNet * COURT.kitchen;
 	const behind = (kitchenLine - o.y) * o.toNet;
 	const minBack = o.shot && VOLLEYS.has(o.shot) && behind >= 0 ? -Math.max(0, behind - 0.81 * LEN.footLength * H) : -Infinity;
-	let r = solve(Math.max(stance.reach, minBack));
+	// 体の前後の位置を決めて渡したとき（bodyBack）は、その位置のまま腕で球へ届かせる（体を前後に寄せない）
+	const fixedBack = !o.angles && o.bodyBack !== undefined;
+	let r = solve(fixedBack ? o.bodyBack! : Math.max(stance.reach, minBack));
 	if (o.angles) {
 		// 関節の角度から組み立てる。ひじは 0〜150° に、手首（パドル）は -80〜80° に収める（人の動く範囲）
 		const A = o.angles;
@@ -409,15 +414,15 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	}
 	// パドルの面の真ん中は、いつも球に当てる: 手が届かないときは、体を少しずつ前（球の側）に置く（最大 FORWARD_MAX）
 	// （手が肩より前にあるあいだだけ。真上の球のように前へ寄っても届かないときは寄らない）
-	while (!o.angles && !r.ok && r.grip.d - r.sj.d > 0.1 && r.back > Math.max(stance.reach - FORWARD_MAX, minBack + 0.05)) r = solve(r.back - 0.05);
-	if (!o.angles && r.ok) while (r.elbow.d - r.sj.d < (stance.elbowFront ?? ELBOW_FRONT) * H && r.back < BACK_MAX) r = solve(r.back + 0.05);
+	while (!o.angles && !fixedBack && !r.ok && r.grip.d - r.sj.d > 0.1 && r.back > Math.max(stance.reach - FORWARD_MAX, minBack + 0.05)) r = solve(r.back - 0.05);
+	if (!o.angles && !fixedBack && r.ok) while (r.elbow.d - r.sj.d < (stance.elbowFront ?? ELBOW_FRONT) * H && r.back < BACK_MAX) r = solve(r.back + 0.05);
 	// ひじが畳まれすぎる（手が肩に近い。スピードアップの打つ瞬間で 143° だった）ときも、体を少しずつ後ろに置く（最大 BACK_MAX）
 	const bendOf = (q: typeof r) => {
 		const a = Math.atan2(q.elbow.d - q.sj.d, q.elbow.h - q.sj.h);
 		const b = Math.atan2(q.grip.d - q.elbow.d, q.grip.h - q.elbow.h);
 		return Math.abs(((((b - a) * 180) / Math.PI + 540) % 360) - 180);
 	};
-	if (!o.angles && r.ok) while (bendOf(r) > ELBOW_MAX_DEG && r.back < BACK_MAX) r = solve(r.back + 0.05);
+	if (!o.angles && !fixedBack && r.ok) while (bendOf(r) > ELBOW_MAX_DEG && r.back < BACK_MAX) r = solve(r.back + 0.05);
 	const { p, grip, u, sj, elbow, back: bodyBack } = r;
 	shiftBack = bodyBack;
 	const toGrip = Math.atan2(grip.d - elbow.d, grip.h - elbow.h);

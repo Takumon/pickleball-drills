@@ -4,6 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm } from './arm-shape';
+import { keyPoseOf, WAIST_FT } from '../config/court';
 
 export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {
@@ -80,6 +81,18 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, { ...(a as PoseAngles), shoulder: (a as PoseAngles).shoulder + d }])) as Record<K, PoseAngles>;
 	const bodyBack = sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
 	return { poses: fitted, bodyBack };
+}
+
+/**
+ * 横から見た人を決めのポーズで描くか: 決めのポーズがある打ち方で、バックハンドは腰より上の球だけ（CourtFrame.astro と Court.astro で同じ決まりを使う）
+ */
+export const sideKeyPose = (p: { sideType?: string; sideH?: number; paddle?: string }) =>
+	p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
+/** 体の前後の位置を決めずに描いたときの、体を後ろに置く量（ft）。決めのポーズで描く人は打つ瞬間のポーズで決まる値 */
+export function naturalBodyBack(input: SideFigureInput, p: { sideType?: string; sideH?: number; paddle?: string }) {
+	const free = { ...input, bodyBack: undefined };
+	const kp = sideKeyPose(p);
+	return kp ? fitPoses(free, kp.poses).bodyBack : sideFigure(free).bodyBack;
 }
 
 /**

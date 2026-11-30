@@ -7,7 +7,7 @@
 import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
-import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, sideKeyPose } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -25,6 +25,8 @@ interface Figure {
 	sideType?: string;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
+	/** 横から見た図で体を後ろに置く量（ft）を決めてあるとき（上から見た図で動かない人。Court.astro の sideBack）。どのコマでも体の前後の位置が同じになる */
+	sideBack?: number;
 	/** 向き（up / down）。アニメーションで上体をボールへ向けるとき（court-anim.ts の track）に、体の前の向きに使う */
 	facing?: string;
 }
@@ -587,12 +589,13 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 						shot: p.sideType,
 						hand: p.paddle,
 						faceY: (p.hand[1] + p.tip[1]) / 2,
+						...(p.sideBack !== undefined ? { bodyBack: p.sideBack } : {}),
 					};
-					const kp = p.sideType && (p.paddle !== 'bh' || (p.sideH ?? 0) > WAIST_FT) ? keyPoseOf(p.sideType, p.sideH) : undefined;
+					const kp = sideKeyPose(p);
 					// 止まった形は構え（ready）。体の前後の位置は打つ瞬間のポーズに合わせる（動き出しで体が滑らないように）
 					// ポーズは打つ高さに合わせる（fitPoses）。体の前後の位置は打つ瞬間に合わせる
 					const fit = kp ? fitPoses(poseInput, kp.poses) : undefined;
-					const bodyBack = fit?.bodyBack;
+					const bodyBack = fit?.bodyBack ?? p.sideBack;
 					const fig = sideFigure({ ...poseInput, angles: fit?.poses.ready, bodyBack });
 					// 決まりの確かめ（ドリルごとに見なくてよいように、全部の図を作るときに測る）: 打つ瞬間のパドルの面の真ん中が球に届いているか。
 					// 届かないとき（体を前に置けない、腕が届かないなど）は、ビルドの出力で知らせる

@@ -1,53 +1,51 @@
 ---
 /**
- * 人・パドル・ボールの見た目の見比べ（開発用。src/content/docs/dev/look.mdx の draft: true のページから使う。本番のビルドには入らない）。
- * 書き手の注文（2026-11-30）: コーンと柵が可愛くなったので、人とパドルとボールも可愛くしたい。案を並べ、書き手が選ぶ。
+ * パドルの見た目の見比べ（開発用。src/content/docs/dev/look.mdx の draft: true のページから使う。本番のビルドには入らない）。
+ * 書き手の注文（2026-11-30）: コーンと柵が可愛くなったので、人とパドルとボールも可愛くしたい。
+ * 人のつや（前の案1）とボールのつや（前の案3）は書き手が選んだので、このページでは固定する（本番へ入れるのは、パドルが決まってから全部まとめて）。
+ * パドルは「太くなって主張しすぎると、うるさくてノイズになる」ので、細く控えめな案を並べる（書き手の答え 2026-11-30）。
  * 描き方の案は CourtFrame.astro の look（このページだけが渡す。本番の図は今のまま）。
- * 上の拡大の見本は全部の案を並べ、下の実際のドリルの図は、選ぶ箱で案を切り替える（?v=2&ball=on のように付けると、その案で開く）。
+ * 上の拡大の見本は全部の案を並べ、下の実際のドリルの図は、選ぶ箱で案を切り替える（?p=4 のように付けると、その案で開く）。
  * ライト・ダークはヘッダーのテーマの切り替えで見る
  */
 import { getEntry } from 'astro:content';
 import Court from '../Court.astro';
 import CourtFrame from '../CourtFrame.astro';
-import { COURT } from '../../config/court';
 import '../../styles/court.css';
 
-type Look = { person?: boolean; paddle?: boolean; ball?: boolean };
-const variants: { key: string; name: string; note: string; look: Look }[] = [
-	{ key: '0', name: '0 今のまま', note: '白い丸・濃い丸と、太い線のパドル、黄色に穴の点のボール', look: {} },
-	{ key: '1', name: '1 つやのある人', note: '人の丸に、左上が明るいグラデーションと白い光の点。外の縁はコーンと同じ濃いインク', look: { person: true } },
-	{ key: '2', name: '2 つやのある人＋板のパドル', note: '1 に加えて、パドルを角の丸い生成りの板（オレンジの縁取り）と、オレンジの短い柄に', look: { person: true, paddle: true } },
-	{ key: '3', name: '3 つやのある人＋板のパドル＋つやのあるボール', note: '2 に加えて、ボールに左上が明るいグラデーションと白い光の点（上から見た図も横から見た図も）', look: { person: true, paddle: true, ball: true } },
+type PaddleLook = 'board' | 'tip' | 'ring' | 'slim' | 'slimGloss' | 'slimGrip';
+const variants: { key: string; name: string; note: string; paddle?: PaddleLook }[] = [
+	{ key: '0', name: '0 今の太い線', note: '本番のパドル（白い太い線）。比べるために残す' },
+	{ key: '1', name: '1 前の案の板', note: '前に見てもらった案。生成りの板にオレンジの縁取りを付け、柄もオレンジにする。比べるために残す', paddle: 'board' },
+	{ key: '2', name: '2 小さな板', note: '細い柄の先に、角の丸い小さな板を付ける', paddle: 'tip' },
+	{ key: '3', name: '3 縁だけの板', note: '細い柄の先に、縁だけの小さな板を付ける。板の中は透ける', paddle: 'ring' },
+	{ key: '4', name: '4 線の幅の板', note: '板の幅は今の線と同じ。柄だけを細くして、先をパドルの形にする', paddle: 'slim' },
+	{ key: '5', name: '5 線の幅の板＋つや', note: '4 の板に、うっすらつやを付ける', paddle: 'slimGloss' },
+	{ key: '6', name: '6 線の幅の板＋濃い柄', note: '4 の柄を濃いインクにする（グリップテープ風）', paddle: 'slimGrip' },
 ];
-/** ボールの選び方（案とは別に選べる）: 案に合わせる／今のまま／つや */
-const ballChoices = [
-	{ key: 'auto', name: '案に合わせる' },
-	{ key: 'off', name: '今のまま' },
-	{ key: 'on', name: 'つやあり' },
-];
-const lookKey = (l: Look) => `p${l.person ? 1 : 0}d${l.paddle ? 1 : 0}b${l.ball ? 1 : 0}`;
-// 下の段で出す組み合わせ（案 × ボール）。同じ見た目は1つにまとめる
-const sets = [...new Map(variants.flatMap((v) => [false, true].map((b) => ({ ...v.look, ball: b }))).map((l) => [lookKey(l), l])).values()];
+// 人のつやとボールのつやは決まり（書き手 2026-11-30）
+const lookOf = (paddle?: PaddleLook) => ({ person: true, ball: true, paddle });
 
 /* ---- 拡大の見本 ---- */
-// 上から見た人（Court.astro の figureOf と同じ形。上向き＝自分の側の人）。A は練習役でフォア、B はほかの人でバック（伸ばすバック）、C はほかの人でフォア
-const y0 = COURT.net + COURT.kitchen - 1.6;
-type Pose = { shoulder: [number, number]; hand: [number, number]; tip: [number, number] };
-const POSES: Record<'fh' | 'bh', Pose> = {
+// 上から見た人（Court.astro の figureOf と同じ形。上向き＝自分の側の人）。
+// 上の段: A は練習役でフォア、B はほかの人で伸ばすバック。下の段: C はほかの人で体の前のバック、D は練習役で待つ構え
+const POSES = {
 	fh: { shoulder: [1.2, 0.3], hand: [2.0, 0.65], tip: [2.65, 0.9] },
 	bh: { shoulder: [0.7, 0.85], hand: [-0.75, 1.7], tip: [-1.45, 2.1] },
+	bhFront: { shoulder: [0.7, 0.85], hand: [0.1, 1.75], tip: [-0.5, 2.25] },
+	ready: { shoulder: [0.9, 0.5], hand: [1.55, 1.15], tip: [2.05, 1.6] },
+} as const;
+const y1 = 33;
+const y2 = 37.4;
+const fig = (id: string, role: string, x: number, y: number, pose: keyof typeof POSES) => {
+	const p = POSES[pose];
+	const at = ([dr, df]: readonly [number, number]): [number, number] => [x + dr, y - df];
+	return { id, role, x, y, shoulder: at(p.shoulder), hand: at(p.hand), tip: at(p.tip), paddle: pose === 'bhFront' ? 'bh' : pose };
 };
-const fig = (id: string, role: string, x: number, paddle: 'fh' | 'bh') => {
-	const p = POSES[paddle];
-	const at = ([dr, df]: [number, number]): [number, number] => [x + dr, y0 - df];
-	return { id, role, x, y: y0, shoulder: at(p.shoulder), hand: at(p.hand), tip: at(p.tip), paddle };
-};
-const sampleFigures = [fig('A', 'practice', 3.2, 'fh'), fig('B', 'other', 9.4, 'bh'), fig('C', 'other', 12.6, 'fh')];
-const personBox = `0.4 ${y0 - 4.4} 15.6 6.4`;
-// ボールの見本: 上から見たボール（右の帯は横から見た図）。位置はこのページのスクリプトで置く（CourtFrame は、アニメーションの図のボールを画面の外に置いて描くため）
-const ballSide = { x0: 6.2, k: 0.55, width: 3.2, top: y0 - 2.4, bottom: y0 + 1.6 };
-const ballBox = `0.6 ${y0 - 2.4} 9.8 4`;
-const ballAt = { top: [3.2, y0 - 0.4], sideH: 2.4 } as const;
+const sampleFigures = [fig('A', 'practice', 2.9, y1, 'fh'), fig('B', 'other', 8.0, y1, 'bh'), fig('C', 'other', 3.2, y2, 'bhFront'), fig('D', 'practice', 6.6, y2, 'ready')];
+const sampleBox = `0.6 ${y1 - 3.2} 9.2 ${y2 - y1 + 4.8}`;
+// ボールは A のパドルのそばに置く（CourtFrame は、アニメーションの図のボールを画面の外に描くので、このページのスクリプトで置く）
+const ballAt = { x: 4.4, y: y1 - 2.4, r: 0.7 };
 
 /* ---- 実際のドリルの図 ---- */
 const ids = ['dnk/dnk005', 'gam/gam004', 'drp/drp001', 'spd/spd002'];
@@ -60,14 +58,14 @@ const drills = await Promise.all(
 ---
 
 <div class="look-compare not-content">
+	<p class="note">人のつやとボールのつやは決まった描き方で固定し、パドルだけを変えて比べます。</p>
 	<h2>拡大の見本（全部の案）</h2>
-	<p class="note">実際の図と同じ部品で描いています。A は練習役（フォア）、B はほかの人（バック）、C はほかの人（フォア）。ボールの右の帯は横から見た図のボールです。</p>
+	<p class="note">実際の図と同じ部品で描いています。A はフォア、B は伸ばすバック、C は体の前のバック、D は待つ構えです。</p>
 	<div class="samples">
 		{
 			variants.map((v) => (
 				<figure class="court sample" data-look-sample={v.key}>
-					<CourtFrame figures={sampleFigures} lines={[]} zones={[]} viewBox={personBox} uid={`lk-p${v.key}`} playerR={1.3} title={`人とパドルの案 ${v.name}`} look={v.look} />
-					<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={ballBox} uid={`lk-b${v.key}`} playerR={1.3} title={`ボールの案 ${v.name}`} look={v.look} animated side={ballSide} />
+					<CourtFrame figures={sampleFigures} lines={[]} zones={[]} viewBox={sampleBox} uid={`lk-p${v.key}`} playerR={1.3} title={`パドルの案 ${v.name}`} look={lookOf(v.paddle)} animated />
 					<figcaption>
 						<strong>{v.name}</strong>
 						<span>{v.note}</span>
@@ -80,25 +78,19 @@ const drills = await Promise.all(
 	<h2>実際のドリルの図</h2>
 	<div class="switch">
 		<label>
-			案
-			<select aria-label="案" data-pick="v">
+			パドルの案
+			<select aria-label="パドルの案" data-pick="p">
 				{variants.map((v) => <option value={v.key}>{v.name}</option>)}
-			</select>
-		</label>
-		<label>
-			ボール
-			<select aria-label="ボール" data-pick="ball">
-				{ballChoices.map((b) => <option value={b.key}>{b.name}</option>)}
 			</select>
 		</label>
 	</div>
 	{
-		sets.map((l) => (
-			<div class="set" data-look-set={lookKey(l)} hidden={lookKey(l) !== 'p0d0b0'}>
+		variants.map((v) => (
+			<div class="set" data-look-set={v.key} hidden={v.key !== '0'}>
 				{drills.map((d) => (
 					<section>
 						<h3>{d.name}</h3>
-						<Court diagram={d.diagram} title={`見た目の見比べ: ${d.name}`} look={l} />
+						<Court diagram={d.diagram} title={`パドルの見比べ: ${d.name}`} look={lookOf(v.paddle)} />
 					</section>
 				))}
 			</div>
@@ -106,35 +98,21 @@ const drills = await Promise.all(
 	}
 </div>
 
-<script define:vars={{ variants: variants.map((v) => ({ key: v.key, look: v.look })), ballAt, ballSide }}>
-	// 拡大の見本のボールを置く（上から見たボールは大きさ 1、横から見たボールは高さ ballAt.sideH の所）
+<script define:vars={{ ballAt }}>
+	// 拡大の見本のボールを、A のパドルのそばに置く
 	for (const s of document.querySelectorAll('[data-look-sample]')) {
-		s.querySelectorAll('.ball').forEach((b) => b.setAttribute('transform', `translate(${ballAt.top[0]} ${ballAt.top[1]}) scale(1)`));
-		s.querySelectorAll('.side-ball').forEach((b) => {
-			b.setAttribute('cx', String(ballSide.x0 + ballAt.sideH * ballSide.k));
-			b.setAttribute('cy', String(ballAt.top[1]));
-		});
+		s.querySelectorAll('.ball').forEach((b) => b.setAttribute('transform', `translate(${ballAt.x} ${ballAt.y}) scale(${ballAt.r})`));
 	}
-	const pick = (k) => document.querySelector(`.look-compare [data-pick="${k}"]`);
+	const sel = document.querySelector('.look-compare [data-pick="p"]');
 	const choose = () => {
-		const v = variants.find((x) => x.key === pick('v').value) ?? variants[0];
-		const b = pick('ball').value;
-		const ball = b === 'auto' ? !!v.look.ball : b === 'on';
-		const key = `p${v.look.person ? 1 : 0}d${v.look.paddle ? 1 : 0}b${ball ? 1 : 0}`;
-		for (const el of document.querySelectorAll('[data-look-set]')) el.hidden = el.dataset.lookSet !== key;
+		for (const el of document.querySelectorAll('[data-look-set]')) el.hidden = el.dataset.lookSet !== sel.value;
 		const u = new URL(location.href);
-		u.searchParams.set('v', v.key);
-		if (b === 'auto') u.searchParams.delete('ball');
-		else u.searchParams.set('ball', b);
+		u.searchParams.set('p', sel.value);
 		history.replaceState(null, '', u);
 	};
-	const q = new URLSearchParams(location.search);
-	for (const k of ['v', 'ball']) {
-		const sel = pick(k);
-		const start = q.get(k);
-		if (start && [...sel.options].some((o) => o.value === start)) sel.value = start;
-		sel.addEventListener('change', choose);
-	}
+	const start = new URLSearchParams(location.search).get('p');
+	if (start && [...sel.options].some((o) => o.value === start)) sel.value = start;
+	sel.addEventListener('change', choose);
 	choose();
 </script>
 
@@ -152,7 +130,7 @@ const drills = await Promise.all(
 	}
 	.samples {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
 		gap: 0.75rem;
 	}
 	.samples .sample {

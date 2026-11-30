@@ -95,12 +95,13 @@ interface Props {
 	/**
 	 * 見た目の案（開発用の見比べのページ /dev/look/ だけが渡す。書き手が選ぶまで本番の図は今のまま。2026-11-30）。
 	 * person: 上から見た人の丸に、コーンと同じつや（左上が明るいグラデーションと白い光の点）と濃い縁。
-	 * paddle: 上から見たパドルを、角の丸い板と短い柄にする（面にうっすらつや）。
+	 * paddle: 上から見たパドルの形の案（PADDLE_LOOKS）。なければ今の太い線。
 	 * ball: ボール（上から見た図と横から見た図）に、コーンと同じつやと白い光の点
 	 */
 	look?: Look;
 }
-type Look = { person?: boolean; paddle?: boolean; ball?: boolean };
+type PaddleLook = 'board' | 'tip' | 'ring' | 'slim' | 'slimGloss' | 'slimGrip';
+type Look = { person?: boolean; paddle?: PaddleLook; ball?: boolean };
 /** 打つ高さ（ft。線の高さの列の最初） */
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
@@ -190,10 +191,28 @@ const lookK = playerR / 1.3;
 /** 人の丸のつや: 白い光の点の位置（体の丸の中心から左上への距離。体の丸の半径に対する割合）と大きさ。練習役は内側の線の内側、文字にかからない所に置く */
 const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
 /**
- * パドルの板と柄（ft。パドルの線の先＝tip を 0 にして、手の側が負）。上から見たパドルの線（手→先）は約 0.7ft。
- * 板は先から手の側へ 0.47、先の外へ 0.25 出し（今の太い線の丸い端とほぼ同じ所まで）、柄は手のすこし手前から板まで
+ * パドルの形の案（ft。パドルの線の先＝tip を 0 にして、手の側が負）。上から見たパドルの線（手→先）は約 0.7ft。
+ * 今の太い線は、幅 0.45、手の 0.22 手前から先の 0.22 外まで（丸い端）。
+ * face0・face1: 板の手の側と先の側の端、w: 板の幅、r: 板の角の丸み、grip0: 柄の手の側の端、gripW: 柄の幅、
+ * face: 板の塗り（solid: 白、gloss: うっすらつや、ring: 縁だけで中が透ける、board: 前の案2の生成りの板にオレンジの縁取り）、
+ * grip: 柄の色（paddle: 板と同じ白、ink: 濃いインク、orange: オレンジ）、edge: 外の濃い縁の太さ（前の案2だけ）
  */
-const PADDLE_LOOK = { face0: -0.5, face1: 0.42, w: 0.66, r: 0.26, grip0: -0.85, gripW: 0.2, edge: 0.07, rim: 0.07 } as const;
+type PaddleSpec = { face0: number; face1: number; w: number; r: number; grip0: number; gripW: number; face: 'solid' | 'gloss' | 'ring' | 'board'; grip: 'paddle' | 'ink' | 'orange'; edge?: number; ring?: number };
+const SLIM = { face0: -0.42, face1: 0.26, w: 0.45, r: 0.15, grip0: -0.85, gripW: 0.2 } as const;
+const PADDLE_LOOKS: Record<PaddleLook, PaddleSpec> = {
+	// 前の案2: 生成りの大きめの板（オレンジの縁取りと濃い縁）と、オレンジの柄
+	board: { face0: -0.5, face1: 0.42, w: 0.66, r: 0.26, grip0: -0.85, gripW: 0.2, face: 'board', grip: 'orange', edge: 0.07 },
+	// 細い柄の先に、小さな角の丸い板
+	tip: { face0: -0.32, face1: 0.2, w: 0.4, r: 0.14, grip0: -0.85, gripW: 0.12, face: 'solid', grip: 'paddle' },
+	// 細い柄の先に、縁だけの小さな板（中が透ける）
+	ring: { face0: -0.34, face1: 0.22, w: 0.42, r: 0.15, grip0: -0.85, gripW: 0.12, face: 'ring', grip: 'paddle', ring: 0.09 },
+	// 今の線と同じ幅の板で、柄だけ細い（ほぼ今の線だが、先がパドルの形）
+	slim: { ...SLIM, face: 'solid', grip: 'paddle' },
+	// slim の板に、うっすらつや
+	slimGloss: { ...SLIM, face: 'gloss', grip: 'paddle' },
+	// slim の柄を濃いインクに（グリップテープ風）
+	slimGrip: { ...SLIM, face: 'solid', grip: 'ink' },
+};
 /** ボールのつやの光の点（半径 1 のボールの上で。左上の、穴と穴の間） */
 const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
 /** ボールの穴（半径 1 のボールの上で: x, y, 半径）。横から見た図のボールの模様に使う（上から見た図のボールは下に書いたまま） */
@@ -286,35 +305,46 @@ const BALL_HOLES = [
 		}
 		{
 			/*
-			 * 見た目の案（look）: パドルを角の丸い板と短い柄で描く。パドルの線（.paddle。アニメーションが端と transform を動かす）の先に、
+			 * 見た目の案（look）: パドルを板と柄で描く（形は PADDLE_LOOKS）。パドルの線（.paddle。アニメーションが端と transform を動かす）の先に、
 			 * 線の向きに合わせて付く印（marker）として描くので、動かす側（court-anim.ts）はそのまま。線そのものは見せない
 			 */
 			look?.paddle && figures.length > 0 && (
 				<>
-					<linearGradient id={`${uid}-lpad`} x1="0" y1="0" x2="0.35" y2="1">
-						<stop offset="0" class="look-pad-hi" />
-						<stop offset="0.55" class="look-pad" />
-						<stop offset="1" class="look-pad-lo" />
-					</linearGradient>
+					{(PADDLE_LOOKS[look.paddle].face === 'gloss' || PADDLE_LOOKS[look.paddle].face === 'board') && (
+						<linearGradient id={`${uid}-lpad`} x1="0" y1="0" x2="0.35" y2="1">
+							<stop offset="0" class="look-pad-hi" />
+							<stop offset="0.55" class="look-pad" />
+							<stop offset="1" class="look-pad-lo" />
+						</linearGradient>
+					)}
 					<marker id={`${uid}-lpaddle`} markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0" markerWidth="1" markerHeight="1" style="overflow: visible">
-						{((k) => {
-							const P = PADDLE_LOOK;
+						{((k, P) => {
 							const fx = r2(P.face0 * k);
 							const fw = r2((P.face1 - P.face0) * k);
 							const h = r2(P.w * k);
 							const grip = { x: r2(P.grip0 * k), y: r2((-P.gripW / 2) * k), width: r2((P.face0 - P.grip0 + 0.1) * k), height: r2(P.gripW * k), rx: r2((P.gripW / 2) * k) };
+							// 縁だけの板は、線の太さの半分だけ内側に描き、外の大きさをほかの案とそろえる
+							const ri = P.face === 'ring' ? ((P.ring ?? 0.08) / 2) * k : 0;
+							const face = { x: r2(fx + ri), y: r2(-h / 2 + ri), width: r2(fw - ri * 2), height: r2(h - ri * 2), rx: r2(P.r * k - ri) };
 							return (
 								<>
-									{/* 柄（板の下に差し込む）と板。濃い縁を先に太く描き、上に中身を描く（柵と同じ） */}
-									<rect class="look-grip-edge" {...grip} stroke-width={r2(P.edge * 2 * k)} />
-									<rect class="look-face-edge" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} stroke-width={r2((P.edge * 2 + P.rim) * k)} />
-									<rect class="look-grip" {...grip} />
-									<rect class="look-face" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} fill={`url(#${uid}-lpad)`} stroke-width={r2(P.rim * k)} />
+									{/* 柄（板の下に差し込む）と板。外の濃い縁がある案は、縁を先に太く描き、上に中身を描く（柵と同じ） */}
+									{P.edge && <rect class="look-grip-edge" {...grip} stroke-width={r2(P.edge * 2 * k)} />}
+									{P.edge && <rect class="look-face-edge" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} stroke-width={r2(P.edge * 3 * k)} />}
+									<rect class={`look-grip look-grip-${P.grip}`} {...grip} />
+									<rect
+										class={`look-face look-face-${P.face}`}
+										{...face}
+										fill={P.face === 'gloss' || P.face === 'board' ? `url(#${uid}-lpad)` : undefined}
+										stroke-width={P.face === 'ring' ? r2(ri * 2) : P.face === 'board' ? r2(P.edge! * k) : undefined}
+									/>
 									{/* 面のうっすらしたつや: 片側の長い辺の内側に沿った細い光の筋 */}
-									<line class="look-face-shine" x1={r2(fx + fw * 0.3)} y1={r2(-h * 0.24)} x2={r2(fx + fw * 0.72)} y2={r2(-h * 0.24)} stroke-width={r2(0.06 * k)} />
+									{(P.face === 'gloss' || P.face === 'board') && (
+										<line class="look-face-shine" x1={r2(fx + fw * 0.3)} y1={r2(-h * 0.24)} x2={r2(fx + fw * 0.72)} y2={r2(-h * 0.24)} stroke-width={r2((P.face === 'board' ? 0.06 : 0.045) * k)} />
+									)}
 								</>
 							);
-						})(lookK)}
+						})(lookK, PADDLE_LOOKS[look.paddle])}
 					</marker>
 				</>
 			)

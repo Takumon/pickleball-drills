@@ -331,20 +331,25 @@ const tiles = categories
 			margin-top: 1rem;
 		}
 	}
-	/* 広い画面では、見出しを左、動く図を右に並べる（紹介ページでよくある形） */
+	/*
+	 * 広い画面では、見出しを上に1行で置き、その下に動く図のカルーセルを帯の幅いっぱいに並べる（スマホと同じ縦の並び）。
+	 * 前は見出しを左、図を右に並べていたが、図が右半分に収まり、図が何枚もあることが伝わりにくかった（書き手の指摘 2026-11-30）。
+	 * とても広い画面では、図を3枚並べられるよう、帯だけを下の中身より広げる（画面の左右に 2rem ずつ残し、90rem まで）
+	 */
 	@media (min-width: 50rem) {
 		.hero {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-			align-items: center;
-			gap: 2rem;
-			padding: 2.5rem;
+			--hero-w: max(100%, min(90rem, 100vw - 4rem));
+			margin-inline: calc((100% - var(--hero-w)) / 2);
+			padding: 2.5rem 2.5rem 1.5rem;
 		}
 		.hero .tagline {
 			font-size: clamp(2.4rem, 4.2vw, 3.4rem);
 		}
+		.hero .br {
+			display: none;
+		}
 		.hero :global(.carousel) {
-			margin: 0;
+			margin: 1.75rem 0 0;
 		}
 	}
 	.block {

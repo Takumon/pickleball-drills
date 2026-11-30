@@ -4,6 +4,9 @@
  * - カードを横に並べ、指でめくる（CSS の scroll-snap。1枚ずつ止まる）。1枚目の右端に2枚目を少し見せて、めくれることを説明なしで伝える。
  * - 下の点（●○○）で今が何枚目かを見せ、点を押すとその図へ移る。自動ではめくらない。
  * - 動かすのは、いま正面にある1枚だけ。ほかの図は止めておく（スマホが重くならないように）。
+ *   広い画面（画面の幅 50rem 以上）では、カードを2〜3枚同時に見せ、次のカードの端を少し見せる（書き手の指摘 2026-11-30: いろいろな図があることがパッと分かるように）。
+ *   並べる枚数は、1枚の幅が 23rem 以上取れる範囲で多くする（図の中の線の名前や人の記号が、スマホより小さくならないように）。
+ *   同時に全部が見えているカードは、どれも動かす。端だけ見えているカードは止める。
  *   止めるのも動かすのも図の一時停止のボタンをスクリプトで押して行う（court-anim.ts は変えない）。
  *   見る人が自分で止めた図は、めくって戻っても止めたままにする。
  * - 「視差効果を減らす」設定では、どの図も自動で動かさない（court-anim.ts の決まりのまま。ここでは何もしない）。
@@ -38,12 +41,21 @@ const { slides } = Astro.props;
 			))
 		}
 	</div>
-	<div class="dots">
-		{
-			slides.map((s, i) => (
-				<button type="button" class="dot" data-carousel-dot={i} aria-label={`${i + 1}枚目の図（${s.title}）を見る`} aria-current={i === 0 ? 'true' : undefined} />
-			))
-		}
+	<div class="nav">
+		{/* 前へ・次へのボタンは広い画面だけに出す（スマホは指でめくる） */}
+		<button type="button" class="step prev" data-carousel-prev aria-label="前の図へ" disabled>
+			<span aria-hidden="true">‹</span>
+		</button>
+		<div class="dots">
+			{
+				slides.map((s, i) => (
+					<button type="button" class="dot" data-carousel-dot={i} aria-label={`${i + 1}枚目の図（${s.title}）を見る`} aria-current={i === 0 ? 'true' : undefined} />
+				))
+			}
+		</div>
+		<button type="button" class="step next" data-carousel-next aria-label="次の図へ">
+			<span aria-hidden="true">›</span>
+		</button>
 	</div>
 </div>
 
@@ -56,6 +68,8 @@ const { slides } = Astro.props;
 		const track = root.querySelector<HTMLElement>('[data-carousel-track]')!;
 		const slides = [...track.children] as HTMLElement[];
 		const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-carousel-dot]')];
+		const prev = root.querySelector<HTMLButtonElement>('[data-carousel-prev]');
+		const next = root.querySelector<HTMLButtonElement>('[data-carousel-next]');
 		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）
 		setupCourtAnimations(track);
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -63,24 +77,34 @@ const { slides } = Astro.props;
 		const toggleOf = (a: HTMLElement) => a.querySelector<HTMLButtonElement>('[data-act="toggle"]');
 		// court-anim.ts は、止めているとき一時停止のボタンに paused を付ける
 		const playing = (a: HTMLElement) => !toggleOf(a)?.classList.contains('paused');
-		// こちらで止めた図（正面に戻ったら動かす）。見る人が自分で止めた図は入れない
+		// こちらで止めた図（見える位置に戻ったら動かす）。見る人が自分で止めた図は入れない
 		const autoPaused = new Set<HTMLElement>();
-		let active = -1;
+		// いま全部が見えているカードの範囲（first〜first+per-1）。スマホでは1枚
+		let first = -1;
+		let per = 1;
 
-		/** いま正面にあるカードの番号（左端が止まる位置に近いカード） */
-		const indexNow = () => {
+		/** 同時に全部見せるカードの枚数（スタイルの --per。画面の幅で変わる） */
+		const perNow = () => {
+			const n = parseInt(getComputedStyle(track).getPropertyValue('--per'), 10);
+			return Math.min(slides.length, Math.max(1, Number.isFinite(n) ? n : 1));
+		};
+		const lastStart = () => slides.length - per;
+		const shown = (k: number) => k >= first && k < first + per;
+
+		/** いま左端に全部見えているカードの番号（左端が止まる位置に近いカード） */
+		const firstNow = () => {
 			const step = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 0;
 			if (step <= 0) return 0;
-			return Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / step)));
+			return Math.min(lastStart(), Math.max(0, Math.round(track.scrollLeft / step)));
 		};
 
-		/** 正面の1枚だけを動かし、ほかは止める */
+		/** 全部見えているカードだけを動かし、ほかは止める */
 		const applyPlayback = () => {
 			if (reduce) return;
 			anims.forEach((a, k) => {
 				const btn = a && toggleOf(a);
 				if (!a || !btn) return;
-				if (k === active) {
+				if (shown(k)) {
 					if (autoPaused.delete(a) && !playing(a)) btn.click();
 				} else if (playing(a)) {
 					btn.click();
@@ -91,10 +115,13 @@ const { slides } = Astro.props;
 
 		let settle = 0;
 		const update = (immediate = false) => {
-			const i = indexNow();
-			if (i !== active) {
-				active = i;
-				dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+			per = perNow();
+			const i = firstNow();
+			if (i !== first) {
+				first = i;
+				dots.forEach((d, k) => (shown(k) ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+				if (prev) prev.disabled = first <= 0;
+				if (next) next.disabled = first >= lastStart();
 			}
 			// 動かす図を替えるのは、めくり終えてから（点で遠くへ飛ぶとき、途中の図を動かしたり止めたりしない）
 			clearTimeout(settle);
@@ -102,8 +129,15 @@ const { slides } = Astro.props;
 			else settle = window.setTimeout(applyPlayback, 150);
 		};
 
+		/** k 枚目のカードを左端にしてめくる */
 		const goTo = (k: number) => {
-			track.scrollTo({ left: slides[k].offsetLeft - slides[0].offsetLeft, behavior: reduce ? 'auto' : 'smooth' });
+			const s = Math.min(lastStart(), Math.max(0, k));
+			track.scrollTo({ left: slides[s].offsetLeft - slides[0].offsetLeft, behavior: reduce ? 'auto' : 'smooth' });
+		};
+		/** k 枚目のカードが全部見えるところまでめくる（右にあるときは、右端に来るまで） */
+		const show = (k: number) => {
+			if (shown(k)) return;
+			goTo(k < first ? k : k - per + 1);
 		};
 
 		let raf = 0;
@@ -115,18 +149,23 @@ const { slides } = Astro.props;
 			},
 			{ passive: true },
 		);
-		window.addEventListener('resize', () => update());
-		dots.forEach((d, k) => d.addEventListener('click', () => goTo(k)));
-		// 端に少し見えているカードを押したら、そのカードへめくる（中のボタンやリンクは、正面に来てから使う）
+		window.addEventListener('resize', () => {
+			first = -1;
+			update();
+		});
+		dots.forEach((d, k) => d.addEventListener('click', () => show(k)));
+		prev?.addEventListener('click', () => goTo(first - 1));
+		next?.addEventListener('click', () => goTo(first + 1));
+		// 端に少し見えているカードを押したら、そのカードが全部見えるまでめくる（中のボタンやリンクは、全部見えてから使う）
 		slides.forEach((s, k) =>
 			s.addEventListener(
 				'click',
 				(e) => {
 					// 図を止める・動かすためにスクリプトが押す一時停止のボタン（isTrusted でない）は、そのまま通す
-					if (k === active || !e.isTrusted) return;
+					if (shown(k) || !e.isTrusted) return;
 					e.preventDefault();
 					e.stopPropagation();
-					goTo(k);
+					show(k);
 				},
 				true,
 			),
@@ -151,6 +190,8 @@ const { slides } = Astro.props;
 		/* カードの幅は、見える幅からこの分を引いた幅。次のカードが右端に少し見える */
 		--peek: 1.5rem;
 		--gap: 0.75rem;
+		/* 同時に全部見せるカードの枚数。スマホは1枚（広い画面では下で2〜3枚にする） */
+		--per: 1;
 		/* 図の高さの上限。縦長の図（コートの全面を使うドロップやロブ）だけが縮み、カードの高さがそろう */
 		--court-max: min(60vh, 18.75rem);
 		min-width: 0;
@@ -169,7 +210,7 @@ const { slides } = Astro.props;
 		display: none;
 	}
 	.slide {
-		flex: 0 0 calc(100% - var(--peek));
+		flex: 0 0 calc((100% - var(--peek) - (var(--per) - 1) * var(--gap)) / var(--per));
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
@@ -238,12 +279,21 @@ const { slides } = Astro.props;
 	.slide-court :global(.anim-controls .anim-step) {
 		color: #f4f1e6;
 	}
-	/* 今が何枚目かの点。押しやすいよう、点のまわりも押せる大きさにする */
+	/* 今が何枚目かの点（広い画面では、前へ・次へのボタンで左右をはさむ）。押しやすいよう、点のまわりも押せる大きさにする */
+	.nav {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0.5rem 0 0;
+	}
 	.dots {
 		display: flex;
 		justify-content: center;
 		gap: 0.15rem;
-		margin: 0.5rem 0 0;
+	}
+	.step {
+		display: none;
 	}
 	.dot {
 		display: grid;
@@ -284,21 +334,83 @@ const { slides } = Astro.props;
 			scroll-padding-inline: 1rem;
 		}
 	}
-	/* 広い画面では、帯の右の列にカードを並べ、カードごとに薄い枠を付ける。次のカードは帯の右端まで見せる */
+	/*
+	 * 広い画面では、帯の幅いっぱいにカードを並べ、カードごとに薄い枠を付ける。カードの並びは帯の左右の端まで広げ、
+	 * 1枚目の左は見出しの文字の始まりにそろえる（帯の余白 2.5rem）。次のカードは帯の右端まで見せる。
+	 * 並べる枚数（--per）は、1枚の幅が 23rem 以上取れる範囲で多くする（線の名前や人の記号が読める大きさ）。
+	 * 2枚: 帯の中の幅が 2×23rem ＋ 間 ＋ 端の分（--peek）以上。3枚: 3×23rem ＋ 間2つ ＋ 端の分以上
+	 */
 	@media (min-width: 50rem) {
 		.carousel {
-			--peek: 2rem;
-			--court-max: min(60vh, 22rem);
+			--peek: 1.5rem;
+			/* 縦長の図（ドロップやロブ）も、図の中の文字がスマホより小さくならない高さまで使う */
+			--court-max: min(70vh, 26rem);
+			container-type: inline-size;
 		}
 		.track {
-			margin-inline-end: -2.5rem;
-			padding-inline-end: 2.5rem;
+			margin-inline: -2.5rem;
+			padding-inline: 2.5rem;
+			scroll-padding-inline: 2.5rem;
 		}
 		.slide {
 			padding: 0.75rem 0.5rem 0.5rem;
 			border-radius: 0.9rem;
 			background: rgba(0, 0, 0, 0.22);
 			border: 1px solid rgba(244, 241, 230, 0.12);
+		}
+		/*
+		 * 並んだカードで操作ボタンの高さがそろうよう、操作ボタンはカードの下の端に置き、図はその上の残りの高さの真ん中に置く
+		 * （縦長の図と横長の図が隣り合うため）
+		 */
+		.slide-court,
+		.slide-court :global(.court),
+		.slide-court :global(.court .anim) {
+			display: flex;
+			flex-direction: column;
+			flex: 1;
+		}
+		.slide-court :global(.court .anim-stage) {
+			margin-block: auto;
+		}
+		/* 前へ・次へのボタン。点の左右に置く。端まで来たら薄くする */
+		.step {
+			display: grid;
+			place-items: center;
+			width: 2.25rem;
+			height: 2.25rem;
+			margin: 0;
+			padding: 0 0 0.15rem;
+			border-radius: 50%;
+			border: 1px solid rgba(244, 241, 230, 0.25);
+			background: rgba(244, 241, 230, 0.12);
+			color: #f4f1e6;
+			font-size: 1.5rem;
+			line-height: 1;
+			cursor: pointer;
+			transition: background 0.15s ease, opacity 0.15s ease;
+		}
+		.step:hover:not(:disabled) {
+			background: rgba(244, 241, 230, 0.22);
+		}
+		.step:disabled {
+			opacity: 0.35;
+			cursor: default;
+		}
+		.step:focus-visible {
+			outline: 2px solid #c6df4a;
+			outline-offset: 2px;
+		}
+	}
+	@media (min-width: 50rem) {
+		@container (min-width: 48.25rem) {
+			.track {
+				--per: 2;
+			}
+		}
+		@container (min-width: 72rem) {
+			.track {
+				--per: 3;
+			}
 		}
 	}
 </style>

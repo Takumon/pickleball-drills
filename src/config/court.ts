@@ -381,7 +381,13 @@ export function animMs(type: ShotType, distanceFt: number): number {
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }
 
-/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]） */
+/**
+ * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。
+ * 守る範囲は、サイドラインからセンターラインをこの幅だけ越えた所まで（コートの外は含めない。書き手 2026-11-30）。
+ * 越えた所で受ける人の立ち位置は、LANES の leftCenter・rightCenter（センターラインから 1.5ft）
+ */
+export const HALF_OVER_FT = 2;
+/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]）。left-bottom-over・right-bottom-over は、手前の半面をセンターラインの向こうへ HALF_OVER_FT 広げた範囲 */
 export const zoneRects = {
 	left: [0, 0, 10, 44],
 	right: [10, 0, 10, 44],
@@ -391,6 +397,8 @@ export const zoneRects = {
 	'right-top': [10, 0, 10, 22],
 	'left-bottom': [0, 22, 10, 22],
 	'right-bottom': [10, 22, 10, 22],
+	'left-bottom-over': [0, 22, 10 + HALF_OVER_FT, 22],
+	'right-bottom-over': [10 - HALF_OVER_FT, 22, 10 + HALF_OVER_FT, 22],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type ZoneName = keyof typeof zoneRects;
 
@@ -508,6 +516,13 @@ export const WAIST_FT = 2.95;
  */
 export const VOLLEY_TILT = 45;
 /**
+ * 腰より上のボレーディンク（keyPoses の volleyDink:high）のパドルの傾き（度）: 面で受けるボレー（VOLLEY_TILT）より寝かせて、
+ * ヘッドを体の横へ倒す（腰の高さのリセットの RESET_TILT と同じ 60°）。腰の高さの球を、手を腰の前に置いてパドルを立てて取ると、
+ * 横から見た手首の角度が大きくなる（前腕はほぼ水平、パドルはほぼ真上）。45° では、ホームポジションとのあいだの形で
+ * パドルが長く見えるこまがあり、/dev/joints/ で手首（掌屈 78〜84°）が外れた。60° にすると横から見た長さが 50% になり、外れない
+ */
+export const VOLLEY_DINK_HIGH_TILT = 60;
+/**
  * 腰の高さのリセットのパドルの傾き（度）: パドルを体の前でほぼ水平に持ち、ヘッドは手首より少し上（shotSwing.reset.high の説明）なので、
  * ボレーより寝かせて真上から 60°（ヘッドは水平より 30° 上）。横から見たパドルの長さは 50%。
  * 前は真横（90°。面の幅だけの短い線）で描いていたが、手の上に短い線が立ち、パドルを立てているように見えた（書き手の指摘 2026-11-30）
@@ -590,7 +605,15 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		turn: [150, 140],
 		note: 'パドルを腰の後ろへ引き、低い球を体の前でヘッドを下げたまま下から前へ打つ。振り抜きは上へ上げず、腕を目標へ伸ばして前に残す',
 	},
-	volleyDink: { back: [0, -0.15], follow: [0.15, 0.3], turn: [0, 5], note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる' },
+	// 腰より上のボレーディンク（high）: ネットのすぐそば（netSide）に立つ人が、ネットを越えてすぐの球を取るときの形。打つ高さは図に
+	// hit で書く（dnk012）。形は決めのポーズ（keyPoses の volleyDink:high）で動かす。ここは「図の見方」のカードの説明の文
+	volleyDink: {
+		back: [0, -0.15],
+		follow: [0.15, 0.3],
+		turn: [0, 5],
+		note: 'ふつうのディンクの振り終わりの形（腕を前下へ伸ばし、ヘッドを下げる）で構え、そこからほんの少しだけ前へ動かして当てる',
+		high: { back: [0, -0.1], follow: [0.05, 0.25], turn: [0, 0], straight: true, note: '腰より上の球（ネットのすぐそばで、ネットを越えたばかりの球を取るとき）。パドルを立て、ヘッドを体の横へ傾けて、面をネットへ向ける。面の向きを変えずに、前へほんの少しだけ押し出して当てる' },
+	},
 	// ブロックボレーもバックハンドで打つのが基本（BACKHAND_SHOTS。書き手 2026-11-30）。bh がその形で、フォアは paddle: fh と書いた人だけ
 	block: {
 		back: [0, 0],
@@ -763,6 +786,24 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 60, lean: 25, shoulder: 35, elbow: 14, paddle: -22 },
 			contact: { knee: 60, lean: 25, shoulder: 40, elbow: 10, paddle: -20 },
 			finish: { knee: 60, lean: 25, shoulder: 46, elbow: 8, paddle: -18 },
+		},
+	},
+	// 腰より上のボレーディンク（2026-11-30。dnk012 で、ネットのすぐそば（netSide）に立つ相手役が、ネットを越えたばかりの球を
+	// ノーバウンドで取る）。ネットのそばでは、腰の下で取ると球はネットを越えるために急に上がり（飛ぶ向きは前上 70〜80°）、
+	// 腰の下の形（面は前上 約30°）のまま上へ回して打つ高さに合わせると、面が 40° ずれた。ネットを越えたばかりの球は白帯より上にあるので、
+	// 腰より上で取り、ほぼ水平に押し出す（飛ぶ向きは前上 10°〜前下 5° くらい）。
+	// 形: 腰より上ではヘッドを上へ向ける（docs/diagrams.md の決まり）。パドルを立て、ヘッドを見ている人のほう（体の横）へ
+	// VOLLEY_DINK_HIGH_TILT 傾け、面をネットへ向ける。面の向きは across で決める（面の縁の線が真上から 3° 後ろ = 面は前上 3°）。
+	// across で決めると、打つ高さに合わせて上腕を回しても（fitPoses）面の向きは変わらない（手首の角度で決めると、上腕を回したぶん面も回る）。
+	// 構え → 引き切り → 打つ瞬間 → 振り抜きで、手を少し引いてから前へほんの少し押し出す。面の向きはほぼ変えない。
+	// 上腕の向きは、白帯のちょい上（約1m）で打つときに、ほとんど回さずに面の真ん中が球に来る値
+	'volleyDink:high': {
+		source: '',
+		poses: {
+			ready: { knee: 50, lean: 20, shoulder: 17, elbow: 62, paddle: 0, across: 184, tilt: VOLLEY_DINK_HIGH_TILT },
+			back: { knee: 50, lean: 20, shoulder: 14, elbow: 64, paddle: 0, across: 185, tilt: VOLLEY_DINK_HIGH_TILT },
+			contact: { knee: 50, lean: 20, shoulder: 20, elbow: 60, paddle: 0, across: 183, tilt: VOLLEY_DINK_HIGH_TILT },
+			finish: { knee: 50, lean: 20, shoulder: 27, elbow: 55, paddle: 0, across: 181, tilt: VOLLEY_DINK_HIGH_TILT },
 		},
 	},
 	// スピードアップ（書き手と決めた 2026-11-29。見比べた案 a〜d から案 d に決め、打つ高さを白帯のちょい下へ下げて作り直した）。

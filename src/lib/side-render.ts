@@ -96,6 +96,15 @@ export const BALL_HOLES = [
 	[0, -0.58, 0.14],
 	[0.502, -0.29, 0.14],
 ] as const;
+/**
+ * 横から見た図のボールの半径（ft。横から見た図は 1ft＝1）。0.4 ではつやと穴の点が見えにくかったので 0.5 にしたが、
+ * 人より目立って大きく見えた（書き手の指摘 2026-11-30）。0.36 にして、ボールの直径（0.72ft）を、横から見た人の頭の縦の長さ
+ * （あご〜頭のてっぺん、約0.73ft。lib/side-figure.ts の LEN.head × 身長）より大きくしない。打つ瞬間の判定（面の真ん中と球の中心の距離）と
+ * 弾んだ位置の輪は球の中心で測る・描くので、半径を変えても変わらない
+ */
+export const SIDE_BALL_R = 0.36;
+/** 横から見た図のボールの濃い縁の太さ（半径に対する割合。半径 0.5 で 0.12 だったときと同じ割合） */
+export const SIDE_BALL_EDGE = 0.24;
 export const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
 /** 模様（patternContentUnits="objectBoundingBox"）の中の座標: 半径 1 のボールを、丸の外接する箱（0〜1）へ移す */
 const toBox = (v: number) => Math.round((0.5 + v / 2) * 1000) / 1000;

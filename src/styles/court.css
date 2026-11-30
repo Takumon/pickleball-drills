@@ -339,9 +339,9 @@
  * 穴の点と濃い縁は前のまま。塗りは要素の fill に書く（上から見た図は CourtFrame.astro の defs のグラデーション、
  * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
  */
+/* 横から見た図のボールの縁の太さは、半径に合わせて CourtFrame.astro で決める（lib/side-render.ts の SIDE_BALL_EDGE） */
 .court .side-ball {
 	stroke: #10241a;
-	stroke-width: 0.12;
 }
 .court .ball-body {
 	stroke: #10241a;
@@ -567,6 +567,31 @@
 .court .player.role-practice .shine {
 	opacity: 1;
 }
+/*
+ * 明るい丸のつや（書き手の指摘 2026-11-30: 明るい人ではつやが見えなかった）。白い光の点を地と見分けにくいので、
+ * 右下を暗くする陰（.shade。左上はごく薄く、右下ほど暗い。CourtFrame.astro の isLightFill で、地の色の明るさから決める）を重ね、
+ * 光の点に陰の色の細い縁を付ける
+ */
+/* 左上もごく薄く色を付け、白い光の点を地と見分けられるようにする */
+.court .shade-stop-clear {
+	stop-color: #5c4f2a;
+	stop-opacity: 0.1;
+}
+.court .shade-stop-dark {
+	stop-color: #5c4f2a;
+	stop-opacity: 0.45;
+}
+/* 陰の縁の太さは、下の丸の縁（.body）と同じ */
+.court .player .shade {
+	stroke-width: 0.16;
+}
+.court .player.role-practice .shade {
+	stroke-width: 0.22;
+}
+.court .player.gloss-light .shine {
+	stroke: rgb(92 79 42 / 0.35);
+	stroke-width: 0.03;
+}
 .court .player .inner-ring {
 	fill: none;
 	stroke: var(--me-ink);
@@ -599,10 +624,12 @@
 .court.still .player text {
 	font-size: 1.5px;
 }
-.court.still .player .body {
+.court.still .player .body,
+.court.still .player .shade {
 	stroke-width: 0.24;
 }
-.court.still .player.role-practice .body {
+.court.still .player.role-practice .body,
+.court.still .player.role-practice .shade {
 	stroke-width: 0.33;
 }
 .court.still .player .inner-ring {

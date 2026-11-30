@@ -7,7 +7,7 @@
 import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
-import { fitPoses } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, fitPoses } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -92,21 +92,12 @@ interface Props {
 	win?: string;
 	/** 手が終わったときにコートの真ん中に出す文（失敗の決まり: 「失敗 → 4つから出し直し」）。出し方は win と同じ */
 	banner?: string;
-	/**
-	 * 見た目の案（開発用の見比べのページ /dev/look/ だけが渡す。書き手が選ぶまで本番の図は今のまま。2026-11-30）。
-	 * person: 上から見た人の丸に、コーンと同じつや（左上が明るいグラデーションと白い光の点）と濃い縁。
-	 * paddle: 上から見たパドルの形の案（PADDLE_LOOKS）。なければ今の太い線。
-	 * ball: ボール（上から見た図と横から見た図）に、コーンと同じつやと白い光の点
-	 */
-	look?: Look;
 }
-type PaddleLook = 'board' | 'tip' | 'ring' | 'slim' | 'slimGloss' | 'slimGrip';
-type Look = { person?: boolean; paddle?: PaddleLook; ball?: boolean };
 /** 打つ高さ（ft。線の高さの列の最初） */
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner, look } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
 const NET_FT = 2.9;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
@@ -184,54 +175,20 @@ const coneGeom = (pt: Point) => {
 	const shine = `M${p([a[0] + inX, a[1]])} L${p([b[0] + inX, b[1]])}`;
 	return { body, shine, shineW: r2(w * 0.08) };
 };
-/*
- * 見た目の案（look。開発用の見比べのページだけ）の大きさ。共有のプレビュー画像のように人を大きく描く図（playerR が 1.3 より大きい）では、同じ割合で大きくする
- */
-const lookK = playerR / 1.3;
-/** 人の丸のつや: 白い光の点の位置（体の丸の中心から左上への距離。体の丸の半径に対する割合）と大きさ。練習役は内側の線の内側、文字にかからない所に置く */
-const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
 /**
- * パドルの形の案（ft。パドルの線の先＝tip を 0 にして、手の側が負）。上から見たパドルの線（手→先）は約 0.7ft。
- * 今の太い線は、幅 0.45、手の 0.22 手前から先の 0.22 外まで（丸い端）。
- * face0・face1: 板の手の側と先の側の端、w: 板の幅、r: 板の角の丸み、grip0: 柄の手の側の端、gripW: 柄の幅、
- * face: 板の塗り（solid: 白、gloss: うっすらつや、ring: 縁だけで中が透ける、board: 前の案2の生成りの板にオレンジの縁取り）、
- * grip: 柄の色（paddle: 板と同じ白、ink: 濃いインク、orange: オレンジ）、edge: 外の濃い縁の太さ（前の案2だけ）
+ * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 白い光の点の位置（体の丸の中心から左上への距離。
+ * 体の丸の半径に対する割合）と大きさ。練習役は二重丸の内側の線より内側、文字にかからない所に置く
  */
-type PaddleSpec = { face0: number; face1: number; w: number; r: number; grip0: number; gripW: number; face: 'solid' | 'gloss' | 'ring' | 'board'; grip: 'paddle' | 'ink' | 'orange'; edge?: number; ring?: number };
-const SLIM = { face0: -0.42, face1: 0.26, w: 0.45, r: 0.15, grip0: -0.85, gripW: 0.2 } as const;
-const PADDLE_LOOKS: Record<PaddleLook, PaddleSpec> = {
-	// 前の案2: 生成りの大きめの板（オレンジの縁取りと濃い縁）と、オレンジの柄
-	board: { face0: -0.5, face1: 0.42, w: 0.66, r: 0.26, grip0: -0.85, gripW: 0.2, face: 'board', grip: 'orange', edge: 0.07 },
-	// 細い柄の先に、小さな角の丸い板
-	tip: { face0: -0.32, face1: 0.2, w: 0.4, r: 0.14, grip0: -0.85, gripW: 0.12, face: 'solid', grip: 'paddle' },
-	// 細い柄の先に、縁だけの小さな板（中が透ける）
-	ring: { face0: -0.34, face1: 0.22, w: 0.42, r: 0.15, grip0: -0.85, gripW: 0.12, face: 'ring', grip: 'paddle', ring: 0.09 },
-	// 今の線と同じ幅の板で、柄だけ細い（ほぼ今の線だが、先がパドルの形）
-	slim: { ...SLIM, face: 'solid', grip: 'paddle' },
-	// slim の板に、うっすらつや
-	slimGloss: { ...SLIM, face: 'gloss', grip: 'paddle' },
-	// slim の柄を濃いインクに（グリップテープ風）
-	slimGrip: { ...SLIM, face: 'solid', grip: 'ink' },
-};
-/** ボールのつやの光の点（半径 1 のボールの上で。左上の、穴と穴の間） */
-const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
-/** ボールの穴（半径 1 のボールの上で: x, y, 半径）。横から見た図のボールの模様に使う（上から見た図のボールは下に書いたまま） */
-const BALL_HOLES = [
-	[0, 0, 0.16],
-	[0.502, 0.29, 0.14],
-	[0, 0.58, 0.14],
-	[-0.502, 0.29, 0.14],
-	[-0.502, -0.29, 0.14],
-	[0, -0.58, 0.14],
-	[0.502, -0.29, 0.14],
-] as const;
+const PERSON_SHINE = { other: { at: 0.64, r: 0.12 }, practice: { at: 0.39, r: 0.1 } } as const;
+/** 横から見た図のボールの半径（ft。つやと穴の点が見えるよう、0.4 から少し大きくした。書き手と決めた 2026-11-30） */
+const SIDE_BALL_R = 0.5;
 ---
 
 <svg
 	viewBox={viewBox}
 	role="img"
 	aria-label={title}
-	class:list={['court-svg', { frame: animated, 'look-person': look?.person, 'look-paddle': look?.paddle, 'look-ball': look?.ball }]}
+	class:list={['court-svg', { frame: animated }]}
 	data-step={step}
 	data-score-before={score?.before}
 	data-score-after={score?.after}
@@ -287,84 +244,45 @@ const BALL_HOLES = [
 			)
 		}
 		{
-			/* 見た目の案（look）: 人の丸のつや（練習役の白い丸と、ほかの人の濃い丸）。光は左上から（コーンと同じ） */
-			look?.person && figures.length > 0 && (
+			/*
+			 * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 練習役の白い丸と、ほかの人の濃い丸。
+			 * 左上が明るい放射状のグラデーション。明るさの差（白い丸と濃い丸）は今までどおり。id は図ごとに分ける
+			 */
+			figures.length > 0 && (
 				<>
-					<radialGradient id={`${uid}-lp-practice`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
-						<stop offset="0" class="look-me-hi" />
-						<stop offset="0.45" class="look-me" />
-						<stop offset="1" class="look-me-lo" />
+					<radialGradient id={`${uid}-pme`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="me-stop-hi" />
+						<stop offset="0.45" class="me-stop" />
+						<stop offset="1" class="me-stop-lo" />
 					</radialGradient>
-					<radialGradient id={`${uid}-lp-other`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
-						<stop offset="0" class="look-person-hi" />
-						<stop offset="0.5" class="look-person" />
-						<stop offset="1" class="look-person-lo" />
+					<radialGradient id={`${uid}-pother`} cx="0.5" cy="0.5" r="0.62" fx="0.3" fy="0.28">
+						<stop offset="0" class="person-stop-hi" />
+						<stop offset="0.5" class="person-stop" />
+						<stop offset="1" class="person-stop-lo" />
 					</radialGradient>
 				</>
 			)
 		}
 		{
 			/*
-			 * 見た目の案（look）: パドルを板と柄で描く（形は PADDLE_LOOKS）。パドルの線（.paddle。アニメーションが端と transform を動かす）の先に、
-			 * 線の向きに合わせて付く印（marker）として描くので、動かす側（court-anim.ts）はそのまま。線そのものは見せない
+			 * ボールのつや（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光）: 左上が明るい黄色のグラデーション。
+			 * 横から見た図の小さなボールは、同じ絵（穴の点と光の点。lib/side-render.ts の BALL_PATTERN）を模様（pattern）にして丸の中に描く
+			 * （丸の位置はアニメーションが cx・cy で動かすので、丸のまま）
 			 */
-			look?.paddle && figures.length > 0 && (
+			(animated || side) && (
 				<>
-					{(PADDLE_LOOKS[look.paddle].face === 'gloss' || PADDLE_LOOKS[look.paddle].face === 'board') && (
-						<linearGradient id={`${uid}-lpad`} x1="0" y1="0" x2="0.35" y2="1">
-							<stop offset="0" class="look-pad-hi" />
-							<stop offset="0.55" class="look-pad" />
-							<stop offset="1" class="look-pad-lo" />
-						</linearGradient>
-					)}
-					<marker id={`${uid}-lpaddle`} markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0" markerWidth="1" markerHeight="1" style="overflow: visible">
-						{((k, P) => {
-							const fx = r2(P.face0 * k);
-							const fw = r2((P.face1 - P.face0) * k);
-							const h = r2(P.w * k);
-							const grip = { x: r2(P.grip0 * k), y: r2((-P.gripW / 2) * k), width: r2((P.face0 - P.grip0 + 0.1) * k), height: r2(P.gripW * k), rx: r2((P.gripW / 2) * k) };
-							// 縁だけの板は、線の太さの半分だけ内側に描き、外の大きさをほかの案とそろえる
-							const ri = P.face === 'ring' ? ((P.ring ?? 0.08) / 2) * k : 0;
-							const face = { x: r2(fx + ri), y: r2(-h / 2 + ri), width: r2(fw - ri * 2), height: r2(h - ri * 2), rx: r2(P.r * k - ri) };
-							return (
-								<>
-									{/* 柄（板の下に差し込む）と板。外の濃い縁がある案は、縁を先に太く描き、上に中身を描く（柵と同じ） */}
-									{P.edge && <rect class="look-grip-edge" {...grip} stroke-width={r2(P.edge * 2 * k)} />}
-									{P.edge && <rect class="look-face-edge" x={fx} y={r2(-h / 2)} width={fw} height={h} rx={r2(P.r * k)} stroke-width={r2(P.edge * 3 * k)} />}
-									<rect class={`look-grip look-grip-${P.grip}`} {...grip} />
-									<rect
-										class={`look-face look-face-${P.face}`}
-										{...face}
-										fill={P.face === 'gloss' || P.face === 'board' ? `url(#${uid}-lpad)` : undefined}
-										stroke-width={P.face === 'ring' ? r2(ri * 2) : P.face === 'board' ? r2(P.edge! * k) : undefined}
-									/>
-									{/* 面のうっすらしたつや: 片側の長い辺の内側に沿った細い光の筋 */}
-									{(P.face === 'gloss' || P.face === 'board') && (
-										<line class="look-face-shine" x1={r2(fx + fw * 0.3)} y1={r2(-h * 0.24)} x2={r2(fx + fw * 0.72)} y2={r2(-h * 0.24)} stroke-width={r2((P.face === 'board' ? 0.06 : 0.045) * k)} />
-									)}
-								</>
-							);
-						})(lookK, PADDLE_LOOKS[look.paddle])}
-					</marker>
-				</>
-			)
-		}
-		{
-			/* 見た目の案（look）: ボールのつや（左上が明るい黄色）。横から見た図の小さなボールは、同じ絵を模様（pattern）にして丸の中に描く（丸の位置はアニメーションが cx・cy で動かす） */
-			look?.ball && (animated || side) && (
-				<>
-					<radialGradient id={`${uid}-lball`} cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
-						<stop offset="0" class="look-ball-hi" />
-						<stop offset="0.5" class="look-ball" />
-						<stop offset="1" class="look-ball-lo" />
+					<radialGradient id={`${uid}-ball`} cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
+						<stop offset="0" class="ball-stop-hi" />
+						<stop offset="0.5" class="ball-stop" />
+						<stop offset="1" class="ball-stop-lo" />
 					</radialGradient>
 					{side && (
-						<pattern id={`${uid}-lsball`} patternContentUnits="objectBoundingBox" width="1" height="1">
-							<circle cx="0.5" cy="0.5" r="0.5" fill={`url(#${uid}-lball)`} />
-							{BALL_HOLES.map(([x, y, r]) => (
-								<circle class="look-hole" cx={r2(0.5 + x / 2)} cy={r2(0.5 + y / 2)} r={r2(r / 2)} />
+						<pattern id={`${uid}-sball`} patternContentUnits="objectBoundingBox" width="1" height="1">
+							<circle cx="0.5" cy="0.5" r="0.5" fill={`url(#${uid}-ball)`} />
+							{BALL_PATTERN.holes.map((h) => (
+								<circle class="hole" cx={h.cx} cy={h.cy} r={h.r} />
 							))}
-							<ellipse class="look-ball-shine" cx={0.5 + BALL_SHINE.cx / 2} cy={0.5 + BALL_SHINE.cy / 2} rx={BALL_SHINE.rx / 2} ry={BALL_SHINE.ry / 2} transform={`rotate(${BALL_SHINE.rot} ${0.5 + BALL_SHINE.cx / 2} ${0.5 + BALL_SHINE.cy / 2})`} />
+							<ellipse class="ball-shine" cx={BALL_PATTERN.shine.cx} cy={BALL_PATTERN.shine.cy} rx={BALL_PATTERN.shine.rx} ry={BALL_PATTERN.shine.ry} transform={`rotate(${BALL_PATTERN.shine.rot} ${BALL_PATTERN.shine.cx} ${BALL_PATTERN.shine.cy})`} />
 						</pattern>
 					)}
 				</>
@@ -489,20 +407,20 @@ const BALL_HOLES = [
 				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
-					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} marker-end={look?.paddle ? `url(#${uid}-lpaddle)` : undefined} />
+					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
-				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} style={look?.person ? `fill: url(#${uid}-lp-${p.role === 'practice' ? 'practice' : 'other'})` : undefined} />
+				{/* 丸の中はつや（左上が明るいグラデーション。上の defs）。グラデーションが使えないときは、今までの色で塗る */}
+				<circle class="body" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK} fill={`url(#${uid}-${p.role === 'practice' ? 'pme' : 'pother'}) ${p.role === 'practice' ? '#f4f1e6' : '#10241a'}`} />
 				{/* 練習する人（練習役）は、丸の内側に線を入れて二重丸にする（外に足すと人が大きく見えるため）。2人とも練習するときは2人とも */}
 				{p.role === 'practice' && <circle class="inner-ring" cx={p.x} cy={p.y} r={playerR - BODY_SHRINK - INNER_RING_INSET} />}
 				{
-					/* 見た目の案（look）: 左上の白い光の点 */
-					look?.person &&
-						((sh) => {
-							const R = playerR - BODY_SHRINK;
-							const d = (sh.at * R) / Math.SQRT2;
-							return <circle class="look-shine" cx={r2(p.x - d)} cy={r2(p.y - d)} r={r2(sh.r * R)} />;
-						})(PERSON_SHINE[p.role === 'practice' ? 'practice' : 'other'])
+					/* つやの、左上の白い光の点 */
+					((sh) => {
+						const R = playerR - BODY_SHRINK;
+						const d = (sh.at * R) / Math.SQRT2;
+						return <circle class="shine" cx={r2(p.x - d)} cy={r2(p.y - d)} r={r2(sh.r * R)} />;
+					})(PERSON_SHINE[p.role === 'practice' ? 'practice' : 'other'])
 				}
 				<text x={p.x} y={p.y}>
 					{p.label ?? p.id}
@@ -699,7 +617,7 @@ const BALL_HOLES = [
 						</g>
 					)),
 				)}
-				<circle class="side-ball" r={look?.ball ? 0.5 : 0.4} cx="-10" cy="-10" style={look?.ball ? `fill: url(#${uid}-lsball)` : undefined} />
+				<circle class="side-ball" r={SIDE_BALL_R} cx="-10" cy="-10" fill={`url(#${uid}-sball) #facc15`} />
 			</g>
 		)
 	}
@@ -707,15 +625,12 @@ const BALL_HOLES = [
 		// ボールは穴のあいたピックルボールとして描く（半径 1 の形を、アニメーションで位置と大きさに合わせて動かす）
 		animated && (
 			<g class="ball" transform="translate(-10 -10) scale(0.55)">
-				<circle class="ball-body" cx="0" cy="0" r="1" style={look?.ball ? `fill: url(#${uid}-lball)` : undefined} />
-				<circle class="hole" cx="0" cy="0" r="0.16" />
-				<circle class="hole" cx="0.502" cy="0.290" r="0.14" />
-				<circle class="hole" cx="0.000" cy="0.580" r="0.14" />
-				<circle class="hole" cx="-0.502" cy="0.290" r="0.14" />
-				<circle class="hole" cx="-0.502" cy="-0.290" r="0.14" />
-				<circle class="hole" cx="-0.000" cy="-0.580" r="0.14" />
-				<circle class="hole" cx="0.502" cy="-0.290" r="0.14" />
-				{look?.ball && <ellipse class="look-ball-shine" cx={BALL_SHINE.cx} cy={BALL_SHINE.cy} rx={BALL_SHINE.rx} ry={BALL_SHINE.ry} transform={`rotate(${BALL_SHINE.rot} ${BALL_SHINE.cx} ${BALL_SHINE.cy})`} />}
+				{/* つや（左上が明るいグラデーション）と、穴の点と、左上の白い光の点（lib/side-render.ts の BALL_HOLES・BALL_SHINE） */}
+				<circle class="ball-body" cx="0" cy="0" r="1" fill={`url(#${uid}-ball) #facc15`} />
+				{BALL_HOLES.map(([x, y, r]) => (
+					<circle class="hole" cx={x} cy={y} r={r} />
+				))}
+				<ellipse class="ball-shine" cx={BALL_SHINE.cx} cy={BALL_SHINE.cy} rx={BALL_SHINE.rx} ry={BALL_SHINE.ry} transform={`rotate(${BALL_SHINE.rot} ${BALL_SHINE.cx} ${BALL_SHINE.cy})`} />
 			</g>
 		)
 	}

@@ -31,10 +31,8 @@ interface Props {
 	title?: string;
 	/** すべての手を1枚の止まった図に重ねて描く（共有のプレビュー画像用）。線の名前に①②を付ける */
 	still?: boolean;
-	/** 人・パドル・ボールの見た目の案（開発用の見比べのページ /dev/look/ だけが渡す。CourtFrame.astro の look） */
-	look?: { person?: boolean; paddle?: 'board' | 'tip' | 'ring' | 'slim' | 'slimGloss' | 'slimGrip'; ball?: boolean };
 }
-const { diagram, title = 'コート図', still = false, look } = Astro.props;
+const { diagram, title = 'コート図', still = false } = Astro.props;
 
 /**
  * 人・腕・パドルは見やすさ優先で、コートの縮尺より大きく描く（単位はフィート相当）。
@@ -962,7 +960,6 @@ if (stillPanel) {
 							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
-							look={look}
 							title={`${title}（アニメーション ${i + 1}）`}
 							animated
 							side={side}
@@ -1020,7 +1017,6 @@ if (stillPanel) {
 						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
-						look={look}
 						title={title}
 					/>
 				</div>
@@ -1042,7 +1038,6 @@ if (stillPanel) {
 							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}
-						look={look}
 						title={title}
 					/>
 				</div>

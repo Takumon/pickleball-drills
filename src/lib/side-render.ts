@@ -81,3 +81,25 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 	const bodyBack = sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
 	return { poses: fitted, bodyBack };
 }
+
+/**
+ * ボールの絵（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光のつや）。半径 1 のボールの上の穴（x, y, 半径）と、
+ * 左上の穴と穴の間に置く白い光の点（楕円）。上から見た図のボール（CourtFrame.astro の .ball）と、横から見た図の小さなボール
+ * （CourtFrame.astro の .side-ball と、図の見方の打ち方のカードの .stroke-ball。丸の中に模様（pattern）で描く）で同じものを使う
+ */
+export const BALL_HOLES = [
+	[0, 0, 0.16],
+	[0.502, 0.29, 0.14],
+	[0, 0.58, 0.14],
+	[-0.502, 0.29, 0.14],
+	[-0.502, -0.29, 0.14],
+	[0, -0.58, 0.14],
+	[0.502, -0.29, 0.14],
+] as const;
+export const BALL_SHINE = { cx: -0.36, cy: -0.6, rx: 0.19, ry: 0.11, rot: -32 } as const;
+/** 模様（patternContentUnits="objectBoundingBox"）の中の座標: 半径 1 のボールを、丸の外接する箱（0〜1）へ移す */
+const toBox = (v: number) => Math.round((0.5 + v / 2) * 1000) / 1000;
+export const BALL_PATTERN = {
+	holes: BALL_HOLES.map(([x, y, r]) => ({ cx: toBox(x), cy: toBox(y), r: r / 2 })),
+	shine: { cx: toBox(BALL_SHINE.cx), cy: toBox(BALL_SHINE.cy), rx: BALL_SHINE.rx / 2, ry: BALL_SHINE.ry / 2, rot: BALL_SHINE.rot },
+} as const;

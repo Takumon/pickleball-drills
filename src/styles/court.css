@@ -329,19 +329,35 @@
 	stroke-width: 0.15;
 	stroke-dasharray: 0.35 0.3;
 }
+/*
+ * ボール（書き手と決めた 2026-11-30: コーン・柵と同じ、左上からの光のつや）: 左上が明るい黄色のグラデーションと、白い光の点。
+ * 穴の点と濃い縁は前のまま。塗りは要素の fill に書く（上から見た図は CourtFrame.astro の defs のグラデーション、
+ * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
+ */
 .court .side-ball {
-	fill: var(--ball);
 	stroke: #10241a;
 	stroke-width: 0.12;
 }
 .court .ball-body {
-	fill: var(--ball);
 	stroke: #10241a;
 	stroke-width: 0.2;
 }
-/* ピックルボールの穴 */
-.court .ball .hole {
+.court .ball-stop-hi {
+	stop-color: #fff6bf;
+}
+.court .ball-stop {
+	stop-color: var(--ball);
+}
+.court .ball-stop-lo {
+	stop-color: #d9a20a;
+}
+/* ピックルボールの穴（上から見た図のボールと、横から見た図のボールの模様） */
+.court .hole {
 	fill: #8a6a00;
+}
+.court .ball-shine {
+	fill: #ffffff;
+	opacity: 0.9;
 }
 /*
  * 柵（書き手と決めた 2026-11-30、しましまバリケード）: オレンジと生成りの斜めのしまの横木。縁はコーンと同じ濃いインクで、
@@ -503,18 +519,48 @@
 	font-family: system-ui, sans-serif;
 	fill: var(--person-ink);
 }
+/*
+ * 人の丸のつや（書き手と決めた 2026-11-30: コーン・柵とひと揃いに見えるよう、左上からの光）。外の縁はコーンと同じ濃いインク。
+ * 丸の中は、左上が明るい放射状のグラデーション（CourtFrame.astro の defs。塗りは要素の fill に書く）と、左上の白い光の点（.shine）。
+ * 練習役の白い丸とほかの人の濃い丸の明るさの差、二重丸、中の文字は前と同じ。コートと同じく、ライトとダークで変えない
+ */
 .court .player .halo {
 	fill: none;
-	stroke: rgb(0 0 0 / 0.55);
+	stroke: var(--cone-edge);
 	stroke-width: 0.4;
 }
 .court .player .body {
-	fill: var(--person);
+	stroke: var(--me);
+	stroke-width: 0.16;
+}
+.court .player.role-practice .body {
 	stroke: #fff;
 	stroke-width: 0.22;
 }
-.court .player.role-practice .body {
-	fill: var(--me);
+.court .me-stop-hi {
+	stop-color: #ffffff;
+}
+.court .me-stop {
+	stop-color: var(--me);
+}
+.court .me-stop-lo {
+	stop-color: #c9bb92;
+}
+.court .person-stop-hi {
+	stop-color: #3f6a52;
+}
+.court .person-stop {
+	stop-color: #17321f;
+}
+.court .person-stop-lo {
+	stop-color: #0a1810;
+}
+.court .player .shine {
+	fill: #ffffff;
+	opacity: 0.75;
+}
+.court .player.role-practice .shine {
+	opacity: 1;
 }
 .court .player .inner-ring {
 	fill: none;
@@ -549,6 +595,9 @@
 	font-size: 1.5px;
 }
 .court.still .player .body {
+	stroke-width: 0.24;
+}
+.court.still .player.role-practice .body {
 	stroke-width: 0.33;
 }
 .court.still .player .inner-ring {
@@ -559,110 +608,6 @@
 }
 .court.still .player .paddle {
 	stroke-width: 0.68;
-}
-
-/*
- * 見た目の案（CourtFrame.astro の look。開発用の見比べのページ /dev/look/ だけ。書き手が選ぶまで本番の図には付かない。2026-11-30）。
- * コーン・柵（つやのあるオレンジ、生成り、濃いインクの縁）とひと揃いに見えるよう、人・パドル・ボールにも左上からの光のつやと濃い縁を付ける。
- * コートと同じく、ライトとダークで変えない
- */
-/* 人の丸（look-person）: 外の縁をコーンと同じ濃いインクにし、丸の中を左上が明るいグラデーションに。練習役の白い丸とほかの人の濃い丸の明るさの差は変えない */
-.court svg.look-person .player .halo {
-	stroke: var(--cone-edge);
-}
-.court svg.look-person .player:not(.role-practice) .body {
-	stroke: var(--me);
-	stroke-width: 0.16;
-}
-.court .look-me-hi {
-	stop-color: #ffffff;
-}
-.court .look-me {
-	stop-color: var(--me);
-}
-.court .look-me-lo {
-	stop-color: #c9bb92;
-}
-.court .look-person-hi {
-	stop-color: #3f6a52;
-}
-.court .look-person {
-	stop-color: #17321f;
-}
-.court .look-person-lo {
-	stop-color: #0a1810;
-}
-.court .player .look-shine {
-	fill: #ffffff;
-	opacity: 0.75;
-}
-.court .player.role-practice .look-shine {
-	opacity: 1;
-}
-/*
- * パドル（look-paddle）: 線は見せず、線の先に付けた印（marker）で板と柄を描く（形は CourtFrame.astro の PADDLE_LOOKS）。
- * 色は今のパドルと同じ白を基本にする。前の案2（board）だけ、生成りの板にオレンジの縁取りとオレンジの柄、外の縁はコーンと同じ濃いインク
- */
-.court svg.look-paddle .player .paddle {
-	stroke: none;
-}
-.court .look-face-edge,
-.court .look-grip-edge {
-	fill: var(--cone-edge);
-	stroke: var(--cone-edge);
-	stroke-linejoin: round;
-}
-.court .look-face-board {
-	stroke: var(--cone);
-}
-.court .look-face-solid {
-	fill: var(--paddle-face);
-}
-/* 縁だけの板: 中はほんのり白く透ける */
-.court .look-face-ring {
-	fill: var(--paddle-face);
-	fill-opacity: 0.18;
-	stroke: var(--paddle-face);
-}
-.court .look-grip-orange {
-	fill: var(--cone);
-}
-.court .look-grip-paddle {
-	fill: var(--paddle-face);
-}
-.court .look-grip-ink {
-	fill: var(--cone-edge);
-}
-.court .look-pad-hi {
-	stop-color: #ffffff;
-}
-.court .look-pad {
-	stop-color: var(--paddle);
-}
-.court .look-pad-lo {
-	stop-color: #d9d0b5;
-}
-.court .look-face-shine {
-	stroke: #ffffff;
-	stroke-linecap: round;
-	opacity: 0.9;
-}
-/* ボール（look-ball）: 左上が明るい黄色のグラデーションと白い光の点。穴の点と濃い縁は今のまま */
-.court .look-ball-hi {
-	stop-color: #fff6bf;
-}
-.court .look-ball {
-	stop-color: var(--ball);
-}
-.court .look-ball-lo {
-	stop-color: #d9a20a;
-}
-.court .look-hole {
-	fill: #8a6a00;
-}
-.court .look-ball-shine {
-	fill: #ffffff;
-	opacity: 0.9;
 }
 
 /* ゲーム形式の点の目盛り（綱引き）: 図の下に −N … 0 … +N を並べ、点が決まるたびに印が左右に動く */

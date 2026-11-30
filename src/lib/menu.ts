@@ -44,6 +44,12 @@ function itemToToken(it: MenuItem): string {
 const clean = (s: string) => s.replace(/,/g, '、').trim();
 const trim = (n: number) => String(Math.round(n * 10) / 10);
 
+/**
+ * 付け替えたドリルの ID の読み替え（古いメニューの URL を新しい ID で読む）。
+ * vdk001 は、カテゴリ vdk をなくしてディンクに入れたので dnk013 になった（書き手 2026-12-01）
+ */
+export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013' };
+
 function tokenToItem(token: string): MenuItem | undefined {
 	const t = token.trim();
 	if (!t) return undefined;
@@ -52,7 +58,7 @@ function tokenToItem(token: string): MenuItem | undefined {
 	if ((m = t.match(/^b:(\d+(?:\.\d+)?)$/i))) return { kind: 'break', min: Number(m[1]) };
 	if ((m = t.match(/^x(\d+(?:\.\d+)?)?:(.*)$/is))) return { kind: 'note', text: m[2], min: m[1] ? Number(m[1]) : undefined };
 	if ((m = t.match(/^([a-z0-9]{3}\d{3})(?:\.([a-z0-9]+))?:(\d+(?:\.\d+)?)x(\d+)$/i)))
-		return { kind: 'drill', id: m[1].toLowerCase(), variant: m[2]?.toLowerCase(), min: Number(m[3]), sets: Number(m[4]) };
+		return { kind: 'drill', id: RENAMED_IDS[m[1].toLowerCase()] ?? m[1].toLowerCase(), variant: m[2]?.toLowerCase(), min: Number(m[3]), sets: Number(m[4]) };
 	return undefined;
 }
 

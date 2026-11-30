@@ -709,8 +709,9 @@ function setup(root: HTMLElement) {
 			}
 			r.style.strokeDashoffset = '0';
 		};
-		// バウンドの印: ボールがその位置を通ったときに出す（data-at = 線の長さに対する割合）
-		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring])')];
+		// バウンドの印: ボールがその位置を通ったときに出す（data-at = 線の長さに対する割合）。
+		// 球が当たるコーン（data-cone-hit）も同じ時刻に光らせる（書き手と決めた 2026-11-30）
+		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring]), .cone[data-cone-hit]')];
 		// 手から弾ませる球の輪（弾んだ瞬間に出す）
 		const preRings = [...frame.querySelectorAll<SVGGElement>('[data-pre-ring]')];
 		// トラップの間だけ出す「トラップ」の文字

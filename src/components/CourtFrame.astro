@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, coneScale, coneTriangle, keyPoseOf, WAIST_FT, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, sideKeyPose } from '../lib/side-render';
@@ -390,7 +390,7 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 						data-grip-front={(animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).gripFront?.join(',')) || undefined}
 						data-pivot={animated && l.type !== 'move' && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivot : undefined}
 						data-straight={animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).straight ? '' : undefined}
-						data-keyposes={animated && l.type !== 'move' && (handOf(l.from) !== 'bh' || (hitOf(l) ?? 0) > WAIST_FT) && keyPoseOf(l.type, hitOf(l)) ? JSON.stringify(keyPoseOf(l.type, hitOf(l))!.poses) : undefined}
+						data-keyposes={animated && l.type !== 'move' && keyPoseFor(l.type, handOf(l.from), hitOf(l)) ? JSON.stringify(keyPoseFor(l.type, handOf(l.from), hitOf(l))!.poses) : undefined}
 						data-pivot-turn={animated && l.type !== 'move' && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivotTurn?.join(',') : undefined}
 						data-shift={animated && l.shift ? l.shift.join(',') : undefined}
 						data-ms={animated ? l.ms : undefined}

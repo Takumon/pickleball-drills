@@ -11,10 +11,13 @@
 
 ## 対象
 
-- `src/content/docs/` 以下の文章
+- `src/content/docs/` 以下の文章（ドリルのページのほか、図の見方・大原則などのページの文章も含む）
+- トップページの文章（`src/pages/index.astro`、`src/config/circle.ts` に書いた文）
 - コート図のデータ（図を描くための座標や動きの記述）
 - `public/og/` 以下の画像
-- `src/assets/` 以下の画像（サークルの紋章を含む）
+- `src/assets/` 以下の画像（サークルの紋章を除く）
+
+サークルの紋章（`src/assets/circle-logo.jpg`）は、このライセンスの対象外です。練馬ピックルの許可なく使うことはできません。
 
 プログラム（上に挙げていないファイル）は対象外です。こちらは [LICENSE.md](LICENSE.md) の PolyForm Strict License 1.0.0 に従います。
 

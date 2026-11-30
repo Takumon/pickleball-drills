@@ -599,7 +599,10 @@
 .court .player.role-practice .look-shine {
 	opacity: 1;
 }
-/* パドル（look-paddle）: 線は見せず、線の先に付けた印（marker）で、生成りの板（オレンジの縁取り）とオレンジの短い柄を描く。外の縁はコーンと同じ濃いインク */
+/*
+ * パドル（look-paddle）: 線は見せず、線の先に付けた印（marker）で板と柄を描く（形は CourtFrame.astro の PADDLE_LOOKS）。
+ * 色は今のパドルと同じ白を基本にする。前の案2（board）だけ、生成りの板にオレンジの縁取りとオレンジの柄、外の縁はコーンと同じ濃いインク
+ */
 .court svg.look-paddle .player .paddle {
 	stroke: none;
 }
@@ -609,11 +612,26 @@
 	stroke: var(--cone-edge);
 	stroke-linejoin: round;
 }
-.court .look-face {
+.court .look-face-board {
 	stroke: var(--cone);
 }
-.court .look-grip {
+.court .look-face-solid {
+	fill: var(--paddle-face);
+}
+/* 縁だけの板: 中はほんのり白く透ける */
+.court .look-face-ring {
+	fill: var(--paddle-face);
+	fill-opacity: 0.18;
+	stroke: var(--paddle-face);
+}
+.court .look-grip-orange {
 	fill: var(--cone);
+}
+.court .look-grip-paddle {
+	fill: var(--paddle-face);
+}
+.court .look-grip-ink {
+	fill: var(--cone-edge);
 }
 .court .look-pad-hi {
 	stop-color: #ffffff;

@@ -32,6 +32,18 @@
 	--side-paddle: #5e6d63;
 	--fence: #a9b3a5;
 	/*
+	 * 柵の案（開発用のページ /dev/fence/ で見比べる。書き手が選ぶまで本番では使わない）。縁はコーンと同じ濃いインク。
+	 * 横木・丸い頭・しま・小旗の色は、コーンのオレンジと、コートの線と同じ生成り、テーマのライム
+	 */
+	--fence-edge: #10241a;
+	--fence-bar-hi: #ffc98a;
+	--fence-bar: #ff9a3c;
+	--fence-bar-lo: #e06a12;
+	--fence-cream-hi: #ffffff;
+	--fence-cream: #f4f1e6;
+	--fence-cream-lo: #cfc7ab;
+	--fence-lime: #c6df4a;
+	/*
 	 * コーン（書き手と決めた 2026-11-30）: 実物と同じオレンジ。キッチンの緑の上ではオレンジだけだと明るさの差が小さい（約2.5）ので、
 	 * 人と同じ濃いインクの縁を付けて形を見せる（縁とキッチンの差は約3.8）。光る色は、ボールに近い明るい黄色。コートと同じく、ライトとダークで変えない
 	 */
@@ -346,6 +358,81 @@
 }
 .court .fence rect {
 	fill: var(--fence);
+}
+/* 柵の案（CourtFrame.astro の fenceStyle。開発用のページだけ） */
+.court .fence-cute .fence-edge,
+.court .fence-cute .fence-fill,
+.court .fence-cute line {
+	stroke-linecap: round;
+}
+.court .fence-cute .fence-edge,
+.court .fence-cute .fence-rope-edge {
+	stroke: var(--fence-edge);
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.court .fence-cute .fence-rope {
+	stroke: var(--fence-cream);
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	opacity: 0.9;
+}
+.court .fence-bar-hi {
+	stop-color: var(--fence-bar-hi);
+}
+.court .fence-bar {
+	stop-color: var(--fence-bar);
+}
+.court .fence-bar-lo {
+	stop-color: var(--fence-bar-lo);
+}
+.court .fence-stripe-a {
+	fill: var(--fence-bar);
+}
+.court .fence-stripe-b {
+	fill: var(--fence-cream);
+}
+.court .fence-cute .fence-shine {
+	stroke: #ffffff;
+	opacity: 0.8;
+}
+/* 丸い頭: つやバーの案は生成り、ほかはコーンと同じオレンジ */
+.court .fence-knob-grad-f1 .fence-knob-hi {
+	stop-color: var(--fence-cream-hi);
+}
+.court .fence-knob-grad-f1 .fence-knob {
+	stop-color: var(--fence-cream);
+}
+.court .fence-knob-grad-f1 .fence-knob-lo {
+	stop-color: var(--fence-cream-lo);
+}
+.court .fence-knob-hi {
+	stop-color: var(--fence-bar-hi);
+}
+.court .fence-knob {
+	stop-color: var(--fence-bar);
+}
+.court .fence-knob-lo {
+	stop-color: var(--fence-bar-lo);
+}
+.court .fence-cute .fence-knob-body {
+	stroke: var(--fence-edge);
+	stroke-width: 0.13;
+}
+.court .fence-cute .fence-knob-shine {
+	fill: #ffffff;
+	opacity: 0.85;
+}
+.court .fence-cute .fence-flag {
+	fill: var(--fence-bar);
+	stroke: var(--fence-edge);
+	stroke-width: 0.1;
+	stroke-linejoin: round;
+}
+.court .fence-cute .fence-flag.alt {
+	fill: var(--fence-lime);
 }
 /*
  * コーン: 小さなオレンジの三角。頂点の角は丸く、ベタ塗りにせず、つや（グラデーションと白い光の筋）を出す（書き手の指摘 2026-11-30: プラスチックなので、つるりと光る）。

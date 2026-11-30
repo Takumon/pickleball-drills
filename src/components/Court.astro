@@ -30,8 +30,10 @@ interface Props {
 	title?: string;
 	/** すべての手を1枚の止まった図に重ねて描く（共有のプレビュー画像用）。線の名前に①②を付ける */
 	still?: boolean;
+	/** 柵の描き方の案（開発用のページ /dev/fence/ だけが渡す。渡さなければ今の描き方。CourtFrame.astro の fenceStyle） */
+	fenceStyle?: 'f1' | 'f2' | 'f3' | 'f4';
 }
-const { diagram, title = 'コート図', still = false } = Astro.props;
+const { diagram, title = 'コート図', still = false, fenceStyle } = Astro.props;
 
 /**
  * 人・腕・パドルは見やすさ優先で、コートの縮尺より大きく描く（単位はフィート相当）。
@@ -861,6 +863,7 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
+							fenceStyle={fenceStyle}
 							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
@@ -918,6 +921,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
+						fenceStyle={fenceStyle}
 						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
@@ -939,6 +943,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
+							fenceStyle={fenceStyle}
 							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}

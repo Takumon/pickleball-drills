@@ -1,0 +1,157 @@
+---
+/**
+ * 柵の見た目の見比べ（開発用。src/content/docs/dev/fence.mdx の draft: true のページから使う。本番のビルドには入らない）。
+ * 書き手の注文（2026-11-30）: コーンが可愛いので、柵も可愛くしたい。案を並べ、書き手が選ぶ。
+ * 柵の描き方の案は CourtFrame.astro の fenceStyle（このページだけが渡す。本番の図は今のまま）。
+ * 上の拡大の見本は全部の案を並べ、下の実際のドリルの図は、選ぶ箱で案を切り替える（?f=f1 のように付けると、その案で開く）。
+ * ライト・ダークはヘッダーのテーマの切り替えで見る
+ */
+import { getEntry } from 'astro:content';
+import Court from '../Court.astro';
+import CourtFrame from '../CourtFrame.astro';
+import { COURT, fenceGeometry } from '../../config/court';
+import '../../styles/court.css';
+
+type Style = 'f1' | 'f2' | 'f3' | 'f4';
+const variants: { key: 'now' | Style; name: string; note: string }[] = [
+	{ key: 'now', name: '0 今のまま', note: '灰色の細い横木と、四角い支柱' },
+	{ key: 'f1', name: '1 つやつやバー', note: 'コーンと同じオレンジのバーに、左上からのつやと白い光の筋。支柱は生成りの丸い頭' },
+	{ key: 'f2', name: '2 しましまバリケード', note: 'オレンジと生成りの斜めのしま。両端と角に、オレンジの丸い頭' },
+	{ key: 'f3', name: '3 ころころポールとロープ', note: 'オレンジの丸い支柱を、外側へ少したるんだロープでつなぐ' },
+	{ key: 'f4', name: '4 小旗のガーランド', note: '細いロープの外側に、オレンジとライムの小さな三角の旗' },
+];
+const styleOf = (k: string) => (k === 'now' ? undefined : (k as Style));
+
+// 拡大の見本: キッチンの中に L字の柵（実際のドリルと同じ near-right の位置）と、そばにコーンを2つ
+const fence = fenceGeometry('near-right');
+const sampleBox = `${COURT.width - 10} ${COURT.net - 0.6} 10.6 ${COURT.kitchen + 1.6}`;
+const sampleCones = [{ pt: [COURT.width - 7.8, COURT.net + 2.6] as [number, number] }, { pt: [COURT.width - 4, COURT.net + 3.6] as [number, number] }];
+
+// 実際のドリルの図: ストレートのドロップ（drp001）、クロスのドロップ（drp003）、コーンのドリル（vdk001。見比べのために near-right に柵を足す）
+const drp001 = await getEntry('docs', 'drills/drp/drp001');
+const drp003 = await getEntry('docs', 'drills/drp/drp003');
+const vdk001 = await getEntry('docs', 'drills/vdk/vdk001');
+const vdkDiagram = { ...vdk001!.data.drill!.diagram!, fences: fence.segments };
+const drills = [
+	{ name: `drp001 ${drp001!.data.title}`, diagram: drp001!.data.drill!.diagram! },
+	{ name: `drp003 ${drp003!.data.title}`, diagram: drp003!.data.drill!.diagram! },
+	{ name: `vdk001 ${vdk001!.data.title}（見比べのために、右のキッチンに柵を足した図）`, diagram: vdkDiagram },
+];
+---
+
+<div class="fence-compare not-content">
+	<h2>拡大の見本（全部の案）</h2>
+	<p class="note">実際の図と同じ部品で相手のキッチンの角だけを大きく描き、柵とコーンを並べています。</p>
+	<div class="samples">
+		{
+			variants.map((v) => (
+				<figure class="court sample">
+					<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={sampleBox} fences={fence.segments} fenceStyle={styleOf(v.key)} cones={sampleCones} uid={`fz-${v.key}`} playerR={1.3} title={`柵の案 ${v.name}`} />
+					<figcaption>
+						<strong>{v.name}</strong>
+						<span>{v.note}</span>
+					</figcaption>
+				</figure>
+			))
+		}
+	</div>
+
+	<h2>実際のドリルの図</h2>
+	<div class="switch">
+		<label>
+			柵の案
+			<select aria-label="柵の案">
+				{variants.map((v) => <option value={v.key}>{v.name}</option>)}
+			</select>
+		</label>
+	</div>
+	{
+		variants.map((v) => (
+			<div class="set" data-fence-set={v.key} hidden={v.key !== 'now'}>
+				{drills.map((d) => (
+					<section>
+						<h3>{d.name}</h3>
+						<Court diagram={d.diagram} title={`柵の見比べ: ${d.name}`} fenceStyle={styleOf(v.key)} />
+					</section>
+				))}
+			</div>
+		))
+	}
+</div>
+
+<script>
+	const sel = document.querySelector<HTMLSelectElement>('.fence-compare .switch select')!;
+	const choose = (key: string) => {
+		for (const el of document.querySelectorAll<HTMLElement>('[data-fence-set]')) el.hidden = el.dataset.fenceSet !== key;
+		const u = new URL(location.href);
+		u.searchParams.set('f', key);
+		history.replaceState(null, '', u);
+	};
+	sel.addEventListener('change', () => choose(sel.value));
+	const start = new URLSearchParams(location.search).get('f');
+	if (start && [...sel.options].some((o) => o.value === start)) {
+		sel.value = start;
+		choose(start);
+	}
+</script>
+
+<style>
+	.fence-compare .note {
+		font-size: 0.9rem;
+		opacity: 0.8;
+	}
+	.fence-compare h2 {
+		margin-top: 1.5rem;
+	}
+	.fence-compare h3 {
+		font-size: 1rem;
+		margin: 1.25rem 0 0.25rem;
+	}
+	.samples {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+		gap: 0.75rem;
+	}
+	.samples .sample {
+		margin: 0;
+	}
+	.samples .sample :global(svg) {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 0.5rem;
+	}
+	.samples figcaption {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		margin-top: 0.3rem;
+		font-size: 0.85rem;
+		line-height: 1.4;
+	}
+	.samples figcaption span {
+		opacity: 0.75;
+		font-size: 0.8rem;
+	}
+	.switch {
+		position: sticky;
+		top: var(--sl-nav-height, 3.5rem);
+		z-index: 2;
+		padding: 0.5rem 0;
+		background: var(--sl-color-bg);
+	}
+	.switch label {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		font-weight: 600;
+	}
+	.switch select {
+		font: inherit;
+		padding: 0.3rem 0.5rem;
+		border-radius: 0.4rem;
+	}
+	.set[hidden] {
+		display: none;
+	}
+</style>

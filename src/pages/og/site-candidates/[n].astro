@@ -1,0 +1,513 @@
+---
+/**
+ * サイト共通の共有画像（public/og/site.png）の作り直しの案（1〜3）。見比べるためだけのページで、本番の画像は変えない。
+ * `node scripts/og-site-candidates.mjs` で public/og/site-candidates/site-<n>.png に書き出し、開発用のページ /dev/og-site/ で見比べる。
+ * ふつうのビルド（npm run build）では作らない（台本が OG_SITE_CANDIDATES を付けてビルドしたときと、開発サーバーだけ）。
+ *
+ * 文字（見出し・PICKLEBALL DRILLS・一文・カテゴリの並び・BY 練馬ピックル）と配色の土台（src/config/og.ts）は site.astro と同じ。
+ * 図の部品は図の描き方のコードで描く:
+ * - コートと人と打球: Court.astro（止まった図）に、クロスのディンクの図のデータ（dnk003 の人の位置と最初の1球）を渡す
+ * - ボール: CourtFrame.astro のアニメーション用のボール（図で動くボールそのもの）
+ * - 人・コーン・柵を1つずつ置く（ステッカー）: Court.astro で描いた図から、その部品だけを残して切り出す（下のスクリプト）
+ */
+import { getCollection } from 'astro:content';
+import Court from '../../../components/Court.astro';
+import CourtFrame from '../../../components/CourtFrame.astro';
+import { categories } from '../../../config/categories';
+import { og } from '../../../config/og';
+import { fenceGeometry, spotPoint } from '../../../config/court';
+
+export async function getStaticPaths() {
+	if (!import.meta.env.DEV && !process.env.OG_SITE_CANDIDATES) return [];
+	return ['1', '2', '3'].map((n) => ({ params: { n } }));
+}
+const n = Number(Astro.params.n);
+const docs = await getCollection('docs');
+// カテゴリの並び（site.astro と同じ決まり）
+const used = new Set(docs.flatMap((e) => (e.data.drill ? [e.data.drill.category] : [])));
+const shown = categories.filter((c) => used.has(c.code)).slice(0, 5).map((c) => (c.label.length > 9 ? c.label.split('・')[0] : c.label));
+
+// クロスのディンクを打ち合う A・B（dnk003 の図のデータ）。B が練習役（白い二重丸）、A は相手（濃い丸）。描く球は A → B の1球だけ
+const base = docs.find((e) => e.data.drill?.id === 'dnk003')!.data.drill!.diagram!;
+const rally = {
+	...base,
+	rally: false,
+	crop: 'full',
+	ogSteps: undefined,
+	players: base.players.map((p) => ({ ...p, sidestep: undefined, role: p.id === 'B' ? 'practice' : 'opponent' })),
+	shots: base.shots.filter((s) => s.from === 'A' && s.type !== 'move').slice(0, 1),
+} as typeof base;
+// 部品を切り出すための図: 上の図に、コーン（3つ）と柵（ドロップの的の L 字）を足す
+const parts = {
+	...rally,
+	cones: ['near-leftSide-kitchenEdge', 'near-rightSide-kitchenEdge', 'far-centerLineLeft-kitchenEdge'].map((s) => spotPoint(s, { place: true })!),
+	fences: fenceGeometry('far-right').segments,
+} as typeof base;
+// ボール（CourtFrame のアニメーション用のボールは、半径 0.55 で (-10, -10) に置かれる。縁の線の分も入る範囲で切り出す）
+const BALL_VIEW = '-10.62 -10.62 1.24 1.24';
+let uidN = 0;
+const ballProps = () => ({ figures: [], lines: [], viewBox: BALL_VIEW, zones: [], uid: `ogball${n}${uidN++}`, playerR: 1.3, title: 'ボール', animated: true });
+/** 図から残す部品: A・B（人の名前）、cone0〜2（コーン）、fence（柵） */
+type Part = { show: string; cls: string };
+const stickers2: Part[] = [
+	{ show: 'A', cls: 's-a' },
+	{ show: 'B', cls: 's-b' },
+	{ show: 'cone0', cls: 's-cone1' },
+	{ show: 'cone1', cls: 's-cone2' },
+	{ show: 'fence', cls: 's-fence' },
+];
+const stickers3: Part[] = [
+	{ show: 'B', cls: 's-b' },
+	{ show: 'A', cls: 's-a' },
+	{ show: 'cone0', cls: 's-cone' },
+	{ show: 'fence', cls: 's-fence' },
+];
+---
+
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="robots" content="noindex" />
+		<title>ピックルボール ドリル集（共有画像の案 {n}）</title>
+		<style is:global define:vars={og}>
+			html,
+			body {
+				margin: 0;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			.og {
+				width: 1200px;
+				height: 630px;
+				overflow: hidden;
+				position: relative;
+				font-family: 'Hiragino Sans', 'Noto Sans CJK JP', 'Noto Sans JP', system-ui, sans-serif;
+				background: var(--bg);
+				padding: var(--padY) var(--padX);
+				display: grid;
+				gap: 16px;
+			}
+			.og .tile {
+				border-radius: 28px;
+				overflow: hidden;
+				position: relative;
+			}
+			.og .court {
+				margin: 0;
+			}
+			/* 図から切り出した部品: コート・線・名前は消し、残す部品だけを見せる（下のスクリプトで表示範囲を部品に合わせる） */
+			.og .part .apron,
+			.og .part .surface,
+			.og .part .kitchen,
+			.og .part .zone,
+			.og .part .lines,
+			.og .part .net,
+			.og .part .shot,
+			.og .part .shot-label,
+			.og .part .bounce,
+			.og .ball-part .apron {
+				display: none;
+			}
+			.og .part,
+			.og .ball-part {
+				position: absolute;
+			}
+			.og .court-tile .shot-label {
+				display: none;
+			}
+			.og .main {
+				background: var(--paper);
+				color: var(--ink);
+				padding: 44px 48px;
+				display: flex;
+				flex-direction: column;
+			}
+			.og .eyebrow {
+				font-size: 18px;
+				font-weight: 800;
+				letter-spacing: 0.28em;
+				color: var(--green);
+			}
+			.og h1 {
+				font-size: 84px;
+				line-height: 1.05;
+				margin: 20px 0 0;
+				font-weight: 800;
+				letter-spacing: -0.02em;
+			}
+			.og .sub {
+				margin-top: auto;
+				font-size: 22px;
+				opacity: 0.8;
+				white-space: nowrap;
+			}
+			.og .cats {
+				background: var(--tile);
+				color: var(--paper);
+				display: flex;
+				flex-direction: column;
+				justify-content: center;
+				padding: 22px 26px;
+				font-size: 21px;
+				font-weight: 800;
+				line-height: 1.55;
+			}
+			.og .cats .etc {
+				color: var(--lime);
+			}
+			.og .brand {
+				background: var(--tile);
+				color: var(--paper);
+				display: flex;
+				flex-direction: column;
+				justify-content: flex-end;
+				padding: 22px 26px;
+			}
+			.og .brand small {
+				font-size: 15px;
+				letter-spacing: 0.2em;
+				opacity: 0.7;
+				font-weight: 700;
+			}
+			.og .brand b {
+				font-size: 28px;
+				margin-top: 6px;
+				white-space: nowrap;
+			}
+
+			/* 案1: 今の配置のまま。コートを今の図（つやのある人・打球の線・飛んでいる途中のボール）で描き直し、見出しの「ボール」の横にボールを添える */
+			.og.v1 {
+				grid-template-columns: 1.55fr 1fr 0.9fr;
+				grid-template-rows: 1fr 1fr;
+			}
+			.v1 .main {
+				grid-row: 1 / 3;
+			}
+			.v1 h1 .ball-word {
+				display: inline-flex;
+				align-items: center;
+				gap: 14px;
+			}
+			.v1 h1 .ball-word .ball-part {
+				position: static;
+				width: 72px;
+				transform: rotate(-12deg);
+			}
+			.v1 .court-tile {
+				grid-row: 1 / 3;
+				background: var(--tile);
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 14px;
+			}
+			.v1 .court-tile svg.court-svg {
+				height: 530px;
+				width: auto;
+			}
+
+			/* 案2: つやのボールを主役に大きく置き、コートの上に人・コーン・柵を散らす */
+			.og.v2 {
+				grid-template-columns: 440px 1fr 214px;
+				grid-template-rows: 1fr 150px;
+			}
+			.v2 .main {
+				grid-row: 1 / 3;
+			}
+			.v2 .stage {
+				grid-column: 2 / 4;
+				background: var(--green);
+			}
+			.v2 .stage .court-mark {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+			}
+			.v2 .stage .hero {
+				width: 210px;
+				left: 262px;
+				top: 70px;
+				transform: rotate(-14deg);
+				filter: drop-shadow(0 8px 6px color-mix(in srgb, var(--ink) 30%, transparent));
+			}
+			.v2 .s-a {
+				width: 64px;
+				left: 40px;
+				top: 34px;
+			}
+			.v2 .s-b {
+				width: 64px;
+				left: 516px;
+				top: 286px;
+			}
+			.v2 .s-cone1 {
+				width: 58px;
+				left: 150px;
+				top: 290px;
+				transform: rotate(-10deg);
+			}
+			.v2 .s-cone2 {
+				width: 58px;
+				left: 520px;
+				top: 46px;
+				transform: rotate(12deg);
+			}
+			.v2 .s-fence {
+				width: 120px;
+				left: 40px;
+				top: 170px;
+				transform: rotate(-6deg);
+			}
+			.v2 .chips {
+				background: var(--tile);
+				display: flex;
+				flex-wrap: wrap;
+				align-content: center;
+				gap: 10px 8px;
+				padding: 18px 22px;
+			}
+			.v2 .chips span {
+				font-size: 18px;
+				font-weight: 800;
+				color: var(--paper);
+				border: 2px solid color-mix(in srgb, var(--paper) 55%, transparent);
+				border-radius: 999px;
+				padding: 5px 14px;
+				white-space: nowrap;
+			}
+			.v2 .chips .etc {
+				color: var(--lime);
+				border-color: var(--lime);
+			}
+
+			/* 案3: 角を大きく丸め、色の面を柔らかくし、図の部品を白いふちのステッカーにして貼る */
+			.og.v3 {
+				grid-template-columns: 1.55fr 1fr 0.9fr;
+				grid-template-rows: 1fr 1fr;
+				gap: 18px;
+			}
+			.v3 .tile {
+				border-radius: 46px;
+			}
+			.v3 .main {
+				grid-row: 1 / 3;
+			}
+			.v3 .eyebrow {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.v3 .eyebrow .ball-part {
+				position: static;
+				width: 34px;
+			}
+			.v3 .sheet {
+				grid-row: 1 / 3;
+				background: color-mix(in srgb, var(--lime) 34%, var(--paper));
+			}
+			/* ステッカー: 部品の形に沿った白いふちと、薄い影 */
+			.v3 .sticker {
+				filter: drop-shadow(4px 0 0 #fff) drop-shadow(-4px 0 0 #fff) drop-shadow(0 4px 0 #fff) drop-shadow(0 -4px 0 #fff)
+					drop-shadow(0 6px 8px color-mix(in srgb, var(--ink) 30%, transparent));
+			}
+			.v3 .sheet .hero {
+				width: 150px;
+				left: 76px;
+				top: 34px;
+				transform: rotate(-10deg);
+			}
+			.v3 .s-b {
+				width: 92px;
+				left: 30px;
+				top: 236px;
+				transform: rotate(-8deg);
+			}
+			.v3 .s-a {
+				width: 92px;
+				left: 168px;
+				top: 216px;
+				transform: rotate(9deg);
+			}
+			.v3 .s-cone {
+				width: 78px;
+				left: 40px;
+				top: 404px;
+				transform: rotate(-12deg);
+			}
+			.v3 .s-fence {
+				width: 132px;
+				left: 140px;
+				top: 392px;
+				transform: rotate(7deg);
+			}
+			.v3 .cats {
+				background: var(--green2);
+				border-radius: 46px;
+			}
+			.v3 .brand {
+				background: var(--tile);
+			}
+		</style>
+	</head>
+	<body>
+		{
+			n === 1 && (
+				<div class="og v1">
+					<div class="tile main">
+						<div class="eyebrow">PICKLEBALL DRILLS</div>
+						<h1>
+							ピックル
+							<br />
+							<span class="ball-word">
+								ボール
+								<span class="court ball-part">
+									<CourtFrame {...ballProps()} />
+								</span>
+							</span>
+							<br />
+							ドリル集
+						</h1>
+						<div class="sub">アニメーションで理解する練習方法</div>
+					</div>
+					<div class="tile court-tile" data-ball-on-shot="0.42">
+						<Court diagram={rally} title="クロスのディンク" still />
+					</div>
+					<div class="tile cats">
+						{shown.map((label) => (
+							<div>{label}</div>
+						))}
+						<div class="etc">etc.</div>
+					</div>
+					<div class="tile brand">
+						<small>BY</small>
+						<b>練馬ピックル</b>
+					</div>
+				</div>
+			)
+		}
+		{
+			n === 2 && (
+				<div class="og v2">
+					<div class="tile main">
+						<div class="eyebrow">PICKLEBALL DRILLS</div>
+						<h1>
+							ピックル
+							<br />
+							ボール
+							<br />
+							ドリル集
+						</h1>
+						<div class="sub">アニメーションで理解する練習方法</div>
+					</div>
+					<div class="tile stage">
+						{/* コートの線（キッチンラインとセンターライン）と、ボールが飛んできた道（ライムの点線） */}
+						<svg class="court-mark" viewBox="0 0 616 392" aria-hidden="true">
+							<g fill="none" stroke={og.paper} stroke-width="5" opacity="0.5">
+								<line x1="0" y1="250" x2="616" y2="250" />
+								<line x1="320" y1="250" x2="320" y2="392" />
+							</g>
+							<path d="M 130 380 Q 180 205 330 190" fill="none" stroke={og.lime} stroke-width="9" stroke-linecap="round" stroke-dasharray="0.1 20" />
+						</svg>
+						<span class="court ball-part hero">
+							<CourtFrame {...ballProps()} />
+						</span>
+						{stickers2.map((s) => (
+							<div class:list={['part', s.cls]} data-show={s.show}>
+								<Court diagram={parts} title="" still />
+							</div>
+						))}
+					</div>
+					<div class="tile chips">
+						{shown.map((label) => (
+							<span>{label}</span>
+						))}
+						<span class="etc">etc.</span>
+					</div>
+					<div class="tile brand">
+						<small>BY</small>
+						<b>練馬ピックル</b>
+					</div>
+				</div>
+			)
+		}
+		{
+			n === 3 && (
+				<div class="og v3">
+					<div class="tile main">
+						<div class="eyebrow">
+							<span class="court ball-part sticker">
+								<CourtFrame {...ballProps()} />
+							</span>
+							PICKLEBALL DRILLS
+						</div>
+						<h1>
+							ピックル
+							<br />
+							ボール
+							<br />
+							ドリル集
+						</h1>
+						<div class="sub">アニメーションで理解する練習方法</div>
+					</div>
+					<div class="tile sheet">
+						<span class="court ball-part hero sticker">
+							<CourtFrame {...ballProps()} />
+						</span>
+						{stickers3.map((s) => (
+							<div class:list={['part', 'sticker', s.cls]} data-show={s.show}>
+								<Court diagram={parts} title="" still />
+							</div>
+						))}
+					</div>
+					<div class="tile cats">
+						{shown.map((label) => (
+							<div>{label}</div>
+						))}
+						<div class="etc">etc.</div>
+					</div>
+					<div class="tile brand">
+						<small>BY</small>
+						<b>練馬ピックル</b>
+					</div>
+				</div>
+			)
+		}
+		<script is:inline>
+			// 図から部品を切り出す: data-show に書いた部品（人の名前・coneN・fence）だけを残し、表示範囲をその部品に合わせる
+			for (const wrap of document.querySelectorAll('.part[data-show]')) {
+				const svg = wrap.querySelector('svg.court-svg');
+				const show = wrap.dataset.show;
+				let keep;
+				svg.querySelectorAll('.player').forEach((el) => {
+					if (el.querySelector('text').textContent.trim() === show) keep = el;
+					else el.style.display = 'none';
+				});
+				svg.querySelectorAll('.cone').forEach((el, i) => {
+					if (show === `cone${i}`) keep = el;
+					else el.style.display = 'none';
+				});
+				const fence = svg.querySelector('.fence');
+				if (fence) {
+					if (show === 'fence') keep = fence;
+					else fence.style.display = 'none';
+				}
+				// 光る輪（コーン）は見えないので範囲に入れない
+				const box = (keep.matches('.cone') ? keep.querySelector('.cone-body') : keep).getBBox();
+				const pad = 0.45;
+				svg.setAttribute('viewBox', `${box.x - pad} ${box.y - pad} ${box.width + pad * 2} ${box.height + pad * 2}`);
+			}
+			// コートの図に、打球の線の途中を飛んでいるボールを置く（図で動くボールと同じ絵。小さく表示しても見えるよう、図の 2 倍の大きさ）
+			for (const wrap of document.querySelectorAll('[data-ball-on-shot]')) {
+				const svg = wrap.querySelector('svg.court-svg');
+				const path = svg.querySelector('path.shot');
+				const p = path.getPointAtLength(path.getTotalLength() * Number(wrap.dataset.ballOnShot));
+				const ball = document.querySelector('.ball-part svg .ball').cloneNode(true);
+				ball.setAttribute('transform', `translate(${p.x} ${p.y}) scale(1.1)`);
+				svg.appendChild(ball);
+			}
+		</script>
+	</body>
+</html>

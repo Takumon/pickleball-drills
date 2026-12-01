@@ -2,22 +2,23 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { BALL_PATTERN, fitPoses, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
-import { taper } from '../lib/arm-shape';
+import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import LegendExample from './LegendExample.astro';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
 
-const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'drive', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'move'];
+const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'doubleBackhand', 'drive', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'move'];
 /** 線の形と太さ（styles/court.css の .t-* と合わせる） */
 const style: Record<ShotType, string> = {
 	speedup: '実線',
 	flick: '実線',
 	smash: '実線',
 	punch: '実線',
+	doubleBackhand: '実線',
 	roll: '実線',
 	block: '実線',
 	volley: '短い破線',
@@ -44,6 +45,7 @@ const width: Record<ShotType, string> = {
 	flick: '太い',
 	smash: '太い',
 	punch: '太い',
+	doubleBackhand: '太い',
 	roll: 'ふつう',
 	block: 'ふつう',
 	volley: 'ふつう',
@@ -216,7 +218,10 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 		return l;
 	})();
 	const head = Math.max(0.35, Math.min(0.8, arrowLen * 0.35));
-	return { t, key, name, hitH, fig, sw, arrow, launch, kp, poseInput, bodyBack, ballAt, head, bare, level: high ? heightLevels.waist.label : heightLevels[shotHeights[t].hit].label, range: high ? '腰より上の球' : shotHeights[t].range && 'high' in shotSwing[t] && shotSwing[t].high ? '腰〜足首の高さ。ワンバウンドしてから打つこともある' : shotHeights[t].range };
+	// 両手でパドルを持つ打ち方（TWO_HAND_SHOTS）は左腕も描く（実際の図と同じ。lib/arm-shape.ts の leftArm。この図はネットの側が +y）
+	const shift2: [number, number] = [0, -LEFT_SHOULDER_BACK_FT];
+	const arm2 = TWO_HAND_SHOTS.has(t) ? leftArm([fig.upperArm[0], fig.upperArm[1]], [fig.upperArm[2], fig.upperArm[3]], [fig.forearm[2], fig.forearm[3]], [fig.grip[2], fig.grip[3]], shift2) : undefined;
+	return { t, key, name, hitH, fig, sw, arrow, launch, kp, poseInput, bodyBack, ballAt, head, bare, arm2, shift2, level: high ? heightLevels.waist.label : heightLevels[shotHeights[t].hit].label, range: high ? '腰より上の球' : shotHeights[t].range && 'high' in shotSwing[t] && shotSwing[t].high ? '腰〜足首の高さ。ワンバウンドしてから打つこともある' : shotHeights[t].range };
 });
 ---
 
@@ -353,7 +358,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 
 	<h2>横から見た図の構えとパドルの動き</h2>
 	<p>横から見た図の人は、打つ球の種類ごとに、打つ高さの構えで描きます。相手の球が飛んでくる間に振りかぶり、打つときは矢印のように、振りかぶった所から打つ所を通って振り抜き、その形で少し止まってから元の構えに戻ります。パドルの向きも振りに合わせて回ります。黄色い丸がボールの位置（打つ高さ）で、右がネットの側です。動きはピックルボールのコーチの記事や動画の説明を調べて決めました。</p>
-	<p>パドルは、腰より下では腕の延長でヘッドが下がり、腰より上では高くなるほどヘッドが上を向きます。パンチボレー・ブロックボレーと腰の高さのリセットでは、ヘッドを体の横へ傾けて構えます。横から見ると、そのぶんパドルが短く見えます。構えはひざを曲げて腰を落とし、胸はほぼ起こして、ひじを体の少し前に、手を体の前に出します。ロールボレーだけは、低い球に手を前へ伸ばして待ち構えるので、ひざを深く曲げ、上体も前に倒します。</p>
+	<p>パドルは、腰より下では腕の延長でヘッドが下がり、腰より上では高くなるほどヘッドが上を向きます。パンチボレー・ブロックボレー・ダブルバックハンドと腰の高さのリセットでは、ヘッドを体の横へ傾けて構えます。横から見ると、そのぶんパドルが短く見えます。構えはひざを曲げて腰を落とし、胸はほぼ起こして、ひじを体の少し前に、手を体の前に出します。ロールボレーだけは、低い球に手を前へ伸ばして待ち構えるので、ひざを深く曲げ、上体も前に倒します。</p>
 	<p>打っていない間は、立つ場所ごとのホームポジションで構えて待ちます（上から見た図では、パドルの先でボールを指している間）。ホームポジションは、パドルを体の前に出し、ひざを軽く曲げた構えです。前にいるほどパドルを高く構えます。次に打つ球が来ると、打つ球の構えへ移ります。</p>
 	<div class="stroke-grid">
 		{
@@ -388,7 +393,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	</div>
 	<div class="stroke-grid">
 		{
-			strokes.map(({ t, key, name, hitH, fig, sw, arrow, launch, kp, poseInput, bodyBack, ballAt, head, bare, level, range }) => (
+			strokes.map(({ t, key, name, hitH, fig, sw, arrow, launch, kp, poseInput, bodyBack, ballAt, head, bare, arm2, shift2, level, range }) => (
 				<figure class="stroke-card" data-bare={bare ? '' : undefined} data-trap={t in TRAP_BASE ? (TRAP_NO_BOUNCE.has(t) ? 'pop' : 'bounce') : undefined} data-stroke data-swing={[...sw.back, ...sw.follow, ...sw.turn, ...(sw.via ?? []).flat()].join(',')} data-setup={sw.setup ? '' : undefined} data-hold={sw.hold ? '' : undefined} data-lateral={sw.lateral?.join(',')} data-grip-front={sw.gripFront?.join(',')} data-elbow-bend={sw.elbowBend?.join(',')} data-pivot={sw.pivot} data-straight={sw.straight ? '' : undefined} data-pivot-turn={sw.pivotTurn?.join(',')} data-launch={launch} data-keyposes={kp ? JSON.stringify(kp.poses) : undefined} data-pose-input={kp ? JSON.stringify(poseInput) : undefined} data-body-back={bodyBack}>
 					<svg class="court-svg stroke" viewBox="-2.9 -10 6.5 10.6" aria-hidden="true">
 						<defs>
@@ -406,6 +411,13 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							<path class="side-neck-shape" d={fig.neckShape} />
 							<path class="side-head" d={fig.headShape} />
 							<path class="side-hair" d={fig.hair} />
+							{arm2 && (
+								<g class="side-arm2" opacity="1" data-shift={shift2.join(',')}>
+									<path class="side-upperarm2-shape" data-w1={fig.widths.arm.shoulder} data-w2={fig.widths.arm.elbowUpper} d={taper(...arm2.shoulder, ...arm2.elbow, fig.widths.arm.shoulder, fig.widths.arm.elbowUpper)} />
+									<path class="side-forearm2-shape" data-w1={fig.widths.arm.elbowFore} data-w2={fig.widths.arm.wrist} d={taper(...arm2.elbow, ...arm2.hand, fig.widths.arm.elbowFore, fig.widths.arm.wrist)} />
+									<circle class="side-elbow2" cx={arm2.elbow[0]} cy={arm2.elbow[1]} r={fig.widths.arm.elbowFore / 2} />
+								</g>
+							)}
 							<line class="side-upperarm" x1={fig.upperArm[0]} y1={fig.upperArm[1]} x2={fig.upperArm[2]} y2={fig.upperArm[3]} />
 							<line class="side-arm" x1={fig.forearm[0]} y1={fig.forearm[1]} x2={fig.forearm[2]} y2={fig.forearm[3]} />
 							<path class="side-upperarm-shape" data-w1={fig.widths.arm.shoulder} data-w2={fig.widths.arm.elbowUpper} d={taper(fig.upperArm[0], fig.upperArm[1], fig.upperArm[2], fig.upperArm[3], fig.widths.arm.shoulder, fig.widths.arm.elbowUpper)} />
@@ -414,6 +426,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							<line class="side-grip" stroke-width={fig.widths.grip} x1={fig.grip[0]} y1={fig.grip[1]} x2={fig.grip[2]} y2={fig.grip[3]} />
 							<line class="side-paddle" stroke-width={fig.widths.face} x1={fig.face[0]} y1={fig.face[1]} x2={fig.face[2]} y2={fig.face[3]} />
 							<circle class="side-hand" cx={fig.hand.cx} cy={fig.hand.cy} r={fig.hand.r} />
+							{arm2 && <circle class="side-hand2" cx={arm2.hand[0]} cy={arm2.hand[1]} r={fig.hand.r} opacity="1" />}
 						</g>
 						<circle class="stroke-ball" cx={ballAt.cx} cy={ballAt.cy} r="0.22" fill="url(#lg-sball) #facc15" data-cx={ballAt.cx} data-cy={ballAt.cy} />
 						<path class="swing-arrow" d={arrow} marker-end={`url(#sw-${key})`} />

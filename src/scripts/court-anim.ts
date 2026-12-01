@@ -119,7 +119,9 @@ function topOf(g: Element) {
 	const m = paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 	const t = m ? [Number(m[1]), Number(m[2])] : [0, 0];
 	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(el.getAttribute(k)) + d[i % 2] - c[i % 2]);
-	return { c, arm: ends(arm), paddle: ends(paddle, t) };
+	// 両手でパドルを持つ人の左腕（.arm2 に opacity があるもの。素手の人の左腕には opacity がない）
+	const arm2 = g.querySelector<SVGLineElement>('.arm2[opacity]');
+	return { c, arm: ends(arm), paddle: ends(paddle, t), arm2: arm2 ? ends(arm2) : undefined, arm2Op: arm2 ? Number(arm2.getAttribute('opacity')) : undefined };
 }
 type TopSnap = Map<string, NonNullable<ReturnType<typeof topOf>>>;
 function snapshotTop(frame: Element): TopSnap {
@@ -140,12 +142,17 @@ function snapshotTop(frame: Element): TopSnap {
 function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>) {
 	const items: { el: SVGLineElement; from: number[]; to: number[] }[] = [];
 	const hits: { arm: SVGLineElement; paddle: SVGLineElement; arm0: number[]; paddle0: number[]; dArm: number[]; dPaddle: number[]; ms: number }[] = [];
+	const fades: { el: SVGLineElement; from: number[]; to: number[]; op: [number, number] }[] = [];
 	for (const g of frame.querySelectorAll<SVGGElement>('[data-player-id]')) {
 		const id = g.dataset.playerId ?? '';
 		const old = prev.get(id);
 		const now = topOf(g);
 		if (!old || !now) continue;
 		const c = now.c;
+		// 両手でパドルを持つ人の左腕: 両手で持つコマと持たないコマの切り替わりで、線と見え方（opacity）を混ぜる（ふっと出し入れする）。打つ人も同じ
+		const arm2 = g.querySelector<SVGLineElement>('.arm2[opacity]');
+		if (arm2 && old.arm2 && now.arm2 && old.arm2Op !== undefined && now.arm2Op !== undefined && old.arm2Op !== now.arm2Op)
+			fades.push({ el: arm2, from: old.arm2.map((v, i) => v + c[i % 2]), to: now.arm2.map((v, i) => v + c[i % 2]), op: [old.arm2Op, now.arm2Op] });
 		const same = (k: 'arm' | 'paddle') => old[k].every((v, i) => Math.abs(v - now[k][i]) < 0.05);
 		if (hitters.has(id)) {
 			if (same('arm') && same('paddle')) continue;
@@ -176,6 +183,11 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>)
 		for (const it of items) {
 			if (t >= 1) restoreLine(it.el);
 			else setLine(it.el, it.from.map((v, i) => v + (it.to[i] - v) * e));
+		}
+		for (const f of fades) {
+			if (t >= 1) restoreLine(f.el);
+			else setLine(f.el, f.from.map((v, i) => v + (f.to[i] - v) * e));
+			f.el.setAttribute('opacity', String(t >= 1 ? f.op[1] : +(f.op[0] + (f.op[1] - f.op[0]) * e).toFixed(3)));
 		}
 		let all = t >= 1;
 		for (const h of hits) {
@@ -622,6 +634,8 @@ function setup(root: HTMLElement) {
 	let topRaf = 0;
 	// 上から見た人をボールへ向ける: 人ごとの向ける角度（上体・腕。打つ前後に弱める前の角度）と、最後に回した時刻
 	const trackRot = new Map<string, [number, number]>();
+	/** 両手でパドルを持つ人の、腕を肩で回す割合（track。両手のコマは 0、片手のコマは 1 へ移す） */
+	const twoK = new Map<string, number>();
 	let trackT = 0;
 	let timer = 0;
 
@@ -852,6 +866,8 @@ function setup(root: HTMLElement) {
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
 			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
 			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
+			// 両手でパドルを持つ人の左腕の見え方（topBlender が混ぜる）も元に戻す（混ぜている途中で手を切り替えたとき）
+			frame.querySelectorAll<SVGElement>('.arm2[data-op]').forEach((a) => a.setAttribute('opacity', a.dataset.op!));
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
 				const hand = g.querySelector('.side-hand');
@@ -961,6 +977,7 @@ function setup(root: HTMLElement) {
 			return (s: number, t: number) => {
 				const now = performance.now();
 				const maxStep = TRACK_DEG_PER_MS * Math.min(20, now - trackT);
+				const trackT0 = trackT;
 				trackT = now;
 				// 見えているボールだけ（ループで消している間、まだ出していない球は数えない）
 				const shown = targets.flatMap((tg) => {
@@ -1044,8 +1061,15 @@ function setup(root: HTMLElement) {
 					if (prev) aim = [prev[0] + clamp(aim[0] - prev[0], maxStep), prev[1] + clamp(aim[1] - prev[1], maxStep)];
 					trackRot.set(id, aim);
 					const torso = aim[0] * w;
-					// 素手の人（.bare。両手を体の前で合わせる）は、腕だけを肩で回さない（両腕が離れるため）。上体の向きだけでボールへ向ける
-					const armD = g.classList.contains('bare') ? 0 : aim[1] * w;
+					// 素手の人（.bare。両手を体の前で合わせる）は、腕だけを肩で回さない（両腕が離れるため）。上体の向きだけでボールへ向ける。
+					// 両手でパドルを持つコマの人（.two-hand）も同じ（右肩を軸に回すと、左肩が体から離れる）。片手のコマとの切り替わりで跳ばないよう、
+					// 腕を回す割合（twoK: 両手のコマは 0、片手のコマは 1）は BLEND_MS かけて移す
+					const twoTo = g.classList.contains('two-hand') ? 0 : 1;
+					const twoPrev = twoK.get(id) ?? twoTo;
+					const twoStep = Math.min(20, now - trackT0) / BLEND_MS;
+					const two = twoPrev + Math.max(-twoStep, Math.min(twoStep, twoTo - twoPrev));
+					twoK.set(id, two);
+					const armD = g.classList.contains('bare') ? 0 : aim[1] * w * two;
 					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
 					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
 					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);

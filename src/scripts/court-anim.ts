@@ -51,6 +51,8 @@ const BALL_R_MAX = TOP_BALL_R.max;
 // 手と手の間と、1周のあとの間（書き手の指摘 2026-12-01: 待ちが長くてイライラする。700ms・1600ms から短くした）
 const PAUSE_MS = 300;
 const LOOP_PAUSE_MS = 1100;
+/** 勝ちが決まった手・球がコーンに当たった手のあとに、ふつうの間（PAUSE_MS）に足して止める時間（はじける印が消えるまで） */
+const HIT_HOLD_MS = 900;
 /**
  * 打つ動き（config/court.ts の shotSwing。data-swing = 振りかぶり[上,前],振り抜き[上,前]）:
  * 相手の球が飛んでくる手の後半（PREP_FROM から）に振りかぶり、打つ手で振りかぶり → 打つ所 → 振り抜きと SWING_MS で振り、
@@ -1429,6 +1431,8 @@ function setup(root: HTMLElement) {
 	 * 手 i がトラップ（受けた球を面でポンと上げてから打つ）で始まるときは、受けた球の続きの動きなので、間を入れずに続ける
 	 */
 	const pauseBefore = (i: number) => {
+		// 勝ちが決まった手（「〇 の勝ち」）・失敗の手（「失敗」）と、球がコーンに当たった手のあとは、はじける印と勝ちの表示を見せるため、長めに止める（書き手の指摘 2026-12-01。gam004）
+		if (frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]')) return PAUSE_MS + HIT_HOLD_MS;
 		const b = frames[i]?.querySelector<SVGPathElement>('path[data-kind="ball"]');
 		// 手で投げる球を受けて投げ返す手（data-carry="catch"）も、受けた球の続きの動きなので間を入れない
 		return b?.dataset.preFromH !== undefined || b?.dataset.carry === 'catch' ? 0 : PAUSE_MS;

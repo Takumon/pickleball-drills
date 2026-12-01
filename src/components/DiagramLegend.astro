@@ -97,8 +97,8 @@ const kitchenY = COURT.net + 2;
 const objects: { uid: string; name: string; viewBox: string; fences?: [[number, number], [number, number]][]; cones?: { pt: [number, number]; hitAt?: number }[] }[] = [
 	{ uid: 'lgobj-fence', name: '柵', viewBox: `2 ${kitchenY} 14 4`, fences: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
 	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
-	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残る形（.cone.on）で描かれる
-	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
+	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残り、光の筋が出た形（.cone.on）で描かれる
+	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `1.5 ${kitchenY - 0.3} 7 5`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
 ];
 /** 見本の線（上から見た図の線はまっすぐ） */
 const samplePath = (_t: ShotType) => `M1.2 2 L12.4 2`;

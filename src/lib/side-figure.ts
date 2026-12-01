@@ -85,7 +85,7 @@ const ARM_W = { shoulder: 0.056, elbowUpper: 0.044, elbowFore: 0.047, wrist: 0.0
  * すねの前傾はひざの曲げの半分なので、上体の前傾はひざの曲げの半分以下にする。
  * ロールボレーだけは、低い球に手を前へ伸ばして待ち構えるので、ひざを深く曲げ、上体も前に倒す（書き手の指示）
  */
-const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: number; reach: number; paddleTip?: number; setupH?: number; elbowHigh?: boolean; elbowFront?: number; across?: number; tilt?: number } = { kneeReady: 36, kneeMax: 60, leanReady: 12, leanMax: 22, reach: 0 };
+const STANCE: { kneeReady: number; kneeMax: number; leanReady: number; leanMax: number; reach: number; paddleTip?: number; tipFollowsLaunch?: boolean; setupH?: number; elbowHigh?: boolean; elbowFront?: number; across?: number; tilt?: number } = { kneeReady: 36, kneeMax: 60, leanReady: 12, leanMax: 22, reach: 0 };
 /** ひじを体より前に置く量（身長の割合。0.06H ≒ 10cm）と、そのために体を後ろに置く最大（ft） */
 const ELBOW_FRONT = 0.06;
 const BACK_MAX = 1.2;
@@ -123,7 +123,11 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	'roll:bh': { kneeReady: 64, kneeMax: 74, leanReady: 48, leanMax: 53, reach: 3.4, paddleTip: -60 },
 	// リセット: 面を球の少し下へ入り込ませる（面を少し上へ向ける。向かってくる球に垂直な面より開く。書き手の指示）。
 	// パドルの先を前下 40° に向けると、面はネットの側の上 50° を向く。低い球なので、ひざと上体を深く曲げられるようにする
-	reset: { paddleTip: -40, kneeMax: 80, leanMax: 34 },
+	// tipFollowsLaunch: 面の向きが球の飛び出す向きから 20° より外れるときは、paddleTip でもパドルを回す（高さの規則で決めた向きと同じ扱い）。
+	// 2026-12-01: ベースラインから相手のキッチンまで約9m のリセット（rst008）は、山が遠いぶん前上 約17° と低く飛び出し、
+	// 面（前上 50°）と 33° ずれた。遠くから打つリセットほど面を開かず、前へ向ける。トランからのリセット（前上 30° 前後）は、
+	// 今までどおり前下 40° のまま（25° 以内なので回さない）
+	reset: { paddleTip: -40, tipFollowsLaunch: true, kneeMax: 80, leanMax: 34 },
 	// 腰より上のリセット: パドルを上へ斜めに（先を前上 50°）、ブロックボレーのように体の前で構える
 	// ヘッドは見ている人のほうへ RESET_TILT 傾ける（横から見ると短く見える）
 	'reset:high': { paddleTip: 50, tilt: RESET_TILT },
@@ -352,15 +356,17 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 			const bl = Math.hypot(bh, bd) || 1;
 			let u = { h: bh / bl, d: bd / bl };
 			// 面の向き（面に垂直な前向き）は、球の飛び出す向きと 20° 以内にする（docs/diagrams.md の決まり: 25° 以内）。
-			// 高さの規則で決めたパドルの向きが外れるときだけ、外れた分だけパドルを回す（打ち方で向きを決めた paddleTip は回さない）
-			if (own && tip === undefined && o.launch !== undefined) {
+			// 高さの規則で決めたパドルの向きが外れるときだけ、外れた分だけパドルを回す（打ち方で向きを決めた paddleTip は回さない。
+			// ただし tipFollowsLaunch の打ち方（低いリセット）は、決まりの 25° から外れるときだけ、20° まで回す。25° 以内の図は形を変えない）
+			const follows = tip !== undefined && !!stance.tipFollowsLaunch && !crossing;
+			if (own && (tip === undefined || follows) && o.launch !== undefined) {
 				const thU = Math.atan2(u.h, u.d);
 				// 前向きの面の向き: パドルの向きを 90° 回した向き（ヘッドが下なら前上、上なら前下）
 				const thN = thU + (u.h <= 0 ? Math.PI / 2 : -Math.PI / 2);
 				const L = rad(o.launch);
 				const lim = rad(20);
 				const off = Math.atan2(Math.sin(thN - L), Math.cos(thN - L));
-				if (Math.abs(off) > lim) {
+				if (Math.abs(off) > (follows ? rad(25) : lim)) {
 					const th = thU - (off - Math.sign(off) * lim);
 					u = { h: Math.sin(th), d: Math.cos(th) };
 				}

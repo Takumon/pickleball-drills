@@ -35,9 +35,11 @@ const PLACE_GAP = 0.6;
  * 物（コーンなど）を置くための深さ。名前の書き方は立ち位置と同じ（例: near-leftSide-kitchenEdge）で、spotPoint が DEPTHS と一緒に読む。
  * 人が立つ深さ（DEPTHS）とは分けておく（人が立つ深さには、横から見た図のホームポジションの場所が決まっている。lib/side-figure.ts）。
  * - kitchenEdge: キッチンの中、キッチンラインから約30cm（1ft）ネット側（書き手と決めた 2026-11-30。ボレーディンクの練習で、
- *   キッチンラインの少し手前に置くコーン。vdk001）
+ *   キッチンラインの少し手前に置くコーン。dnk013）
  * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
  *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
+ * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
+ * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
  */
 export const PLACE_DEPTHS = {
 	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },
@@ -105,7 +107,7 @@ export const CONE = { size: 1.1, stopBefore: 0.7, tipRound: 0.22 } as const;
 /**
  * コーンを描く大きさの倍率（CONE.size に掛ける）。人の大きさ（playerR。ページの図で 1.3）に合わせて、共有のプレビュー画像では大きく描く。
  * ただし、固めて置いたコーン（gam004 の、ラインをはさんでくっつけた組）が大きくして重ならないよう、いちばん近いコーンどうしの距離の
- * 0.92 倍（ページの図で、くっつけた2つのコーンの幅と中心の間の比。1.1 / 1.2）までにとどめる。離して置いたコーン（vdk001）は今までどおり大きくする。
+ * 0.92 倍（ページの図で、くっつけた2つのコーンの幅と中心の間の比。1.1 / 1.2）までにとどめる。離して置いたコーン（dnk013）は今までどおり大きくする。
  * 描く所（CourtFrame.astro）と、線の名前をコーンからよける所（Court.astro）の両方で使う
  */
 export function coneScale(cones: readonly (readonly [number, number])[], playerR: number): number {

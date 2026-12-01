@@ -190,7 +190,7 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	return: 'fast',
 	// 手で投げる球（toss）: 山なりにゆっくり飛ぶ柔らかい球
 	toss: 'soft',
-	// 片手で投げ下ろす球（tossOver）: 手で投げる球より速いが、30km/h なので soft
+	// 片手で投げ下ろす球（tossOver）: 手で投げる球より速いが、ロールディンクと同じ 31km/h の、キッチンへ落とす球なので soft
 	tossOver: 'soft',
 };
 /**
@@ -455,8 +455,8 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	dink: 25,
 	// 手で投げる球: キッチンの中どうし（約3.4m）を、山なりにふわっと投げる（実際の空を飛ぶ時間 約0.8秒から）
 	toss: 12,
-	// 片手で投げ下ろす球: ふわっとさせず、上から足元へ勢いよく（ボレーやロブと同じくらい）
-	tossOver: 30,
+	// 片手で投げ下ろす球: ふわっとさせず、攻めのロールディンクと同じ速さで、足元へ勢いよく（書き手の指摘 2026-12-01。dnk009: ロールディンクと同じような軌道に）
+	tossOver: 31,
 	move: 12,
 };
 /**
@@ -538,7 +538,9 @@ export const heightLevels = {
 	dinkArc: { label: '白帯の約30cm上', note: 'ディンク・ボレーディンク・リセットの頂点（打つ人の側で山になり、ネットを越えたら下がる）。ボレーの頂点（真ん中で山になる）', ft: 3.9 },
 	waistToShoulder: { label: '腰上〜肩下', note: 'ボレーの打点', ft: 4.0 },
 	// 手で投げる球の山。弧は残しつつ低くする（書き手の指摘 2026-12-01: 最高到達点を少し低く）。約1.4m
-	shoulder: { label: '肩の少し下', note: '手で投げる球の頂点', ft: 4.6 },
+	shoulder: { label: '肩の少し下', note: '手で投げる球の頂点。片手で投げ下ろす球が手から離れる高さ', ft: 4.6 },
+	// 片手で投げ下ろす球の山。肩の高さで手から離れた球が、手の少し先で約12cm 上がってから下がる（ロールディンクと同じ、打つ人の側で山になる弧）
+	aboveShoulder: { label: '肩の少し上', note: '片手で投げ下ろす球の頂点', ft: 5.0 },
 	head: { label: '肩より上・頭付近', note: '強めのボレーの打点', ft: 5.5 },
 	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップの頂点', ft: 6.0 },
 	// 腕とパドルをいっぱいに伸ばして届く高さ（図の人で、パドルの面の真ん中が約 6.8ft まで届く。届かない高さにすると、面が球に当たらない）
@@ -603,14 +605,17 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	// 手で投げる球（書き手 2026-12-01）: 腰の高さで手から離れ、ネットの上を余裕を持って越える山なり（白帯から上）で、相手の腰の高さで受ける
 	// （受ける高さは受けた人が次に打つ球の打点なので、キャッチボールでは投げる高さと同じ）
 	toss: { hit: 'waist', peak: 'shoulder' },
-	// 片手で投げ下ろす球: 頭の高さで手から離れ、上がらずに弧を描いて相手の足元へ落ちる（Court.astro の heightFn は fall と同じ弧にする）
-	tossOver: { hit: 'head', peak: 'head' },
+	// 片手で投げ下ろす球（書き手の指摘 2026-12-01。dnk009: 肩ぐらいから投げ、ロールディンクと同じような軌道に）: 肩の高さで手から離れ、
+	// 手の少し先で山（肩の少し上）になり、ネットを越えて下がって、相手の足元で弾む。ロールディンクと同じ柔らかく落とす弧（SOFT_ARC）で描く
+	tossOver: { hit: 'shoulder', peak: 'aboveShoulder' },
 };
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
- * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う
+ * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う。
+ * 片手で投げ下ろす球（tossOver）も、攻めのロールディンクと同じ弧にする（書き手の指摘 2026-12-01。dnk009）。肩の高さで手から離れるので、
+ * 山は手のすぐ先になり、ネットの上はロールディンクより少し高く通る
  */
-export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset'] as ShotType[], netClearFt: 0.65 } as const;
+export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset', 'tossOver'] as ShotType[], netClearFt: 0.65 } as const;
 // トラップしてから打つ打ち方は、元の打ち方と同じ高さ
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) (shotHeights as Record<string, unknown>)[t] = { ...shotHeights[b], range: undefined };
 /** 次に打つ球がないときの、受ける高さ */
@@ -890,7 +895,7 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	// 手で投げる（素手。動きは決めのポーズ keyPoses.toss で動かす。ここは「図の見方」の説明の文と、決めのポーズが使えないときの手の位置の振り）
 	toss: { back: [-1.2, -0.3], follow: [1.3, 0.6], turn: [0, 0], straight: true, note: '両手を水をすくう形にして球を乗せる。ひざを曲げて腰を落とした所から、ひざを伸ばしながら両手で下から前上へふわっと送り出す。腕では振らない' },
 	// 片手で投げ下ろす（素手。動きは決めのポーズ keyPoses.tossOver で動かす）
-	tossOver: { back: [1.5, -0.8], follow: [-2.2, 1.0], turn: [0, 0], straight: true, note: '右手に球を持ち、肩の上へ振りかぶる。ひじから前へ出し、頭の高さで手から離して、相手の足元へ上から勢いよく投げ下ろす' },
+	tossOver: { back: [1.0, -0.8], follow: [-2.2, 1.0], turn: [0, 0], straight: true, note: '右手に球を持ち、肩の上へ振りかぶる。ひじから前へ出し、肩の高さで手から離して、攻めのロールディンクのような弧で相手の足元へ勢いよく投げる' },
 };
 // トラップしてから打つ打ち方は、元の打ち方と同じ振り（説明だけ変える）
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) {
@@ -1057,16 +1062,17 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 	},
 	// 片手で投げ下ろす（素手。書き手の指示 2026-12-01: dnk009 の球出しは、ふわっとではなく、片手で勢いよく）: 右腕だけで投げる。
 	// 受ける形（catch）: 新しい球を右手に持って、体の前で胸の高さに構えた形（投げる手の初めの形。手のひらは打つ瞬間の所へコードが合わせる）。
-	// 引き切り（back）: 上腕を肩の上へ上げ、ひじを曲げて球を頭の後ろへ引く（手のひらは上）。
-	// 打つ瞬間（back → contact）: ひじから前へ出し、腕を前上へ伸ばして、頭の高さで手から離す（手のひらは前）。
+	// 引き切り（back）: 上腕を肩の上へ上げ、ひじを曲げて球を頭の横へ引く（手のひらは上）。
+	// 打つ瞬間（back → contact）: ひじから前へ出し、腕を前へほぼ水平に伸ばして、肩の高さ（約1.4m）で手から離す（手のひらは前。
+	// 書き手の指摘 2026-12-01。dnk009: 肩ぐらいから投げる。前は腕を前上へ伸ばし、頭の高さで離していた）。
 	// 振り抜き（finish）: 腕を前下へ振り下ろし、上体を前へ倒す（手のひらは下）
 	tossOver: {
 		source: '',
 		poses: {
 			ready: { knee: 25, lean: 10, shoulder: 30, elbow: 90, paddle: 60 },
-			catch: { knee: 24, lean: 12, shoulder: 125, elbow: 25, paddle: -45 },
-			back: { knee: 22, lean: 0, shoulder: 165, elbow: 105, paddle: -70 },
-			contact: { knee: 28, lean: 16, shoulder: 125, elbow: 15, paddle: -60 },
+			catch: { knee: 24, lean: 12, shoulder: 100, elbow: 25, paddle: -45 },
+			back: { knee: 22, lean: 0, shoulder: 155, elbow: 115, paddle: -70 },
+			contact: { knee: 28, lean: 16, shoulder: 100, elbow: 15, paddle: -60 },
 			finish: { knee: 32, lean: 24, shoulder: 45, elbow: 10, paddle: -40 },
 		},
 	},

@@ -391,15 +391,17 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: numb
 	// 柔らかく落とす弧（ディンクの仲間）: 打つ人の側で山（p）になり、ネットの白帯より SOFT_ARC.netClearFt 上を通って、
 	// ネットを越えたら下がっていく（ネットぎりぎりは通さない。相手が打つところで低ければよい。書き手の指摘）。
 	// 山の前後は放物線の半分ずつで、山で傾きが0になる。山の位置 tp は、ネットの上でちょうど決めた高さになる所にする
-	// 片手で投げ下ろす球（tossOver）は、書かなくても投げ下ろす弧（fall）
-	const fall = s.fall || s.type === 'tossOver';
+	// 片手で投げ下ろす球（tossOver）は、ロールディンクと同じ柔らかく落とす弧（SOFT_ARC。書き手の指摘 2026-12-01。dnk009）
+	const fall = s.fall;
 	const soft = !fall && (SOFT_ARC.types as string[]).includes(baseShot(s.type));
 	const arc = (ha: number, hb: number, p: number, netU?: number) => {
 		if (!soft || p <= Math.max(ha, hb)) return hop(ha, hb, p, netU, fall);
 		let tp = 0.45;
 		// 浮いた球（山をディンクの山より高く指定した球）は、ネットの上で山になる。ネットの上で決めた低さまで下げると、
 		// 打つ人の側で大きく上がって下がる、ありえない弧になる（書き手の指摘「ディンクの軌道が変」2026-11-28）
-		if (p > ft('dinkArc') + 0.01 && netU !== undefined && netU > 0 && netU < 1) tp = netU;
+		// 片手で投げ下ろす球（tossOver）は、手から離れる高さ（肩）がもうディンクの山より高いので、浮いた球ではない。ロールディンクと同じく
+		// 打つ人の側（手のすぐ先）で山になり、ネットを越えて下がる（下の式。ネットの上を決めた低さで通るには山が手より前に来るので、いちばん手前 0.15 になる）
+		if (p > ft('dinkArc') + 0.01 && s.type !== 'tossOver' && netU !== undefined && netU > 0 && netU < 1) tp = netU;
 		// 受ける人がネットのすぐそば（netSide など）で、白帯より上の高い所で取る球は、ネットの上で山になる（書き手の指摘 2026-11-30。dnk012）。
 		// 受ける高さが白帯より上だと、下の式（ネットの上で決めた低さまで下げる）では山が打つ人の側に寄り、
 		// 球が打つ人の前で急に上がって、ネットの手前から下がり始める

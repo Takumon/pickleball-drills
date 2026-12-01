@@ -38,12 +38,16 @@ const PLACE_GAP = 0.6;
  *   キッチンラインの少し手前に置くコーン。dnk013）
  * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
  *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
+ * - deep: ベースラインから DEEP_INSET（約90cm）コートの内側。奥をねらう的を、ラインぎりぎりではなく少し内側に置くとき
+ *   （ぎりぎりをねらうとアウトしやすいため。2026-12-01。4th007）。レーンの leftOuter・leftInner（サイドライン・センターラインから
+ *   同じく約90cm）と組み合わせると、半面の奥の左右の角から少し内側になる（例: far-leftOuter-deep・far-leftInner-deep）
  * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
  * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
  */
+const DEEP_INSET = 3;
 export const PLACE_DEPTHS = {
-	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },
-	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP },
+	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP, deep: DEEP_INSET },
+	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP, deep: COURT.length - DEEP_INSET },
 } as const;
 /**
  * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。

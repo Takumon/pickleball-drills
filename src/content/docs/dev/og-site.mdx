@@ -1,0 +1,57 @@
+---
+title: サイトの共有画像の見比べ
+description: 開発用。サイト全体の共有画像（public/og/site.png）の案を見比べる（本番には入らない）
+draft: true
+template: splash
+---
+
+{/* 案の画像は node scripts/og-site-candidates.mjs で作る（src/pages/og/site-candidates/[n].astro）。本番の site.png はまだ差し替えない */}
+
+サイト全体の共有画像（トップページと練習メニューの画像）を、今の図のテーマに合わせて可愛くする案を見比べる。文字と配色（深い緑・生成り・ライム）は変えていない。
+
+## 今の画像
+
+今の画像では、人の丸がつやの付く前の平たい形のままで、ボールも描いていない。
+
+<img src="/pickleball-drills/og/site.png" width="1200" height="630" alt="今の共有画像" />
+
+## 案1 今の配置のまま描き直す
+
+配置は今のまま、コートを今の図の部品で描き直した。つやのある人の丸と打球の線に、飛んでいる途中のボールを加え、見出しの「ボール」の横にもボールを置いた。
+
+<img src="/pickleball-drills/og/site-candidates/site-1.png" width="1200" height="630" alt="案1" />
+
+## 案2 ボールが主役
+
+右のコートの面に、つやのボールを大きく置いた。まわりに人・コーン・柵を散らし、カテゴリは丸いタグにした。
+
+<img src="/pickleball-drills/og/site-candidates/site-2.png" width="1200" height="630" alt="案2" />
+
+## 案3 ステッカーを貼る
+
+タイルの角を大きく丸め、色の面を柔らかくした。図の部品に白いふちを付けて、ステッカーのように貼った。
+
+<img src="/pickleball-drills/og/site-candidates/site-3.png" width="1200" height="630" alt="案3" />
+
+## 小さく表示したとき
+
+LINE や X のプレビューに近い大きさ（幅 400px）で並べる。
+
+<div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+	<figure style={{ margin: 0, width: '400px', maxWidth: '100%' }}>
+		<img src="/pickleball-drills/og/site.png" width="400" height="210" alt="今の共有画像（小さく）" />
+		<figcaption>今の画像</figcaption>
+	</figure>
+	<figure style={{ margin: 0, width: '400px', maxWidth: '100%' }}>
+		<img src="/pickleball-drills/og/site-candidates/site-1.png" width="400" height="210" alt="案1（小さく）" />
+		<figcaption>案1</figcaption>
+	</figure>
+	<figure style={{ margin: 0, width: '400px', maxWidth: '100%' }}>
+		<img src="/pickleball-drills/og/site-candidates/site-2.png" width="400" height="210" alt="案2（小さく）" />
+		<figcaption>案2</figcaption>
+	</figure>
+	<figure style={{ margin: 0, width: '400px', maxWidth: '100%' }}>
+		<img src="/pickleball-drills/og/site-candidates/site-3.png" width="400" height="210" alt="案3（小さく）" />
+		<figcaption>案3</figcaption>
+	</figure>
+</div>

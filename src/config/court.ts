@@ -17,14 +17,16 @@ export const TRAN = { top: 7.5, bottom: 36.5 } as const;
  *   inKitchen = キッチンの中（キッチンラインから 2.5ft 手前に落ちる。ボレーディンクやディンクの落とし先）、
  *   netSide = キッチンの中のネット際（ネットから 3ft。短いディンクやショートホップの落とし先）、
  *   kitchenTran = キッチンラインとトランの間（スマッシュの落とし先など）、
- *   kitchenBack = キッチンラインから少し下がった位置（サイドステップで後ろに下がって取るときなど）。
+ *   kitchenBack = キッチンラインから少し下がった位置（サイドステップで後ろに下がって取るときなど）、
+ *   kitchenStep = キッチンラインに立つ位置（kitchen）から1歩（約65cm、2.1ft）下がった位置。ノーバウンドで取れない低い球を見て、
+ *   すばやく1歩引いてワンバウンドさせるときの下がった先（書き手と決めた 2026-12-01。4th008。kitchenBack の約46cm では下がる幅が狭く見えた）。
  * - leftInner / rightInner は、レーンの真ん中から少しセンターライン寄り（ボレーを待つ基本の位置など）。
  * - center はセンターラインの延長の上（コートの左右の真ん中。キッチンの真ん中に置くコーンなど）。
  */
 export const LANES = { leftSide: 1.5, leftOuter: 3, left: 5, leftInner: 7, leftCenter: 8.5, center: 10, rightCenter: 11.5, rightInner: 13, right: 15, rightOuter: 17, rightSide: 18.5 } as const;
 export const DEPTHS = {
-	far: { kitchen: 14, inKitchen: 16.5, netSide: 19, kitchenBack: 12.5, kitchenTran: 11.25, tran: TRAN.top, baseline: -2.5 },
-	near: { kitchen: 30, inKitchen: 27.5, netSide: 25, kitchenBack: 31.5, kitchenTran: 32.75, tran: TRAN.bottom, baseline: 46.5 },
+	far: { kitchen: 14, inKitchen: 16.5, netSide: 19, kitchenBack: 12.5, kitchenStep: 11.9, kitchenTran: 11.25, tran: TRAN.top, baseline: -2.5 },
+	near: { kitchen: 30, inKitchen: 27.5, netSide: 25, kitchenBack: 31.5, kitchenStep: 32.1, kitchenTran: 32.75, tran: TRAN.bottom, baseline: 46.5 },
 } as const;
 /**
  * 物をラインにくっつけて置くときの、ラインからコーンの中心までの距離（ft。約20cm）。CONE.size（1.1）の半分より少し大きくし、
@@ -501,6 +503,14 @@ export const ANIM_SLOWDOWN = 1.7;
  */
 export const REACTION_S = 0.3;
 export const reactionMs = Math.round(REACTION_S * 1000 * ANIM_SLOWDOWN);
+/*
+ * 反応して動く人の動き方（Court.astro の quickStep、scripts/court-anim.ts の movers）:
+ * ふつうは、反応の遅れのあと、球が届くまでいっぱいに使って動く（ロブを見て下がる、球に合わせて寄るなど）。
+ * ただし、ワンバウンドさせるために下がる人（同じ手に、自分へ来る弾む球（bounce: front か弾む所を書いた球）があり、
+ * データの move でネットから離れる向きへ動く人。sidestep の動きと、ロブを見て走って下がる動きは除く）は、相手が打った瞬間に判断して（反応の遅れは同じ）、
+ * 自分の速さ（data-ms。約0.4秒）ですばやく1歩引き、そこで球を待つ（書き手と決めた 2026-12-01。4th008: 球が届くまで引き伸ばすと、
+ * 球が出た直後からゆっくり下がり続け、最初から下がっているように見えた）
+ */
 /**
  * 打つ動きの時間（ミリ秒。上から見た図・横から見た図・図の見方のカードで共通。scripts/court-anim.ts と components/DiagramLegend.astro）:
  * 振りかぶり → 打つ所 → 振り抜き（swing）、振り抜いた形で止める（hold）、パドルと腕の構えを戻す（ret）。

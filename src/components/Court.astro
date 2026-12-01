@@ -30,6 +30,7 @@ import {
 	STEP_BACK_TWO_HAND_SHOTS,
 	SPLIT_BACK_SHOTS,
 	nearKitchen,
+	spotPoint,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -827,6 +828,26 @@ const panels = groups.map((g) => {
 			end: [pt[0] + (s.miss === 'net' ? (pt[0] < COURT.width / 2 ? -1.2 : 1.2) : 0), pt[1]] as Point,
 		};
 	};
+	/**
+	 * ワンバウンドさせるために下がる人の、すばやい1歩（書き手と決めた 2026-12-01。4th008。config/court.ts の reactionMs の下の説明）:
+	 * 同じ手に自分へ来る弾む球（bounce: front か弾む所を書いた球）があり、データの move でネットから離れる向きへ動く人。
+	 * 相手が打った瞬間から反応の遅れのあと、球が届くまで引き伸ばさずに自分の速さで動き、着いたら球を待つ
+	 * （図の data-quick-moves。scripts/court-anim.ts の movers）。sidestep の動き（受けるときの位置との行き来。dnk009 など）と、
+	 * ロブを見て走って下がる動きは除く
+	 */
+	const quickStep = (s: Shot): boolean => {
+		if (s.type !== 'move' || typeof s.from !== 'string' || typeof s.to === 'string') return false;
+		const from = positions.get(s.from);
+		const to = s.to;
+		if (!from || Math.abs(to[1] - COURT.net) <= Math.abs(from[1] - COURT.net) + 0.3) return false;
+		const side = diagram.players.find((p) => p.id === s.from)?.sidestep;
+		const sp = side ? spotPoint(side) : undefined;
+		if (sp && Math.hypot(sp[0] - to[0], sp[1] - to[1]) < 0.05) return false;
+		// ロブを見て下がる人は、1歩ではなく走って下がる（run）ので、今までどおり球が届くまで使って動く（lob004・lob005・lob007）
+		return g.shots.some(
+			(o) => o.type !== 'move' && o.type !== 'lob' && o.to === s.from && o.from !== s.from && !o.miss && (o.bounce === 'front' || Array.isArray(o.bounce)),
+		);
+	};
 	const lines = g.shots.map((s) => {
 		const m = missOf(s);
 		const line = lineOf(m ? m.shot : s, byId, groups.length > 1, byIdTo);
@@ -851,6 +872,8 @@ const panels = groups.map((g) => {
 		// ロブに下がって、弾んでから打つ人は、後ろを向いて走り、弾んだら前足を踏み込んで前を向き直る（横から見た図。書き手と決めた）。
 		// 弾む前に打つ（スマッシュ・ボレー）ときは、ボールのほうを向いたまま下がる
 		run: s.type === 'move' && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
+		// ワンバウンドさせるために下がる人は、反応の遅れのあと、自分の速さですばやく1歩引いて待つ（quickStep）
+		quick: quickStep(s),
 	};
 	}).map((l) => {
 		if (l.type === 'move' || !l.label) return l;
@@ -1198,7 +1221,15 @@ if (stillPanel) {
 <figure class:list={['court', { multi, still: stillClass }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
-			<div class="anim" data-court-anim>
+			<div
+				class="anim"
+				data-court-anim
+				data-quick-moves={panels.flatMap((pn, i) => pn.lines.flatMap((l, k) => (l.type === 'move' && l.quick ? [`${i}:${k}`] : []))).join(',') || undefined}
+			>
+				{/*
+				  * data-quick-moves: ワンバウンドさせるために下がる人のすばやい1歩（quickStep）の、手の番号と線の番号（data-i）の組。
+				  * court-anim.ts が、この動きだけ球が届くまで引き伸ばさずに、自分の速さ（data-ms）で動かす
+				  */}
 				{/*
 				  * 図の右半分を押すと次の手へ、左半分を押すと前の手へ移る（court-anim.ts。書き手と決めた 2026-12-01）。
 				  * キーボードでも ← → で移れるよう、図にフォーカスを置けるようにする

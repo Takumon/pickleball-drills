@@ -715,6 +715,8 @@ function decorateLabels(frame: SVGSVGElement) {
 
 function setup(root: HTMLElement) {
 	const frames = [...root.querySelectorAll<SVGSVGElement>('svg.frame')];
+	// ワンバウンドさせるために下がる人のすばやい1歩（Court.astro の quickStep）: 「手の番号:線の番号（data-i）」の組
+	const quickMoves = new Set((root.dataset.quickMoves ?? '').split(',').filter(Boolean));
 	// 横から見た人の止まった形を、動かす前に覚えておく（ホームポジションを毎コマこの形の上に重ねる）
 	frames.forEach((f) => f.querySelectorAll('[data-side-player]').forEach(keepBase));
 	// コマのバー（Court.astro）: 手ごとの区間（ボタン）。今の手の区間は、手の進み具合（--p: 0〜1）だけ満ちる
@@ -896,7 +898,9 @@ function setup(root: HTMLElement) {
 			const legs = shift && shift.length >= 4 && shift.length % 2 === 0 ? Array.from({ length: shift.length / 2 }, (_, k) => [shift[2 * k], shift[2 * k + 1]] as [number, number]) : undefined;
 			const [dx, dy] = legs ? legs[legs.length - 1] : (shift ?? [end.x - start.x, end.y - start.y]);
 			const delay = Number(m.dataset.delay) || 0;
-			return { g, sg, dx, dy, delay, run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined, along: legs ? viaPath(legs, delay === 0) : undefined };
+			// すばやい1歩（quickMoves）は、反応の遅れのあと自分の速さ（data-ms）で動き、着いたら待つ。ほかは球が届くまでいっぱいに使って動く
+			const quick = quickMoves.has(`${i}:${m.dataset.i}`) ? Number(m.dataset.ms) || SHOT_MS : undefined;
+			return { g, sg, dx, dy, delay, quick, run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined, along: legs ? viaPath(legs, delay === 0) : undefined };
 		});
 		const lens = balls.map((b) => b.getTotalLength());
 		// 線はマスク側の線（.reveal）を伸ばして見せる。本体の線は点線・破線のまま描ける
@@ -1343,9 +1347,9 @@ function setup(root: HTMLElement) {
 				drawBall(ballAt(b, e), k);
 			});
 			track?.(s, t);
-			movers.forEach(({ g, sg, dx, dy, delay, run, along }) => {
-				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く
-				const tm = Math.min(1, Math.max(0, (flight - delay) / (duration - delay)));
+			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along }) => {
+				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く。すばやい1歩（quick）は、自分の速さで着いて待つ
+				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? duration - delay)));
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
 				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
 				const [mx, my] = along ? along(tm) : [dx * em, dy * em];
@@ -1606,6 +1610,7 @@ function setup(root: HTMLElement) {
 	 * 図をタップして手を送る・戻す（書き手と決めた 2026-12-01。短い動画のアプリと同じ操作）。
 	 * 図（今の手の svg）の右半分をタップ・クリックすると次の手へ、左半分だと前の手へ移り、コマのバーと同じく、そこから動き続ける。
 	 * 最初の手で左は最後の手へ、最後の手で右は最初の手へ回る。図にフォーカスがあるときは ← → でも同じに動く。
+	 * ただし、トップのカルーセルでは、最後の手で右は次のカードへ、最初の手で左は前のカードへめくる（stepBy の court-anim:edge）。
 	 * スクロールやカルーセルの横めくり（指を動かした操作）では移らない。押してから離すまでに TAP_MOVE_PX 以上動いたか、
 	 * TAP_MS より長く押していたら、タップではないとみなす（指で動かすと、ふつうは click 自体が来ないが、念のため）。
 	 * トップのカルーセルで端だけ見えているカードは、カルーセルが先に click を受けて、そのカードを全部見えるまでめくるだけにする（HeroCarousel.astro）
@@ -1636,6 +1641,11 @@ function setup(root: HTMLElement) {
 	};
 	const stepBy = (d: 1 | -1) => {
 		const n = frames.length;
+		// 最後の手で次へ・最初の手で前へ送るときは、図の外（トップページのカルーセル）に「端を越えた」と知らせる（court-anim:edge。detail は向き）。
+		// カルーセルが隣のカードへめくると決めたら（preventDefault）、この図の中では回らない（書き手と決めた 2026-12-01。HeroCarousel.astro）。
+		// 知らせを受ける所がないとき（ドリルのページ）と、隣のカードがないとき・もう全部見えているときは、今までどおり図の中で回る
+		const edge = (d > 0 && current === n - 1) || (d < 0 && current === 0);
+		if (edge && !root.dispatchEvent(new CustomEvent('court-anim:edge', { detail: d, cancelable: true }))) return;
 		go((current + d + n) % n);
 		flashTap(d);
 	};

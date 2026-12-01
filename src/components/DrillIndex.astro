@@ -172,12 +172,23 @@ type Row = (typeof drills)[number];
 		current = '';
 		mark();
 	};
-	let picked = 0;
+	// 選んだ人数は URL の ?people=N に載せる（共有・ブックマーク・戻るで同じ絞り込みになる。書き手と決めた 2026-12-01）。
+	// 履歴は増やさない（replaceState）。カテゴリの #code はそのまま残す
+	const peopleParam = () => {
+		const n = Number(new URLSearchParams(location.search).get('people'));
+		return pfButtons.some((b) => Number(b.dataset.n) === n) ? n : 0;
+	};
+	let picked = peopleParam();
+	if (picked > 0) applyPeople(picked);
 	for (const b of pfButtons)
 		b.addEventListener('click', () => {
 			const n = Number(b.dataset.n);
 			picked = picked === n ? 0 : n;
 			applyPeople(picked);
+			const url = new URL(location.href);
+			if (picked > 0) url.searchParams.set('people', String(picked));
+			else url.searchParams.delete('people');
+			history.replaceState(history.state, '', url);
 		});
 </script>
 

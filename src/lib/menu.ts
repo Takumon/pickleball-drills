@@ -46,9 +46,11 @@ const trim = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
  * 付け替えたドリルの ID の読み替え（古いメニューの URL を新しい ID で読む）。
- * vdk001 は、カテゴリ vdk をなくしてディンクに入れたので dnk013 になった（書き手 2026-12-01）
+ * vdk001 は、カテゴリ vdk をなくしてディンクに入れたので dnk013 になった（書き手 2026-12-01）。
+ * rst005・rst006 は rst004「トランでリセット」の派生形（low・smash）にまとめた（書き手 2026-12-01）。
+ * 値は「ID」か「ID.派生形」。メニューの URL に派生形がないときだけ、読み替えた派生形を使う
  */
-export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013' };
+export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013', rst005: 'rst004.low', rst006: 'rst004.smash' };
 
 function tokenToItem(token: string): MenuItem | undefined {
 	const t = token.trim();
@@ -58,7 +60,10 @@ function tokenToItem(token: string): MenuItem | undefined {
 	if ((m = t.match(/^b:(\d+(?:\.\d+)?)$/i))) return { kind: 'break', min: Number(m[1]) };
 	if ((m = t.match(/^x(\d+(?:\.\d+)?)?:(.*)$/is))) return { kind: 'note', text: m[2], min: m[1] ? Number(m[1]) : undefined };
 	if ((m = t.match(/^([a-z0-9]{3}\d{3})(?:\.([a-z0-9]+))?:(\d+(?:\.\d+)?)x(\d+)$/i)))
-		return { kind: 'drill', id: RENAMED_IDS[m[1].toLowerCase()] ?? m[1].toLowerCase(), variant: m[2]?.toLowerCase(), min: Number(m[3]), sets: Number(m[4]) };
+	{
+		const [id, renamedVariant] = (RENAMED_IDS[m[1].toLowerCase()] ?? m[1].toLowerCase()).split('.');
+		return { kind: 'drill', id, variant: m[2]?.toLowerCase() ?? renamedVariant, min: Number(m[3]), sets: Number(m[4]) };
+	}
 	return undefined;
 }
 

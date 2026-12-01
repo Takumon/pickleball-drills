@@ -31,6 +31,7 @@ import {
 	SPLIT_BACK_SHOTS,
 	nearKitchen,
 	spotPoint,
+	isFastShot,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -887,6 +888,21 @@ const panels = groups.map((g) => {
 		const ballMs = Math.max(0, ...lines.filter((l) => l.type !== 'move').map((l) => l.ms));
 		for (const l of lines)
 			if (l.type === 'move' && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
+		// 速い球（SHOT_PACE が fast）の手で、球を打ちも受けもしない人の動き（球を見て寄るだけの動き。コードが足す FAST_COVER の寄りなど）は、
+		// 球が飛ぶ時間を引き伸ばさない（書き手の指摘 2026-12-01。gam008: スピードアップが遅い）。court-anim.ts はその手の球と人の動きの
+		// いちばん長い時間（data-ms + data-delay）に合わせて球を飛ばす。反応の遅れ（reactionMs 510ms）と動く時間の下限（ANIM_MS_MIN 400ms）を
+		// 足すと 910ms になり、約0.4秒で届くスピードアップやパンチが約2倍ゆっくり飛んでいた。
+		// 速い球の手では動き出しの遅れを縮めて（0 まで）、球が届くまでに動き終える。球を受ける人の動き（球へ寄る・下がる）と、
+		// 打ちながら動く人は今までどおり（受ける人は、球が届く所へ着くまで球を待たせる）。柔らかい球の手も今までどおり
+		const strokes = g.shots.filter((s) => s.type !== 'move');
+		if (ballMs > 0 && strokes.some((s) => isFastShot(s.type)))
+			lines.forEach((l, k) => {
+				const s = g.shots[k];
+				if (l.type !== 'move' || l.delay === undefined || l.delay + l.ms <= ballMs) return;
+				if (strokes.some((o) => o.from === s.from || o.to === s.from)) return;
+				l.ms = Math.min(l.ms, ballMs);
+				l.delay = Math.max(0, Math.min(l.delay, ballMs - l.ms));
+			});
 	}
 	// 横から見た図で描くパドルの高さ: この手で打つ人は打つ高さ、受ける人は受ける高さ、ほかは既定の高さ。
 	// 同じ手で2つ以上打つときも、それぞれの打球から決める

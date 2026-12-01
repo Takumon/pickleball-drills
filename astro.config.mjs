@@ -22,6 +22,9 @@ export default defineConfig({
 	// 付け替えたドリルの古いページの URL（移り先には base も付ける。vdk001 は、カテゴリ vdk をなくして dnk013 になった。書き手 2026-12-01）
 	redirects: {
 		'/drills/vdk/vdk001': '/pickleball-drills/drills/dnk/dnk013',
+		// rst005・rst006 は rst004 の派生形（low・smash）にまとめた（書き手 2026-12-01）
+		'/drills/rst/rst005': '/pickleball-drills/drills/rst/rst004/?variant=low',
+		'/drills/rst/rst006': '/pickleball-drills/drills/rst/rst004/?variant=smash',
 	},
 	vite: {
 		server: {

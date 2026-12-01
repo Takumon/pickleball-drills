@@ -3,32 +3,35 @@
  * サイト共通の共有プレビュー画像（1200×630）のもとになるページ。トップページと練習メニューの URL で使う。
  * `npm run og` で public/og/site.png に書き出す（scripts/og-images.mjs）。
  * デザイン: Bento Grid（角の丸いタイルを並べる）。配色は深い緑（練馬ピックルのロゴの緑）×生成り×ライム。
- * 練馬ピックルの名前は、右下のタイルに小さく入れる（主張は控えめに）。タイルはボールのタイルと同じ濃い緑で、
- * ライム（差し色）はボールとコートの点線だけに使う。
+ * 練馬ピックルの名前は、右下のタイルに小さく入れる（主張は控えめに）。タイルはカテゴリのタイルと同じ濃い緑で、
+ * ライム（差し色）はカテゴリの etc. だけに使う。真ん中のコートは、ドリルの図と同じ描き方で描く。
  */
 import { getCollection } from 'astro:content';
+import Court from '../../components/Court.astro';
+import CourtFrame from '../../components/CourtFrame.astro';
 import { categories } from '../../config/categories';
 import { og } from '../../config/og';
-import { DEPTHS, LANES } from '../../config/court';
+import { ogDiagram } from '../../lib/og';
+const docs = await getCollection('docs');
 // 右上のタイル: ドリルがあるカテゴリの名前（並びはサイドバーと同じ）。全部ではないと分かるように、最後に etc. を付ける。
 // 長い名前は「・」の前だけにする（スピードアップ・ファイヤーファイト → スピードアップ）
-const used = new Set((await getCollection('docs')).flatMap((e) => (e.data.drill ? [e.data.drill.category] : [])));
+const used = new Set(docs.flatMap((e) => (e.data.drill ? [e.data.drill.category] : [])));
 // タイルに収まるのは5行まで（カテゴリが増えても、並び順で先の5つだけを出す）
 const shown = categories.filter((c) => used.has(c.code)).slice(0, 5).map((c) => (c.label.length > 9 ? c.label.split('・')[0] : c.label));
-// 画像の中ではコートが小さく見えるので、人をドリルの図の K 倍で描く
-const K = 1.5;
-// 人の絵（ドリルの図と同じ形: 体の丸・腕・パドル）。A は奥で下向き、B は手前で上向き。全員右利き
-const person = (id: string, x: number, y: number, me: boolean) => {
-	const f = y < 22 ? [0, 1] : [0, -1]; // 前
-	const r = [-f[1], f[0]]; // 本人から見た右
-	const at = (dr: number, df: number) => [x + (r[0] * dr + f[0] * df) * K, y + (r[1] * dr + f[1] * df) * K];
-	const hand = at(1.55, 1.15);
-	const tip = at(2.05, 1.6);
-	return { id, x, y, me, shoulder: at(0.9, 0.5), hand, tip, face: [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2] };
-};
-// クロスのディンク: 2人ともキッチンラインのすぐ後ろで、自分の半面の真ん中（ドリルの図の left・right と同じ値）。これより端に寄せると、拡大したパドルがコートからはみ出す
-const A = person('A', LANES.left, DEPTHS.far.kitchen, false);
-const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
+/**
+ * 真ん中のタイル: クロスのディンクを打ち合う A・B（書き手と決めた 2026-12-01。見比べた5案の案9）。
+ * dnk003（クロスディンク 勝負）の図のデータから、ドリルの共有の画像と同じ決まり（lib/og.ts）で選んだ場面を、
+ * ドリルの図と同じ描き方（Court.astro の止まった図。つやのある人の丸・打球の線・弾んだ所の輪）でコート全体に描く。
+ * 打球の線の途中に、図で動くボール（CourtFrame.astro のアニメーション用のボール）を置く（下のスクリプト）
+ */
+const dnk003 = docs.find((e) => e.data.drill?.id === 'dnk003')?.data.drill?.diagram;
+if (!dnk003) throw new Error('サイト共通の共有画像: dnk003（クロスディンク 勝負）の図が見つからない');
+const rally = { ...ogDiagram(dnk003), crop: 'full', caption: undefined } as typeof dnk003;
+/** ボールを置く所（最後の打球の線の長さに対する割合）と大きさ（図の倍率。共有の画像では人を 1.5 倍で描くので、ボールも 0.55 の 2 倍） */
+const BALL_AT = 0.45;
+const BALL_SCALE = 1.1;
+// CourtFrame のアニメーション用のボールは、半径 0.55 で (-10, -10) に置かれる。スクリプトが複製して、打球の線の上へ動かす
+const ballSrc = { figures: [], lines: [], viewBox: '-10.62 -10.62 1.24 1.24', zones: [], uid: 'ogsiteball', playerR: 1.3, title: 'ボール', animated: true };
 ---
 
 <!doctype html>
@@ -37,7 +40,7 @@ const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
 		<meta charset="utf-8" />
 		<meta name="robots" content="noindex" />
 		<title>ピックルボール ドリル集</title>
-		<style define:vars={og}>
+		<style is:global define:vars={og}>
 			html,
 			body {
 				margin: 0;
@@ -91,7 +94,7 @@ const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
 				opacity: 0.8;
 				white-space: nowrap;
 			}
-			.court {
+			.court-tile {
 				grid-row: 1 / 3;
 				background: var(--tile);
 				display: flex;
@@ -99,8 +102,30 @@ const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
 				justify-content: center;
 				padding: 26px;
 			}
-			.court svg {
-				height: 100%;
+			/* コートの図（Court.astro の止まった図）を、タイルの高さいっぱいに描く */
+			.court-tile .court {
+				margin: 0;
+			}
+			.court-tile svg.court-svg {
+				height: 506px;
+				width: auto;
+				max-width: 249px;
+			}
+			/*
+			 * 図の中の文字（線の名前）は出さない。この画像は LINE や X で幅 400px ほどに縮んで表示され、
+			 * 図の文字は 7px ほどになって読めないため（コートの図はタイルの幅で大きさが決まり、大きくできない）
+			 */
+			.court-tile .shot-label {
+				display: none;
+			}
+			/* 複製するボールのもと（見えない所に置く。display: none にすると、塗りのグラデーションが使えなくなる） */
+			.ball-src {
+				position: absolute;
+				left: 0;
+				top: 0;
+				width: 0;
+				height: 0;
+				overflow: hidden;
 			}
 			.cats {
 				background: var(--tile);
@@ -137,36 +162,15 @@ const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
 		</style>
 	</head>
 	<body>
+		<span class="court ball-src" aria-hidden="true"><CourtFrame {...ballSrc} /></span>
 		<div class="og">
 			<div class="tile main">
 				<div class="eyebrow">PICKLEBALL DRILLS</div>
 				<h1>ピックル<br />ボール<br />ドリル集</h1>
 				<div class="sub">アニメーションで理解する練習方法</div>
 			</div>
-			<div class="tile court">
-				<svg viewBox="0 0 20 44" aria-hidden="true">
-					<rect width="20" height="44" fill={og.green}></rect>
-					<rect y="15" width="20" height="14" fill={og.green2}></rect>
-					<g fill="none" stroke={og.paper} stroke-width="0.3">
-						<rect width="20" height="44"></rect>
-						<line x1="0" y1="15" x2="20" y2="15"></line>
-						<line x1="0" y1="29" x2="20" y2="29"></line>
-						<line x1="10" y1="0" x2="10" y2="15"></line>
-						<line x1="10" y1="29" x2="10" y2="44"></line>
-					</g>
-					<line x1="-1" y1="22" x2="21" y2="22" stroke={og.paper} stroke-width="0.4" stroke-dasharray="0.8 0.5"></line>
-					<line x1={A.face[0]} y1={A.face[1]} x2={B.face[0]} y2={B.face[1]} stroke={og.lime} stroke-width="0.5" stroke-dasharray="0.6 0.5"></line>
-					{[A, B].map((p) => (
-						<g>
-							<line x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} stroke={og.paper} stroke-width={0.3 * K} stroke-linecap="round"></line>
-							<line x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} stroke={og.paper} stroke-width={0.45 * K} stroke-linecap="round"></line>
-							<circle cx={p.x} cy={p.y} r={1.2 * K} fill="none" stroke="rgb(0 0 0 / 0.55)" stroke-width={0.4 * K}></circle>
-							<circle cx={p.x} cy={p.y} r={1.0 * K} fill={p.me ? og.paper : og.ink} stroke={og.paper} stroke-width={0.22 * K}></circle>
-							{p.me && <circle cx={p.x} cy={p.y} r={0.72 * K} fill="none" stroke={og.ink} stroke-width={0.14 * K}></circle>}
-							<text x={p.x} y={p.y} font-size={1.0 * K} font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" fill={p.me ? og.ink : og.paper}>{p.id}</text>
-						</g>
-					))}
-				</svg>
+			<div class="tile court-tile">
+				<Court diagram={rally} title="クロスのディンク" still />
 			</div>
 			<div class="tile cats">
 				{shown.map((label) => <div>{label}</div>)}
@@ -174,5 +178,14 @@ const B = person('B', LANES.right, DEPTHS.near.kitchen, true);
 			</div>
 			<div class="tile brand"><small>BY</small><b>練馬ピックル</b></div>
 		</div>
+		<script is:inline define:vars={{ at: BALL_AT, scale: BALL_SCALE }}>
+			// コートの図の、最後の打球の線（人の動きの線は除く）の途中に、飛んでいるボールを置く（図で動くボールと同じ絵）
+			const svg = document.querySelector('.court-tile svg.court-svg');
+			const path = [...svg.querySelectorAll('path.shot:not(.sub)')].pop();
+			const p = path.getPointAtLength(path.getTotalLength() * at);
+			const ball = document.querySelector('.ball-src svg .ball').cloneNode(true);
+			ball.setAttribute('transform', `translate(${p.x} ${p.y}) scale(${scale})`);
+			svg.appendChild(ball);
+		</script>
 	</body>
 </html>

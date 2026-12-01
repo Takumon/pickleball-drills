@@ -720,7 +720,7 @@ export const homePositions: Record<HomeZone, { label: string; height: string; po
  */
 export const holdsShotStance = (o: { y: number; bare?: boolean }) => !o.bare && Math.abs(o.y - COURT.net) < COURT.kitchen;
 /** 立ち位置の深さの名前（DEPTHS）ごとの、ホームポジションの場所 */
-export const HOME_ZONE_OF_DEPTH: Record<Depth, HomeZone> = {
+export const HOME_ZONE_OF_DEPTH: Partial<Record<Depth, HomeZone>> = {
 	netSide: 'kitchen',
 	inKitchen: 'kitchen',
 	kitchen: 'kitchen',

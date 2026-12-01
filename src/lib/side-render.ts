@@ -4,6 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm } from './arm-shape';
+import { JOINT_RANGES } from './joint-range';
 import { KITCHEN_SWING, keyPoseFor } from '../config/court';
 
 export function renderSide(g: Element, fig: SideFigure) {
@@ -135,7 +136,13 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Record
 		if (Math.abs(faceAt(d) - input.hitH) >= 0.05)
 			console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
 	}
-	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, turn(a as PoseAngles, d, e)])) as Record<K, PoseAngles>;
+	// 上腕を前上へ回したポーズが、肩の動く範囲の上の端（lib/joint-range.ts の JOINT_RANGES。170°）を越えるときは、上の端で止める
+	// （2026-12-02。rst012 の頭の高さから投げ下ろす手投げで、振りかぶり（back）の上腕が 175° になり、真上より後ろへ回った）。
+	// 下の端（後ろへ引く側）は止めない（ドライブの振りかぶりは、今の形のまま -50° 前後まで引く）。
+	// 打つ瞬間の形が止まって球に届かないときは、ビルドの「図の確かめ」で分かる
+	const sMax = JOINT_RANGES.shoulder.max;
+	const keepShoulder = (a: PoseAngles): PoseAngles => (a.shoulder > sMax ? { ...a, shoulder: sMax } : a);
+	const fitted = Object.fromEntries(Object.entries(poses).map(([k, a]) => [k, keepShoulder(turn(a as PoseAngles, d, e))])) as Record<K, PoseAngles>;
 	const bodyBack = fixed ? input.bodyBack! : sideFigure({ ...input, angles: (fitted as Record<string, PoseAngles>).contact }).bodyBack;
 	// 受ける形（catch。手で投げる球の keyPoses）は、手のひらに乗った球の真ん中が、打つ瞬間と同じ所（球を受ける所）に来るようにする
 	// （受けた球を手に乗せたまま、打つ手の初めに引き切りへ下がるので、受けた所で球と手が離れていると、球が跳ぶ）

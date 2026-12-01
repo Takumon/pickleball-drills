@@ -1202,9 +1202,10 @@ if (stillPanel) {
 				{/*
 				  * 操作は、手の数で区切った横長のバー（コマのバー）だけ。区間を押すか、バーをなぞると、その手へ移り、そこから動き続ける（court-anim.ts）。
 				  * 番号は出さない（書き手の指摘 2026-11-30: 何番目の手かを話すことはあまりないので、番号の丸はいらない）。
-				  * 区間はボタンにして、読み上げでは「N手目から見る」と読む
+				  * 区間はボタンにして、読み上げでは「N手目から見る」と読む。
+				  * --fig-ar は図の縦横比（幅÷高さ）。バーの幅を図の幅にそろえる案（court.css のコマのバーの見比べ A・C）で使う
 				  */}
-				<div class="anim-steps" role="group" aria-label="手を選ぶ" data-steps>
+				<div class="anim-steps" role="group" aria-label="手を選ぶ" data-steps style={`--fig-ar: ${+(viewWidth / (bottom - top)).toFixed(4)}`}>
 					{panels.map((_, i) => (
 						<button type="button" class="anim-step" data-step-dot={i} aria-label={`${i + 1}手目から見る`}>
 							<span class="anim-step-bar" aria-hidden="true" />

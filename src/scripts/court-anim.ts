@@ -54,6 +54,13 @@ const LOOP_PAUSE_MS = 1100;
 /** 勝ちが決まった手・球がコーンに当たった手のあとに、ふつうの間（PAUSE_MS）に足して止める時間（はじける印が消えるまで） */
 const HIT_HOLD_MS = 900;
 /**
+ * 「得点」が出た手（point のある手）のあとの間（書き手の指摘 2026-12-01。gam001: 間を 0.3秒にしたら、「得点」が出きる前に次の手へ移っていた）。
+ * 「得点」がふわっと出きる（in。styles/court.css の .end-label の 0.35s）→ 読める間そのまま見せる（read）→ ふわっと消える（out）まで待ってから、次の手へ移る。
+ * 勝ちが決まった手は「〇 の勝ち」と一緒に HIT_HOLD_MS で見せる（消さない）
+ */
+const POINT_HOLD = { in: 350, read: 450, out: 250 } as const;
+const POINT_HOLD_MS = POINT_HOLD.in + POINT_HOLD.read + POINT_HOLD.out;
+/**
  * 打つ動き（config/court.ts の shotSwing。data-swing = 振りかぶり[上,前],振り抜き[上,前]）:
  * 相手の球が飛んでくる手の後半（PREP_FROM から）に振りかぶり、打つ手で振りかぶり → 打つ所 → 振り抜きと SWING_MS で振り、
  * RETURN_MS で元の構えへ戻る。ボールは、パドルが打つ所を通る瞬間に飛び出す。SWING_SCALE を 0 にすると打つ動きはなくなる（振りの大きさ・腕を回す角度・決めのポーズのどれも）
@@ -1426,13 +1433,19 @@ function setup(root: HTMLElement) {
 		raf = nextFrame(tick);
 	}
 
+	/** 手 i が、次の手へ移る前に「得点」を消す手か（「得点」があり、勝ちが決まった手ではない） */
+	const pointFades = (i: number) => !!frames[i]?.querySelector('.point-label') && !frames[i].querySelector('[data-win]');
+
 	/**
 	 * 手 i の前の間。ふつうは PAUSE_MS（1手ずつ区切ると、誰が何を打ったかを読み取りやすい）。
 	 * 手 i がトラップ（受けた球を面でポンと上げてから打つ）で始まるときは、受けた球の続きの動きなので、間を入れずに続ける
 	 */
 	const pauseBefore = (i: number) => {
 		// 勝ちが決まった手（「〇 の勝ち」）・失敗の手（「失敗」）と、球がコーンに当たった手のあとは、はじける印と勝ちの表示を見せるため、長めに止める（書き手の指摘 2026-12-01。gam004）
-		if (frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]')) return PAUSE_MS + HIT_HOLD_MS;
+		const hit = frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]') ? PAUSE_MS + HIT_HOLD_MS : 0;
+		// 「得点」が出た手のあとは、「得点」が読めて消え終わるまで待つ（コーンに当たった手でもあれば、長いほう）
+		if (pointFades(i - 1)) return Math.max(hit, POINT_HOLD_MS);
+		if (hit) return hit;
 		const b = frames[i]?.querySelector<SVGPathElement>('path[data-kind="ball"]');
 		// 手で投げる球を受けて投げ返す手（data-carry="catch"）も、受けた球の続きの動きなので間を入れない
 		return b?.dataset.preFromH !== undefined || b?.dataset.carry === 'catch' ? 0 : PAUSE_MS;
@@ -1443,7 +1456,18 @@ function setup(root: HTMLElement) {
 			if (!playing) return;
 			const last = i === frames.length - 1;
 			if (!last) {
-				timer = window.setTimeout(() => playFrom(i + 1), pauseBefore(i + 1));
+				const pause = pauseBefore(i + 1);
+				const next = () => playFrom(i + 1);
+				if (!pointFades(i)) {
+					timer = window.setTimeout(next, pause);
+					return;
+				}
+				// 「得点」（同じ手の「×」も一緒に）を、次の手へ移る POINT_HOLD.out 前から消し始める
+				timer = window.setTimeout(() => {
+					if (!playing) return;
+					frames[i].querySelectorAll('[data-end]').forEach((t) => t.classList.remove('on'));
+					timer = window.setTimeout(next, POINT_HOLD.out);
+				}, pause - POINT_HOLD.out);
 				return;
 			}
 			// 最後の手: 少し止めて見せてから、最初の立ち位置へ戻し、最初の手へ

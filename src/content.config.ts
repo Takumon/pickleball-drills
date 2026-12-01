@@ -122,7 +122,7 @@ const diagram = z.object({
 				hand: z.enum(['right', 'left']).optional(),
 				/**
 				 * 手で投げる球（toss）の投げ方（書き手の指示 2026-12-01。dnk009）。書かなければ underhand（両手で下からふわっと送り出す）。
-				 * overhand は、右手に球を持ち、肩の上へ振りかぶって、上から相手の足元へ勢いよく投げ下ろす（片手で投げ下ろす球 tossOver として描く）。
+				 * overhand は、右手に球を持ち、肩の上へ振りかぶって、肩の高さで手から離し、攻めのロールディンクと同じ弧と速さで相手の足元へ勢いよく投げる（片手で投げ下ろす球 tossOver として描く）。
 				 * 片手で投げるので、hand（両手に1つずつ持って片方を投げる）とは一緒に書かない
 				 */
 				throw: z.enum(['underhand', 'overhand']).optional(),

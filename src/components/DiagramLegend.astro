@@ -2,7 +2,7 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { BALL_PATTERN, fitPoses, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
@@ -103,7 +103,8 @@ const objects: { uid: string; name: string; viewBox: string; fences?: [[number, 
 /** 見本の線（上から見た図の線はまっすぐ） */
 const samplePath = (_t: ShotType) => `M1.2 2 L12.4 2`;
 /** 速さの目安（実際の球速。アニメーションは同じ比のままゆっくり再生する） */
-const speed = (t: ShotType) => `時速 約${shotSpeedKmh[t]}km`;
+// 手で投げる球は、片手ずつ投げる反応の球出し（hand を書いた手投げ）の速さも添える
+const speed = (t: ShotType) => `時速 約${shotSpeedKmh[t]}km${t === 'toss' ? `（片手で投げる反応の球出しは約${TOSS_HAND_KMH}km）` : ''}`;
 
 /**
  * 打ち方ごとの、横から見た図の構えとパドルの動き。実際の図と同じ組み立て（lib/side-figure.ts）で、打つ高さ（shotHeights）の構えを描き、

@@ -6,7 +6,8 @@
  *
  * 1行ずつのカード（書き手と決めた 2026-11-28、案A）: 左に小さな図、右に題名・練習の目的（focus）・ラリーの印。
  * 小さな図は、共有の画像（public/og/<ID>.png）の右のコートのタイルだけを切り出して見せる（決めの場面の止まった図）。
- * 上には、カテゴリへ飛ぶ小さなボタンを横に並べる。
+ * 上には、人数の絞り込みのボタン（2人・3人・4人）と、カテゴリへ飛ぶ小さなボタンを置く。
+ * 人数: 1組の人数（src/lib/drill-people.ts）。どれも押していないときは全部。押した人数で練習できるドリルだけ残し、空になったカテゴリは隠す（書き手と決めた 2026-12-01）。
  *
  * 冒頭の説明の文はやめ、見た目で分かるようにした（書き手の指摘 2026-11-30「文章でいわれてもわからない」）。
  * カテゴリの見出しの横にドリルの数を出し、ほかのカテゴリから来たドリルは、色を敷いた点線の枠に「ほかのカテゴリから」と
@@ -16,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import { categories } from '../config/categories';
 import DrillRow from './DrillRow.astro';
+import { peopleFilterOptions } from '../lib/drill-people';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const manifest: Record<string, string> = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8')) : {};
@@ -49,21 +51,29 @@ type Row = (typeof drills)[number];
 ---
 
 <div class="drill-index">
+	<div class="people-filter" role="group" aria-label="人数で絞り込む">
+		<span class="pf-label">何人で練習する？</span>
+		<span class="pf-buttons">
+			{peopleFilterOptions.map((n) => <button type="button" aria-pressed="false" data-n={n}>{n}人</button>)}
+		</span>
+	</div>
+	<p class="empty" hidden>この人数で練習できるドリルはまだありません。</p>
 	<nav class="cat-nav" aria-label="カテゴリ">
 		{sections.map((c) => <a href={`#${c.code}`} data-cat={c.code}>{c.label}</a>)}
 	</nav>
 	{
 		sections.map((c) => (
-			<section>
+			<section data-cat={c.code}>
 				<div class="cat-head">
 					<h2 id={c.code}>{c.label}</h2>
-					{c.main.length > 0 && <span class="count">{c.main.length}本</span>}
+					{c.main.length > 0 && <span class="count main-count">{c.main.length}本</span>}
 				</div>
 				{c.main.length > 0 ? (
-					<ul class="rows">{c.main.map((x: Row) => <DrillRow x={x} />)}</ul>
+					<ul class="rows main-rows">{c.main.map((x: Row) => <DrillRow x={x} />)}</ul>
 				) : (
 					<p class="none">このカテゴリのドリルはまだありません。</p>
 				)}
+				{c.main.length > 0 && <p class="none none-filtered" hidden>この人数で練習できるドリルはこのカテゴリにはありません。</p>}
 				{c.sub.length > 0 && (
 					<div class="borrowed">
 						<p class="borrowed-head">
@@ -71,7 +81,7 @@ type Row = (typeof drills)[number];
 								<path d="M3 3v4.5A2.5 2.5 0 0 0 5.5 10H13M10 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
 							</svg>
 							<span>ほかのカテゴリから</span>
-							<span class="count">{c.sub.length}本</span>
+							<span class="count sub-count">{c.sub.length}本</span>
 						</p>
 						<ul class="rows">{c.sub.map((x: Row) => <DrillRow x={x} from={labelOf(x.d.category)} />)}</ul>
 					</div>
@@ -88,11 +98,12 @@ type Row = (typeof drills)[number];
 	// 色の付いたボタンが見えるよう、ボタンの並びだけを横に動かす（ページは動かさない）。
 	const nav = document.querySelector<HTMLElement>('.drill-index .cat-nav');
 	const links = [...document.querySelectorAll<HTMLAnchorElement>('.drill-index .cat-nav a')];
-	const heads = links
-		.map((a) => document.getElementById(a.dataset.cat ?? '')?.closest('section'))
-		.filter((h): h is HTMLElement => !!h);
+	const sections = [...document.querySelectorAll<HTMLElement>('.drill-index section[data-cat]')];
+	// 人数で絞り込んで隠れたカテゴリは、位置の計算から外す
+	const visibleHeads = () => sections.filter((h) => !h.hidden);
 	let current = '';
 	const mark = () => {
+		const heads = visibleHeads();
 		if (!nav || heads.length === 0) return;
 		const line = nav.getBoundingClientRect().bottom + 120;
 		const idOf = (sec: HTMLElement) => sec.querySelector('h2')?.id ?? '';
@@ -124,6 +135,50 @@ type Row = (typeof drills)[number];
 	window.addEventListener('scroll', onScroll, { passive: true });
 	window.addEventListener('resize', onScroll);
 	window.addEventListener('hashchange', onScroll);
+
+	// 人数の絞り込み: 押した人数で練習できるドリルだけ残す。もう一度押すと外す。範囲のドリル（3〜4人など）は、その人数を含めば残す
+	const root = document.querySelector<HTMLElement>('.drill-index');
+	const pfButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .people-filter button')];
+	const emptyNote = document.querySelector<HTMLElement>('.drill-index .empty');
+	const countOf = (ul: Element | null) => ul?.querySelectorAll('li.row:not([hidden])').length ?? 0;
+	const applyPeople = (n: number) => {
+		for (const b of pfButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n));
+		for (const li of document.querySelectorAll<HTMLElement>('.drill-index li.row')) {
+			const min = Number(li.dataset.peopleMin);
+			const max = Number(li.dataset.peopleMax);
+			li.hidden = n > 0 && !(min <= n && n <= max);
+		}
+		let shown = 0;
+		for (const sec of sections) {
+			const main = sec.querySelector('.main-rows');
+			const sub = sec.querySelector('.borrowed');
+			const mainN = main ? countOf(main) : 0;
+			const subN = sub ? countOf(sub) : 0;
+			const mainCount = sec.querySelector<HTMLElement>('.main-count');
+			if (mainCount) mainCount.textContent = `${mainN}本`;
+			const subCount = sec.querySelector<HTMLElement>('.sub-count');
+			if (subCount) subCount.textContent = `${subN}本`;
+			if (sub instanceof HTMLElement) sub.hidden = n > 0 && subN === 0;
+			if (main instanceof HTMLElement) main.hidden = n > 0 && mainN === 0;
+			if (mainCount) mainCount.hidden = n > 0 && mainN === 0;
+			const none = sec.querySelector<HTMLElement>('.none-filtered');
+			if (none) none.hidden = !(n > 0 && mainN === 0 && subN > 0);
+			sec.hidden = n > 0 && mainN + subN === 0;
+			if (!sec.hidden) shown++;
+		}
+		for (const a of links) a.hidden = !!document.querySelector<HTMLElement>(`.drill-index section[data-cat="${a.dataset.cat}"]`)?.hidden;
+		if (emptyNote) emptyNote.hidden = shown > 0;
+		if (root) root.dataset.people = n > 0 ? String(n) : '';
+		current = '';
+		mark();
+	};
+	let picked = 0;
+	for (const b of pfButtons)
+		b.addEventListener('click', () => {
+			const n = Number(b.dataset.n);
+			picked = picked === n ? 0 : n;
+			applyPeople(picked);
+		});
 </script>
 
 <style>
@@ -184,6 +239,56 @@ type Row = (typeof drills)[number];
 	.drill-index .none {
 		color: var(--sl-color-gray-3);
 		font-size: var(--sl-text-sm);
+	}
+	/* 人数の絞り込み: ラベルとボタンを横に並べる。幅が足りないときはラベルが上、ボタンが下に折り返す */
+	.people-filter {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.75rem;
+		margin: 0.75rem 0;
+	}
+	.pf-label {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		color: var(--sl-color-gray-2);
+	}
+	.pf-buttons {
+		margin: 0;
+		display: flex;
+		gap: 0.4rem;
+	}
+	/* 押して選ぶボタン: 押していないときは枠だけ、押したときは色を敷く。上のカテゴリのボタン（今見ている所に色が付く）と見分けるため、色は薄くして枠を濃くする */
+	.pf-buttons button {
+		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す。これがないと、2つ目以降のボタンだけ下へずれる */
+		margin: 0;
+		min-width: 3.4rem;
+		padding: 0.3rem 0.9rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-5);
+		background: transparent;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	.pf-buttons button:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.pf-buttons button[aria-pressed='true'] {
+		border-color: var(--sl-color-accent);
+		background: color-mix(in srgb, var(--sl-color-accent) 28%, transparent);
+		color: var(--sl-color-white);
+	}
+	.empty {
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+	/* hidden の要素（人数で外れたドリル・カテゴリ）は、ほかの display の指定に負けずに隠す */
+	.drill-index :global([hidden]) {
+		display: none !important;
 	}
 	/* カテゴリへ飛ぶボタン: 横に並べ、はみ出したら横にスクロールする。スクロールしても上に残す */
 	.cat-nav {

@@ -370,7 +370,10 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 			// 手は軸（関節を軸に回す振りはその関節、ほかは肩）を中心にした弧で動かす
 			const a = handAt(p);
 			const b = handAt(q);
-			const path: [number, number] = straight ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] : arcLerp(pcx, pcy, a, b, t);
+			// 肩を中心に回す弧は、肩の動かせない範囲（体の後ろ）を通らない向きに回す（lib/arm-ik.ts の arcLerp。ひじを軸に回す振りは今までどおり短いほう）
+			const path: [number, number] = straight
+				? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+				: arcLerp(pcx, pcy, a, b, t, pivot === 'elbow' ? undefined : Math.sign(uy || 1));
 			const w = baseW(p) + (baseW(q) - baseW(p)) * t;
 			const lim = limitShoulder(sx0, sy0, ...clampReach(sx0, sy0, ...path, reachAt(w)), Math.sign(uy || 1));
 			// 3次元で動かす振り（フリック）は、ひじの曲げ方を振りの中で変える（elbowBend）ので、離す決まりを当てない

@@ -1,8 +1,8 @@
 import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
 import { BLEND_MS, baseValue, blendGroup, forgetHome, keepBase, restoreBase, sideBlender, snapshotGroup, snapshotSide, towardHome } from '../lib/side-blend';
-import { homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from '../lib/side-figure';
-import { fitPoses, mixPose, renderSide } from '../lib/side-render';
+import { holdsShotStance, homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from '../lib/side-figure';
+import { fitPoses, kitchenSwingPoses, mixPose, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
 import { COURT, SWING_TIMING } from '../config/court';
@@ -216,8 +216,11 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	const arm = g?.querySelector<SVGLineElement>('.arm');
 	if (!paddle || !arm) return undefined;
 	const side = frame.querySelector<SVGGElement>(`[data-side-player="${id}"]`);
+	// キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance）は、腕を大きく振らずに下半身で打つ（決めのポーズのない打ち方も、
+	// 止まった形を打つ瞬間のポーズにして poseRig で動かす）。3次元で動かす振り（フリック）と関節を軸に回す振り（ロールボレー）は今までどおり
+	const kitchen = !!side?.dataset.poseInput && holdsShotStance(JSON.parse(side.dataset.poseInput)) && ball.dataset.lateral === undefined && !ball.dataset.pivot;
 	// 決めのポーズ（data-keyposes）がある打ち方は、関節の角度のあいだを動かす（案A）
-	if (ball.dataset.keyposes && side?.dataset.poseInput) return poseRig(ball, paddle, arm, side);
+	if ((ball.dataset.keyposes || kitchen) && side?.dataset.poseInput) return poseRig(ball, paddle, arm, side, kitchen);
 	// 横から見た図: パドル（グリップと面）は手のまわりに回し、手は動かすだけ
 	const sidePaddle = side ? [...side.querySelectorAll<SVGElement>('.side-paddle, .side-grip')] : [];
 	const sideHand = side?.querySelector<SVGCircleElement>('.side-hand');
@@ -448,11 +451,18 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
  * 毎コマ横から見た人を組み立て直す（lib/side-figure.ts の angles）。体の前後の位置は打つ瞬間のまま動かさない。
  * ほかの打ち方の道具と同じ形で使えるように、ポーズを点 [番号, 0, 0] で表す（0 = 打つ瞬間、1 = 引き切り、2 = 振り抜き、3 = 構え）
  */
-function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineElement, side: SVGGElement) {
+function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineElement, side: SVGGElement, kitchen = false) {
 	const input = JSON.parse(side.dataset.poseInput!) as SideFigureInput;
-	// ポーズは打つ高さに合わせる（fitPoses）
-	const fit = fitPoses(input, JSON.parse(ball.dataset.keyposes!) as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>);
-	const poses = fit.poses;
+	// ポーズは打つ高さに合わせる（fitPoses）。決めのポーズのない打ち方（キッチンの中で打つ人だけがここへ来る）は、止まった形（打つ所の形）を
+	// 打つ瞬間のポーズと構えにし、引き切りは上腕を少し後ろへ、振り抜きは少し前へ回した形にする（KITCHEN_SWING の arm の割合をさらに掛ける）
+	const fit = (() => {
+		if (ball.dataset.keyposes) return fitPoses(input, JSON.parse(ball.dataset.keyposes) as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>);
+		const still = sideFigure(input);
+		const c = still.angles;
+		return { poses: { ready: c, back: { ...c, shoulder: c.shoulder - 10 }, contact: c, finish: { ...c, shoulder: c.shoulder + 15 } } as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>, bodyBack: still.bodyBack };
+	})();
+	// キッチンの中で打つ人は、腕を大きく振らずに下半身で打つ（lib/side-render.ts の kitchenSwingPoses）
+	const poses = kitchen ? kitchenSwingPoses(fit.poses) : fit.poses;
 	const contactFig = sideFigure({ ...input, angles: poses.contact, bodyBack: fit.bodyBack });
 	// 4 = 受ける形（catch。手で投げる球だけ）。球を待つ人は、構えからこの形へ移って受け（prepTo）、投げる手の初めにこの形から引き切りへ下がる
 	const catchPose = (poses as { catch?: PoseAngles }).catch;
@@ -949,7 +959,12 @@ function setup(root: HTMLElement) {
 		// この手で打つ人と、次の手（最後の手なら最初の手）で打つ人。上から見た図の向きと、横から見た図のホームポジションで同じものを使う
 		const hitterIds = new Set(balls.map((b) => b.dataset.hitter));
 		const prepIds = new Set([...(next ?? frames[0]).querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].map((b) => b.dataset.hitter));
-		const weightOf = (id: string, s: number, t: number) => trackWeight(hitterIds.has(id), prepIds.has(id), s, t);
+		// キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance。書き手の指示 2026-12-01）は、打っていない間も打つ球の構えのまま待つ。
+		// 横から見た図でホームポジションへ移らず、上から見た図でもパドルでボールを指さない（2つの図で同じ構えを見せる）
+		const stanceIds = new Set(
+			[...frame.querySelectorAll<SVGGElement>('[data-side-player]')].filter((g) => g.dataset.poseInput && holdsShotStance(JSON.parse(g.dataset.poseInput))).map((g) => g.dataset.sidePlayer ?? ''),
+		);
+		const weightOf = (id: string, s: number, t: number) => (stanceIds.has(id) ? 0 : trackWeight(hitterIds.has(id), prepIds.has(id), s, t));
 		// 上から見た人をボールへ向ける（全部の図に共通。書き手と決めた 2026-11-29）: 打っていない人は、上体を体の中心を軸にボールへ向け
 		// （前から左右 TRACK_TORSO_MAX_DEG まで）、残りは腕とパドルを肩を軸に回して、パドルの先でボールを指す。
 		// この手で打つ人は振り終わってから向け始め、次の手で打つ人は、この手の後半で元の構えへ戻す（次の手の始まりとつながる）。
@@ -1081,6 +1096,7 @@ function setup(root: HTMLElement) {
 		 * 横から見た人はホームポジションで構える。毎コマ、止まった形に戻して打つ動きを描き（restoreBase → 打つ動きの道具）、
 		 * その上にホームポジションを w だけ重ねる（towardHome）。打つ瞬間（w = 0）は今までどおりの形。決まり:
 		 * - 振り終わりで止める打ち方（フリック）を打った人は、この手の間は重ねない（振り終わりの形のまま止める決まりのほうを取る）
+		 * - キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance）は重ねない（打つ球の構えのまま待つ。weightOf が 0）
 		 * - ロブに下がって走る人は、走り出したら重ねない（走る形を取る）。走り出す瞬間の形（ホームポジションを重ねた形）から、
 		 *   向きを変える間（RUN_TURN）に走る形へ移る（runnerRig が、走り出す瞬間に描いてある形を覚えて混ぜる）
 		 * - ホームポジションは、今いる奥行き（動いている人は動いた先までの途中）で決める（lib/side-figure.ts の homePoseAt）。

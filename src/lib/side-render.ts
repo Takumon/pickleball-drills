@@ -4,7 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm } from './arm-shape';
-import { keyPoseFor } from '../config/court';
+import { KITCHEN_SWING, keyPoseFor } from '../config/court';
 
 export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {
@@ -57,6 +57,18 @@ export function mixPose<T extends { knee: number; lean: number; shoulder: number
 	const across = a.across !== undefined && b.across !== undefined ? turn(a.across, b.across) : undefined;
 	const tilt = a.tilt !== undefined && b.tilt !== undefined ? a.tilt + (b.tilt - a.tilt) * t : undefined;
 	return { ...a, knee: a.knee + (b.knee - a.knee) * t, lean: a.lean + (b.lean - a.lean) * t, shoulder, elbow: wrap(fore - shoulder), paddle: padRel, ...(across !== undefined ? { across } : {}), ...(tilt !== undefined ? { tilt } : {}) };
+}
+
+/**
+ * キッチンの中で打つ人の打つ動き（lib/side-figure.ts の holdsShotStance。config/court.ts の KITCHEN_SWING）: 腕を大きく振らず、下半身で打つ。
+ * 打つ瞬間のポーズはそのまま。引き切りと振り抜きの腕の形は打つ瞬間から元のポーズへ arm の割合だけ動かし、ひざと上体の前傾は
+ * 打つ瞬間の値から、引き切りで沈み（dip）、振り抜きで伸び上がる（rise）。構え（ready）は渡したまま（打つ球の構え）
+ */
+export function kitchenSwingPoses<T extends Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>>(poses: T): T {
+	const c = poses.contact;
+	const { arm, dip, rise, lean } = KITCHEN_SWING;
+	const at = (p: PoseAngles, dKnee: number): PoseAngles => ({ ...mixPose(c, p, arm), knee: c.knee + dKnee, lean: c.lean + dKnee * lean });
+	return { ...poses, back: at(poses.back, dip), finish: at(poses.finish, -rise) };
 }
 
 /**
@@ -161,6 +173,19 @@ function pinPose(input: SideFigureInput, a: PoseAngles, bodyBack: number): PoseA
 	}
 	if (best > 0.05) console.warn(`決めのポーズ: 受ける形の手が球に ${best.toFixed(2)}ft 届かない（${input.shot ?? ''}）。ポーズを見直す`);
 	return at(ds, de);
+}
+
+/**
+ * 打球の線から、球の飛び出す向き（横から見た図の上下の角度。度、上が +）を出す: 高さの列（heights）の最初の2つと、線の奥行きの長さから。
+ * 横から見た人の面の向きをこれに合わせる（SideFigureInput の launch）。CourtFrame.astro と Court.astro で同じものを使う
+ */
+export function launchOf(l?: { heights?: string; d: string }) {
+	if (!l?.heights) return undefined;
+	const hs = l.heights.split(',').map(Number);
+	const ns = l.d.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+	if (hs.length < 2 || ns.length < 4) return undefined;
+	const dy = Math.abs(ns[ns.length - 1] - ns[1]) / (hs.length - 1);
+	return (Math.atan2(hs[1] - hs[0], dy || 1e-6) * 180) / Math.PI;
 }
 
 /**

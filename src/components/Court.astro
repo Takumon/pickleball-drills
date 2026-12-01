@@ -25,7 +25,8 @@ import {
 	coneTriangle,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
-import { naturalBodyBack } from '../lib/side-render';
+import { launchOf, naturalBodyBack } from '../lib/side-render';
+import { holdsShotStance } from '../lib/side-figure';
 import '../styles/court.css';
 
 interface Props {
@@ -811,6 +812,20 @@ for (const pn of panels)
 		if (!twoHandIds.has(f.id)) continue;
 		const on = f.paddle === 'bh' && f.bhForm === 'double';
 		Object.assign(f, on ? { twoHand: true } : { twoHand: false, shoulder2: f.leftRest[0], hand2: f.leftRest[1] });
+	}
+/**
+ * キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance。書き手の指示 2026-12-01）は、受ける手も次に打つ球の構えのまま待つ。
+ * 構えの面の向きは打つ手では球の飛び出す向きに合わせる（CourtFrame.astro の launch）ので、受ける手でも次に打つ球（次に打つ手の線）の向きに合わせる。
+ * 合わせないと、受ける手と打つ手で面の向きが変わり、打つ手の初めにパドルが回る（vly001 で約36°）
+ */
+for (const [i, pn] of panels.entries())
+	for (const f of pn.figures as (Figure & { sideType?: string; sideLaunch?: number })[]) {
+		if (!f.sideType || !holdsShotStance({ y: f.y, bare: f.paddle === 'none' })) continue;
+		const own = (q: (typeof panels)[number]) => q.lines.find((l) => l.type !== 'move' && l.from === f.id && l.type === f.sideType && l.heights);
+		if (own(pn)) continue;
+		const next = [...panels.slice(i + 1), ...panels.slice(0, i)].find(own);
+		const launch = next ? launchOf(own(next)) : undefined;
+		if (launch !== undefined) f.sideLaunch = launch;
 	}
 const multi = !still && panels.length > 1;
 

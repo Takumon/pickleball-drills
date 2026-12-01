@@ -457,6 +457,16 @@ export const reactionMs = Math.round(REACTION_S * 1000 * ANIM_SLOWDOWN);
  * 次の球までに構え直せる速さ。人がコートの上を動く速さは変えない
  */
 export const SWING_TIMING = { swing: 300, hold: 80, ret: 250 } as const;
+/**
+ * キッチンの中（キッチンラインよりネット側。立ち位置の深さなら inKitchen・netSide）に立って、パドルを持って打つ人の打ち方
+ * （書き手の指示 2026-12-01。rst002 の手投げのリセット「ずっとリセットの構えで、下半身の動きだけで打つ」を、キッチンの中でラリーするとき全部の決まりにした）。
+ * 打っていない間もホームポジションへ戻らず、打つ球の構えのまま待つ（court-anim.ts の trackWeight を使わない。lib/side-figure.ts の holdsShotStance）。
+ * 打つときは腕を大きく振らず、下半身で打つ: 引き切りでひざを曲げて沈み（dip）、ひざを伸ばしながら当てて、振り抜きで少し伸び上がる（rise）。
+ * arm: 引き切りと振り抜きの腕の形を、打つ瞬間の形から元の決めのポーズへ動かす割合（0 = 腕は動かさない）。
+ * dip・rise: 打つ瞬間のひざの曲げに足す・引く角度（度）。上体の前傾はその lean 倍だけ一緒に変える（上体の前傾はひざの曲げの半分以下の決まり）。
+ * ひざ 60° から 75° へ沈むと腰は約6cm、48° へ伸びると約4cm 上がり、横から見た図で上下に動いて見える
+ */
+export const KITCHEN_SWING = { arm: 0.3, dip: 15, rise: 12, lean: 0.25 } as const;
 /** 1手の時間の下限・上限（ミリ秒）。短すぎて見えない・長すぎて待たされることがないようにする */
 export const ANIM_MS_MIN = 400;
 export const ANIM_MS_MAX = 2000;

@@ -32,9 +32,37 @@ export function clampReach(sx: number, sy: number, hx: number, hy: number, reach
 /**
  * 手の通り道: 2つの位置 p → q のあいだを、肩を中心にした弧で結ぶ（向きと、肩からの距離を、それぞれ少しずつ変える）。
  * まっすぐ結ぶと、後ろの低い所から前の高い所へ振るときに手が肩の近くを通り、ひじが一時的に大きく曲がってしまう。
- * 人の腕は肩を中心に振り子のように回るので、弧で結ぶ。回る向きは短いほう（下を通る振り、頭の上を通る振り）
+ * 人の腕は肩を中心に振り子のように回るので、弧で結ぶ。回る向きは短いほう（下を通る振り、頭の上を通る振り）。
+ * front（limitShoulder の front と同じ。肩を中心に回すときだけ渡す）を渡したときは、短いほうの弧が肩の動かせない範囲（体の後ろ。
+ * limitShoulder）の真ん中を通り、反対の向きの弧なら通らないとき、反対の向き（体の前）を回る。limitShoulder は範囲の中の手を近いほうの境目へ戻すので、
+ * 真ん中を通る弧では、手が後ろ 45° で止まってから、頭の上の -150° へ1こまで跳ぶ。測った: 低い所でディンクを受けた形から、次の新しい球の
+ * スマッシュの振りかぶり（真下から -130°）へ移るとき、短いほう（体の後ろ）を通って 2.5ft 跳んでいた（gam007 のループ。2026-12-01）。
+ * 人はパドルを体の前で持ち上げてから頭の後ろへ引く。真ん中を通らない弧（ドライブの引きなど、端の点だけが範囲に入るもの）は変えない。
  */
-export function arcLerp(sx: number, sy: number, p: [number, number], q: [number, number], t: number): [number, number] {
+export function arcLerp(sx: number, sy: number, p: [number, number], q: [number, number], t: number, front?: number, maxBackDeg = 45): [number, number] {
+	if (front) {
+		// limitShoulder と同じ測り方: 真下からの角度（前が +）。動かせない範囲の真ん中は、後ろ maxBackDeg と -150° の間
+		const angOf = (h: [number, number]) => Math.atan2((h[1] - sy) * front, -(h[0] - sx));
+		const mid = ((-maxBackDeg - 150) / 2) * (Math.PI / 180);
+		const ap = angOf(p);
+		let da = angOf(q) - ap;
+		while (da > Math.PI) da -= 2 * Math.PI;
+		while (da < -Math.PI) da += 2 * Math.PI;
+		// ap から d だけ回る間に、動かせない範囲の真ん中を通るか
+		const crosses = (d: number) => {
+			const lo = Math.min(ap, ap + d);
+			const hi = Math.max(ap, ap + d);
+			for (let k = -2; k <= 2; k++) if (lo < mid + 2 * Math.PI * k && mid + 2 * Math.PI * k < hi) return true;
+			return false;
+		};
+		const long = da - Math.sign(da || 1) * 2 * Math.PI;
+		if (crosses(da) && !crosses(long)) da = long;
+		const rp = Math.hypot(p[0] - sx, p[1] - sy);
+		const rq = Math.hypot(q[0] - sx, q[1] - sy);
+		const a = ap + da * t;
+		const r = rp + (rq - rp) * t;
+		return [sx - r * Math.cos(a), sy + front * r * Math.sin(a)];
+	}
 	const ap = Math.atan2(p[1] - sy, p[0] - sx);
 	const aq = Math.atan2(q[1] - sy, q[0] - sx);
 	let da = aq - ap;

@@ -543,6 +543,8 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 				s0: [num(upper, 'x1'), num(upper, 'y1')],
 				// 手の弧の中心（関節を軸に回す振りはその関節、ほかは肩）
 				pc,
+				// 肩を中心に回すときは、肩の動かせない範囲（体の後ろ）を通らない向きに回す（court-anim.ts と同じ。lib/arm-ik.ts の arcLerp）
+				pcShoulder: pivot !== 'elbow',
 				straight: card.dataset.straight !== undefined,
 				side: bendSide(num(upper, 'x1'), num(upper, 'y1'), num(upper, 'x2'), num(upper, 'y2'), num(forearm, 'x2'), num(forearm, 'y2')),
 				len: [Math.hypot(num(upper, 'x2') - num(upper, 'x1'), num(upper, 'y2') - num(upper, 'y1')), Math.hypot(num(forearm, 'x2') - num(forearm, 'x1'), num(forearm, 'y2') - num(forearm, 'y1'))],
@@ -626,7 +628,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 				const handAt = (o: number[]): [number, number] => clampReach(c.s0[0], c.s0[1], c.f[2] + o[0], c.f[3] + o[1], reach);
 				const ha = handAt(p);
 				const hb = handAt(q);
-				const way = c.straight ? [ha[0] + (hb[0] - ha[0]) * tt, ha[1] + (hb[1] - ha[1]) * tt] : arcLerp(c.pc[0], c.pc[1], ha, hb, tt);
+				const way = c.straight ? [ha[0] + (hb[0] - ha[0]) * tt, ha[1] + (hb[1] - ha[1]) * tt] : arcLerp(c.pc[0], c.pc[1], ha, hb, tt, c.pcShoulder ? 1 : undefined);
 				const [cx, cy] = limitShoulder(c.s0[0], c.s0[1], ...clampReach(c.s0[0], c.s0[1], way[0], way[1], reach), 1);
 				const dx = cx - c.f[2];
 				const dy = cy - c.f[3];

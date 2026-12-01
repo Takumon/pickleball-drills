@@ -153,6 +153,78 @@
 	outline: 2px solid var(--step-fill);
 	outline-offset: -2px;
 }
+/*
+ * 図をタップして手を送る・戻す（court-anim.ts。書き手と決めた 2026-12-01）。図の右半分で次の手、左半分で前の手。
+ * - すばやく続けて押しても1回ずつ移るよう、ダブルタップの拡大を切る（touch-action: manipulation。縦・横のスクロールと2本指の拡大はそのまま）。
+ * - 押した側の図の端の内側に、小さな「‹」「›」の印を一瞬だけ出す（.anim-tap。位置 --x・--y はスクリプトが決める）。
+ *   色はサイトのアクセントの色から取る（--tap-fill・--tap-ink）。コートの緑の上で見えるよう、ライトは薄いライムの丸に深い緑の印、ダークはライムの丸に濃い緑の印
+ */
+.court .anim-stage {
+	position: relative;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-tap-highlight-color: transparent;
+}
+.court .anim-stage:focus {
+	outline: none;
+}
+.court .anim-stage:focus-visible {
+	outline: 2px solid var(--step-fill);
+	outline-offset: 2px;
+	border-radius: 0.25rem;
+}
+.court .anim {
+	--tap-fill: var(--sl-color-accent-low);
+	--tap-ink: var(--sl-color-accent-high);
+}
+[data-theme='dark'] .court .anim {
+	--tap-fill: var(--sl-color-accent);
+	--tap-ink: var(--sl-color-accent-low);
+}
+.court .anim-tap {
+	position: absolute;
+	left: var(--x, 0);
+	top: var(--y, 50%);
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	margin: 0;
+	border-radius: 50%;
+	background: var(--tap-fill);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+	color: var(--tap-ink);
+	font-size: 1.4rem;
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
+	opacity: 0;
+	transform: translate(0.5rem, -50%);
+}
+.court .anim-tap.next {
+	transform: translate(calc(-100% - 0.5rem), -50%);
+}
+.court .anim-tap.on {
+	animation: anim-tap 0.5s ease-out;
+}
+@keyframes anim-tap {
+	0% {
+		opacity: 0;
+		scale: 0.7;
+	}
+	20% {
+		opacity: 0.8;
+		scale: 1;
+	}
+	60% {
+		opacity: 0.8;
+	}
+	100% {
+		opacity: 0;
+	}
+}
 .court .panels {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1041,6 +1113,11 @@
 
 /* 「視差効果を減らす」設定では、表示の出方と光の筋も動かさない（表示は出きった形で見せる） */
 @media (prefers-reduced-motion: reduce) {
+	/* タップの印は、動かさずに一瞬だけ見せる（消すのはスクリプト） */
+	.court .anim-tap.on {
+		animation: none;
+		opacity: 0.8;
+	}
 	.court .label-fx,
 	.court .label-fx *,
 	.court .bounce * {

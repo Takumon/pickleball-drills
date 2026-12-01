@@ -1603,6 +1603,70 @@ function setup(root: HTMLElement) {
 		true,
 	);
 	/*
+	 * 図をタップして手を送る・戻す（書き手と決めた 2026-12-01。短い動画のアプリと同じ操作）。
+	 * 図（今の手の svg）の右半分をタップ・クリックすると次の手へ、左半分だと前の手へ移り、コマのバーと同じく、そこから動き続ける。
+	 * 最初の手で左は最後の手へ、最後の手で右は最初の手へ回る。図にフォーカスがあるときは ← → でも同じに動く。
+	 * スクロールやカルーセルの横めくり（指を動かした操作）では移らない。押してから離すまでに TAP_MOVE_PX 以上動いたか、
+	 * TAP_MS より長く押していたら、タップではないとみなす（指で動かすと、ふつうは click 自体が来ないが、念のため）。
+	 * トップのカルーセルで端だけ見えているカードは、カルーセルが先に click を受けて、そのカードを全部見えるまでめくるだけにする（HeroCarousel.astro）
+	 */
+	const stage = root.querySelector<HTMLElement>('.anim-stage');
+	const TAP_MOVE_PX = 10;
+	const TAP_MS = 600;
+	// タップした側に一瞬出す「‹」「›」の印（court.css の .anim-tap）
+	const tapMark = document.createElement('span');
+	tapMark.className = 'anim-tap';
+	tapMark.setAttribute('aria-hidden', 'true');
+	stage?.append(tapMark);
+	let tapMarkTimer = 0;
+	const flashTap = (d: 1 | -1) => {
+		if (!stage) return;
+		// 図（svg）は .anim-stage より狭いことがある（縦長の図）ので、印は図の端の内側に置く
+		const s = stage.getBoundingClientRect();
+		const f = frames[current]?.getBoundingClientRect() ?? s;
+		tapMark.textContent = d > 0 ? '›' : '‹';
+		tapMark.classList.toggle('next', d > 0);
+		tapMark.style.setProperty('--x', `${(d > 0 ? f.right : f.left) - s.left}px`);
+		tapMark.style.setProperty('--y', `${(f.top + f.bottom) / 2 - s.top}px`);
+		tapMark.classList.remove('on');
+		void tapMark.offsetWidth;
+		tapMark.classList.add('on');
+		clearTimeout(tapMarkTimer);
+		tapMarkTimer = window.setTimeout(() => tapMark.classList.remove('on'), 500);
+	};
+	const stepBy = (d: 1 | -1) => {
+		const n = frames.length;
+		go((current + d + n) % n);
+		flashTap(d);
+	};
+	let press: { id: number; x: number; y: number; t: number; moved: boolean } | undefined;
+	stage?.addEventListener('pointerdown', (e) => {
+		if (!e.isPrimary) return;
+		press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+	});
+	stage?.addEventListener(
+		'pointermove',
+		(e) => {
+			if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= TAP_MOVE_PX) press.moved = true;
+		},
+		{ passive: true },
+	);
+	stage?.addEventListener('pointercancel', () => (press = undefined));
+	stage?.addEventListener('click', (e) => {
+		const p = press;
+		press = undefined;
+		if (e.button !== 0) return;
+		if (p && (p.moved || performance.now() - p.t > TAP_MS || Math.hypot(e.clientX - p.x, e.clientY - p.y) >= TAP_MOVE_PX)) return;
+		const f = (frames[current] ?? stage).getBoundingClientRect();
+		stepBy(e.clientX >= (f.left + f.right) / 2 ? 1 : -1);
+	});
+	root.addEventListener('keydown', (e) => {
+		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+		e.preventDefault();
+		stepBy(e.key === 'ArrowRight' ? 1 : -1);
+	});
+	/*
 	 * ほかのスクリプトから止める・動かす（トップページのカルーセルが、端だけ見えているカードを止めるのに使う）。
 	 * 動かすときは、止めた手の始まりから動かす。動いている図に court-anim:play を送っても、何もしない（手の途中で跳ばないように）
 	 */

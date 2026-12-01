@@ -254,6 +254,16 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 export const TWO_HAND_SHOTS: ReadonlySet<string> = new Set(['doubleBackhand']);
 /** 素手で投げる打ち方（パドルを持たない人 paddle: none だけが投げる。図の見方のカードも素手で描く） */
 export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss']);
+/**
+ * 両手に1つずつ球を持つ人（手投げに hand を書いた素手の人。書き手の指示 2026-12-01。vly009）の形。
+ * handX・handF: 上から見た図の手の位置（体の中心から左右へ handX、前へ handF。人の大きさ FIG に対する割合）。2つの球が重ならないよう、両手を離す。
+ * palmF: 手のひらに乗った球の前の位置。
+ * sideBack: 横から見た図で、投げない手の球を、手のひら（投げる手の球）から体の側へずらす量（ft）。横から見ると両手が重なるので、ずらして2つ見せる。
+ * returnStop: この人へ返す球を、受ける所（手の球の真ん中）の何 ft 手前で止めるか（受けないので、手の球とぶつからない所で止める）
+ */
+export const TWO_BALL = { handX: 0.95, handF: 1.8, palmF: 2.05, sideBack: 0.8, returnStop: 1.8 } as const;
+/** 上から見た図のボールの半径（ft）: 地面で ground、高さ 1ft ごとに perFt だけ大きく、max まで（高さは右の帯で見せる。court-anim.ts と、手に持った球） */
+export const TOP_BALL_R = { ground: 0.6, perFt: 0.05, max: 1 } as const;
 /** 速い球か（SHOT_PACE が fast）。move は球ではないので false */
 export const isFastShot = (t: string): boolean => (SHOT_PACE as Record<string, string>)[t] === 'fast';
 /** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */

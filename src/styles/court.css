@@ -369,7 +369,8 @@
  * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
  */
 /* 横から見た図のボールの縁の太さは、半径に合わせて CourtFrame.astro で決める（lib/side-render.ts の SIDE_BALL_EDGE） */
-.court .side-ball {
+.court .side-ball,
+.court .side-held-ball {
 	stroke: #10241a;
 }
 .court .ball-body {

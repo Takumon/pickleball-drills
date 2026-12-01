@@ -113,6 +113,12 @@ const diagram = z.object({
 				 * 止まった所・落ちた所に、残りの球の数を出す
 				 */
 				miss: z.enum(['net', 'out']).optional(),
+				/**
+				 * 手で投げる球（toss）を投げる手（書き手の指示 2026-12-01。vly009）。書いた人は投げる前に右手と左手に1つずつ球を持ち、
+				 * せーので両手を出すそぶりをして、この手の球だけを投げる（投げなかった球は手に残り、次に投げる手の前に、投げた手に新しい球が戻る）。
+				 * 書かない手投げは、今までどおり両手の真ん中から投げる。1人の手投げに書くときは、その人の手投げの全部に書く
+				 */
+				hand: z.enum(['right', 'left']).optional(),
 			}),
 		)
 		.default([]),
@@ -386,7 +392,14 @@ const diagram = z.object({
 				ctx.addIssue({ code: 'custom', message: `コート図: パドルを持たない人（paddle: none）${s.from} は、手で投げる球（toss）だけを投げる（${s.type} は打てない）` });
 			if (s.type === 'toss' && s.afterBounce)
 				ctx.addIssue({ code: 'custom', message: `コート図: 手で投げる球（toss）は手に乗せた球から投げるので、afterBounce は書かない: ${s.from}` });
+			if (s.hand !== undefined && s.type !== 'toss')
+				ctx.addIssue({ code: 'custom', message: `コート図: hand（投げる手）は、手で投げる球（toss）だけに書ける: ${s.from}（${s.type}）` });
 		}
+		// 両手に球を持つ人（hand を書いた手投げ）は、手投げの全部に hand を書く（書かない手投げは、どちらの手から投げるか決まらないため）
+		const twoBall = new Set(shots.flatMap((s) => (s.type === 'toss' && s.hand && typeof s.from === 'string' ? [s.from] : [])));
+		for (const s of shots)
+			if (s.type === 'toss' && typeof s.from === 'string' && twoBall.has(s.from) && !s.hand)
+				ctx.addIssue({ code: 'custom', message: `コート図: ${s.from} の手投げは、ほかの手投げに hand があるので、この手投げにも hand（right / left）を書く` });
 	}
 	// 経由点（via）は、人の動き（move）で、人（ID）が動くときだけに書ける
 	for (const s of shots)

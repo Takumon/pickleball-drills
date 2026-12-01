@@ -23,6 +23,8 @@ import {
 	CONE,
 	coneScale,
 	coneTriangle,
+	TWO_BALL,
+	TOP_BALL_R,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -58,9 +60,17 @@ const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 
 type Point = [number, number];
-/** bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける */
-type Player = Diagram['players'][number] & { bhForm?: BackhandForm };
+/**
+ * bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける。
+ * tossHand: 両手に球を持つ人（twoBallIds）が、このコマで投げる手。コードが付ける
+ */
+type Player = Diagram['players'][number] & { bhForm?: BackhandForm; tossHand?: 'right' | 'left' };
 type Shot = Diagram['shots'][number];
+/**
+ * 両手に1つずつ球を持つ人（書き手の指示 2026-12-01。vly009）: 手投げ（toss）に hand（投げる手）を書いた素手の人。
+ * 上から見た図では両手を離して、手のひらに1つずつ球を乗せる。投げる手のコマでは、打球の線はその手の球から出る
+ */
+const twoBallIds = new Set(diagram.shots.flatMap((s) => (s.type === 'toss' && s.hand && typeof s.from === 'string' ? [s.from] : [])));
 
 /** 人の体・腕・パドルの位置を計算する（上から見た図。右利きなら本人から見て右手にパドル） */
 function figureOf(p: Player, pos: Point) {
@@ -97,13 +107,27 @@ function figureOf(p: Player, pos: Point) {
 	// 素手の人と両手のバックの人の左腕（左肩から左手まで）。素手は右腕と左右対称、両手のバックは pose の shoulder2・hand2
 	const shoulder2: Point | undefined = pose.shoulder2 ? at(pose.shoulder2[0], pose.shoulder2[1]) : p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
 	const hand2: Point | undefined = pose.hand2 ? at(pose.hand2[0], pose.hand2[1]) : p.paddle === 'none' ? at(-pose.hand[0], pose.hand[1]) : undefined;
-	const hand = at(pose.hand[0], pose.hand[1]);
-	const tip = at(pose.tip[0], pose.tip[1]);
+	let hand = at(pose.hand[0], pose.hand[1]);
+	let tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
-	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
+	let face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
 	// 片手で持つコマの左腕（左肩から、体の左前へ下ろした手まで）。両手でパドルを持つ人の、両手で持たないコマで使う（下の twoHand）
 	const leftRest: [Point, Point] = [at(-0.8, 0.35), at(-1.05, 1.2)];
-	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face, leftRest, twoHand: undefined as boolean | undefined };
+	// 両手に1つずつ球を持つ人（twoBallIds）: 両手を左右に離し（2つの球が重ならないように）、手のひらの少し前に球を乗せる（palms）。
+	// 打球の線が出る所・球を受ける所（face）は、投げる手のコマならその手の球、ほかのコマは両手の球の真ん中。
+	// 描かないパドルの線の先（tip）は、手と tip の真ん中が face に来る所に置く（横から見た図の手のひらの奥行きは、手と tip の真ん中で決まる）
+	let palms: { right: Point; left: Point } | undefined;
+	if (p.paddle === 'none' && twoBallIds.has(p.id)) {
+		const { handX, handF, palmF } = TWO_BALL;
+		hand = at(handX, handF);
+		palms = { right: at(handX, palmF), left: at(-handX, palmF) };
+		face = p.tossHand ? palms[p.tossHand] : at(0, palmF);
+		tip = [2 * face[0] - hand[0], 2 * face[1] - hand[1]];
+		// 手に持った球の大きさは、手で投げる高さのボール（上から見た図のボールは高いほど大きい。court-anim.ts）
+		const heldR = (TOP_BALL_R.ground + ft(shotHeights.toss.hit) * TOP_BALL_R.perFt) * FIG;
+		return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2: at(-handX, handF), tip, face, leftRest, palms, heldR, heldHand: undefined as 'right' | 'left' | undefined, twoHand: undefined as boolean | undefined };
+	}
+	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face, leftRest, palms, heldR: undefined as number | undefined, heldHand: undefined as 'right' | 'left' | undefined, twoHand: undefined as boolean | undefined };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -215,8 +239,10 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const uy = (y2 - y1) / len;
 	const startInset = a.anchor === 'body' ? PLAYER_R : 0;
 	[x1, y1] = [x1 + ux * startInset, y1 + uy * startInset];
-	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）
-	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : inset[b.anchor];
+	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）。
+	// 両手に球を持つ人（twoBallIds）へ返す球は、受けないので、手の球とぶつからないよう、手の球の少し手前で止める（TWO_BALL.returnStop）
+	const toHolder = s.type !== 'move' && typeof s.to === 'string' && twoBallIds.has(s.to);
+	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : toHolder ? TWO_BALL.returnStop * FIG : inset[b.anchor];
 	[x2, y2] = [x2 - ux * endInset, y2 - uy * endInset];
 	const typeCurve = shotCurve[s.type];
 	const curve = straight ? typeCurve : (s.curve ?? typeCurve);
@@ -654,8 +680,12 @@ const panels = groups.map((g) => {
 		return diagram.shots.find((s) => s.type !== 'move' && s.from === id)?.type;
 	};
 	const paddleOf = (p: Player): Player => {
-		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）
-		if (p.paddle === 'none') return p;
+		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）。
+		// 両手に球を持つ人は、このコマで投げる手（hand）を付ける（打球の線がその手の球から出る）
+		if (p.paddle === 'none') {
+			const hand = twoBallIds.has(p.id) ? g.shots.find((s) => s.type === 'toss' && s.from === p.id)?.hand : undefined;
+			return hand ? { ...p, tossHand: hand } : p;
+		}
 		const t = bhTypeOf(p.id);
 		// 打球に書いた構え（paddleAt）があれば、それを使う
 		const set = paddleAt[groups.indexOf(g)].get(p.id);
@@ -667,6 +697,16 @@ const panels = groups.map((g) => {
 		return { ...p, paddle, bhForm: form };
 	};
 	const figures = diagram.players.map((p) => figureOf(paddleOf(p), positions.get(p.id)!));
+	// 両手に球を持つ人が、このコマのあいだ手に持っている球（投げない手の球）: 投げる手のコマは、投げる手と反対の手。
+	// 投げないコマは、前に投げた手と反対の手（投げた手は空のまま。次に投げるコマの初めに、新しい球が戻る）
+	for (const f of figures) {
+		if (!f.palms) continue;
+		const gi = groups.indexOf(g);
+		for (let k = 0; k < groups.length && !f.heldHand; k++) {
+			const t = groups[(gi - k + groups.length) % groups.length].shots.find((s) => s.type === 'toss' && s.from === f.id && s.hand);
+			if (t) f.heldHand = t.hand === 'right' ? 'left' : 'right';
+		}
+	}
 	const byId = new Map(figures.map((f) => [f.id, f]));
 	// 同じ手で動く人（打たれた球に合わせてサイドステップするなど）は、動いた先で球を受ける
 	const movedTo = new Map(

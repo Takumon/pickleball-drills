@@ -261,7 +261,7 @@ export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss']);
  * sideBack: 横から見た図で、投げない手の球を、手のひら（投げる手の球）から体の側へずらす量（ft）。横から見ると両手が重なるので、ずらして2つ見せる。
  * returnStop: この人へ返す球を、受ける所（手の球の真ん中）の何 ft 手前で止めるか（受けないので、手の球とぶつからない所で止める）
  */
-export const TWO_BALL = { handX: 0.95, handF: 1.8, palmF: 2.05, sideBack: 0.8, returnStop: 1.8 } as const;
+export const TWO_BALL = { handX: 0.95, handF: 2.0, palmF: 2.25, sideBack: 0.8, returnStop: 1.8 } as const;
 /** 上から見た図のボールの半径（ft）: 地面で ground、高さ 1ft ごとに perFt だけ大きく、max まで（高さは右の帯で見せる。court-anim.ts と、手に持った球） */
 export const TOP_BALL_R = { ground: 0.6, perFt: 0.05, max: 1 } as const;
 /** 速い球か（SHOT_PACE が fast）。move は球ではないので false */

@@ -919,7 +919,8 @@ for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
 	type SideFig = Figure & { sideH?: number; sideType?: string; sideBack?: number };
 	const figs = panels.flatMap((pn) => pn.figures.filter((f) => f.id === id)) as SideFig[];
 	const moves = diagram.shots.some((s) => s.type === 'move' && s.from === id);
-	if (figs.length === 0 || moves || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
+	// 素手の人（paddle: none）は構えを変えない（paddleOf）ので、体の位置も手ごとに決める
+	if (figs.length === 0 || moves || figs[0].paddle === 'none' || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
 	const backs = figs.map((f) =>
 		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
 	);

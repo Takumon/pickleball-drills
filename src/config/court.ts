@@ -38,12 +38,16 @@ const PLACE_GAP = 0.6;
  *   キッチンラインの少し手前に置くコーン。dnk013）
  * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
  *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
+ * - deep: ベースラインから DEEP_INSET（約90cm）コートの内側。奥をねらう的を、ラインぎりぎりではなく少し内側に置くとき
+ *   （ぎりぎりをねらうとアウトしやすいため。2026-12-01。4th007）。レーンの leftOuter・leftInner（サイドライン・センターラインから
+ *   同じく約90cm）と組み合わせると、半面の奥の左右の角から少し内側になる（例: far-leftOuter-deep・far-leftInner-deep）
  * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
  * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
  */
+const DEEP_INSET = 3;
 export const PLACE_DEPTHS = {
-	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP },
-	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP },
+	far: { kitchenEdge: COURT.net - COURT.kitchen + 1, kitchenLineIn: COURT.net - COURT.kitchen + PLACE_GAP, kitchenLineOut: COURT.net - COURT.kitchen - PLACE_GAP, deep: DEEP_INSET },
+	near: { kitchenEdge: COURT.net + COURT.kitchen - 1, kitchenLineIn: COURT.net + COURT.kitchen - PLACE_GAP, kitchenLineOut: COURT.net + COURT.kitchen + PLACE_GAP, deep: COURT.length - DEEP_INSET },
 } as const;
 /**
  * 半面の練習で、手前の人が守る範囲がセンターラインを少し越えるとき（dnk012）の、越える幅（ft。約60cm）。
@@ -255,6 +259,18 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
  * 実際の図では、上から見たバックの形が両手のバック（BACKHAND_FORM の double）の人が両手で持つ（Court.astro の twoHand）。図の見方のカードはこの一覧で決める
  */
 export const TWO_HAND_SHOTS: ReadonlySet<string> = new Set(['doubleBackhand']);
+/**
+ * 下がってワンバウンドで打つと両手のバックになる打ち方（書き手と決めた 2026-12-01。4th008）: キッチンライン付近（nearKitchen）にいた人が
+ * 後ろへ下がり（データの move）、弾んだ球をこの打ち方のバックで打つときは、データに書かなくても両手のバック（BACKHAND_FORM の double）で描く
+ * （Court.astro の stepBackTwoHand）。下がって打つバックのロールは、片手では難しいため。データでその手を paddle: fh と書いたときはフォアのまま
+ */
+export const STEP_BACK_TWO_HAND_SHOTS: ReadonlySet<string> = new Set(['roll']);
+/**
+ * フォアとバックで、横から見た体の前後の位置（打つ所から体までの距離）が大きく違う打ち方（書き手と決めた 2026-12-01。4th008）。
+ * 打つ側を切り替えるだけの人は、ふつう体の前後の位置をフォアとバックの平均に置く（Court.astro）が、この打ち方をフォアとバックの両方で
+ * 打つ人は平均しない。ロールボレーは、フォア（腕を前へ伸ばす）とバック（体の前）で約35cm 違い、平均するとバックの面が球に届かない
+ */
+export const SPLIT_BACK_SHOTS: ReadonlySet<string> = new Set(['roll']);
 /** 素手で投げる打ち方（パドルを持たない人 paddle: none だけが投げる。図の見方のカードも素手で描く） */
 export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss', 'tossOver']);
 /**

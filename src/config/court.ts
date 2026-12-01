@@ -459,6 +459,15 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	tossOver: 30,
 	move: 12,
 };
+/**
+ * 片手ずつ投げる手投げ（toss に hand を書いた手。両手に1つずつ球を持ち、片方だけを投げる反応の球出し）の速さ（時速 km）。
+ * 書き手の指摘 2026-12-01（vly009: 投げる球はもっと速く）。反応してボレーで打ち返す練習の球なので、両手で下からふわっと送る手投げ（toss の 12km/h。
+ * rst001・rst002 はこのまま）ではなく、片手で投げ下ろす球（tossOver）と同じ 30km/h にする。練習で続けるボレー（volley）と同じ速さで、
+ * キッチンライン付近で受けても反応が間に合い、ボレーの練習の球として速すぎない。
+ * 山の高さは手投げと同じ肩の少し下（shoulder・約1.4m）のままにする。腰（約1m）から約4.3m 先の腰上（約1.2m）へ 30km/h で投げると、
+ * 空を飛ぶのは約0.5秒で、重力でまっすぐの線から約30cm 垂れる（約1.4m の山になる）ため、この速さに合った低めの弧になっている
+ */
+export const TOSS_HAND_KMH = 30;
 /** アニメーションをどれだけゆっくり再生するか（実際の何倍の時間をかけるか） */
 export const ANIM_SLOWDOWN = 1.7;
 /**
@@ -490,9 +499,9 @@ export const KITCHEN_SWING = { arm: 0.3, dip: 15, rise: 12, lean: 0.25 } as cons
 export const ANIM_MS_MIN = 400;
 export const ANIM_MS_MAX = 2000;
 
-/** 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す */
-export function animMs(type: ShotType, distanceFt: number): number {
-	const ftPerSec = (shotSpeedKmh[type] * 1000) / 3600 / 0.3048;
+/** 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す。kmh を渡すと、種類の速さの代わりに使う（片手ずつ投げる手投げの TOSS_HAND_KMH） */
+export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[type]): number {
+	const ftPerSec = (kmh * 1000) / 3600 / 0.3048;
 	const ms = (distanceFt / ftPerSec) * 1000 * ANIM_SLOWDOWN;
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }

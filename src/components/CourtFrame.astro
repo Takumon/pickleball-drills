@@ -7,7 +7,7 @@
 import { CONE, COURT, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
-import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, sideKeyPose } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, launchOf, sideKeyPose } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -32,6 +32,11 @@ interface Figure {
 	sideH?: number;
 	/** 横から見た図の構えに使う打ち方（打つ球、受けるなら次に打つ球） */
 	sideType?: string;
+	/**
+	 * この手で打たない人の、面の向きを合わせる球の飛び出す向き（度。上が +）。キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance）が
+	 * 受ける手に、次に打つ球の向きを入れる（Court.astro）。打つ手と同じ面の構えのまま待つため
+	 */
+	sideLaunch?: number;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
 	/** 横から見た図で体を後ろに置く量（ft）を決めてあるとき（上から見た図で動かない人。Court.astro の sideBack）。どのコマでも体の前後の位置が同じになる */
@@ -602,14 +607,8 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 					// 決めのポーズ（keyPoses）がある打ち方は、決めのポーズで描く。アニメーションでは、この入力でポーズを組み立て直す
 					// この手で打つ球の飛び出す向き（横から見た図の上下の角度。度、上が +）: 高さの列の最初の2つと、線の奥行きの長さから
 					const own = lines.find((l) => l.type !== 'move' && l.from === p.id && l.type === p.sideType && l.heights);
-					const launch = (() => {
-						if (!own?.heights) return undefined;
-						const hs = own.heights.split(',').map(Number);
-						const ns = own.d.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-						if (hs.length < 2 || ns.length < 4) return undefined;
-						const dy = Math.abs(ns[ns.length - 1] - ns[1]) / (hs.length - 1);
-						return (Math.atan2(hs[1] - hs[0], dy || 1e-6) * 180) / Math.PI;
-					})();
+					// この手で打たない人は、Court.astro が決めた向き（sideLaunch。キッチンの中で打つ人が受ける手は、次に打つ球の向き）
+					const launch = own ? launchOf(own) : p.sideLaunch;
 					const poseInput = {
 						launch,
 						x0: side.x0,

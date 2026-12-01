@@ -20,6 +20,12 @@ const PARTS: [string, string[]][] = [
 	['.side-grip', ['x1', 'y1', 'x2', 'y2', 'transform']],
 	['.side-paddle', ['x1', 'y1', 'x2', 'y2', 'transform']],
 	['.side-hand', ['cx', 'cy', 'transform']],
+	// 両手でパドルを持つ人の左腕（lib/arm-shape.ts の syncLeftArm）。左腕を描くコマと描かないコマの切り替わりでは、opacity も混ぜて、ふっと出し入れする
+	['.side-arm2', ['opacity']],
+	['.side-upperarm2-shape', ['d']],
+	['.side-forearm2-shape', ['d']],
+	['.side-elbow2', ['cx', 'cy']],
+	['.side-hand2', ['cx', 'cy', 'opacity']],
 ];
 export const BLEND_MS = 260;
 

@@ -401,7 +401,7 @@ const diagram = z.object({
 	for (const s of ordered) {
 		if ((s.type !== 'reset' && s.type !== 'resetTrap') || s.hit) continue;
 		const before = ordered.filter((t) => (t.n ?? 0) < (s.n ?? 0) && t.to === s.from).pop();
-		if (before && (before.type === 'speedup' || before.type === 'punch')) s.hit = 'waist';
+		if (before && (before.type === 'speedup' || before.type === 'punch' || before.type === 'doubleBackhand')) s.hit = 'waist';
 	}
 	return {
 		...d,

@@ -19,6 +19,7 @@ import {
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
+	type BackhandForm,
 	CONE,
 	coneScale,
 	coneTriangle,
@@ -57,7 +58,7 @@ const k2 = COURT.net + COURT.kitchen;
 
 type Point = [number, number];
 /** bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける */
-type Player = Diagram['players'][number] & { bhForm?: 'front' | 'reach' };
+type Player = Diagram['players'][number] & { bhForm?: BackhandForm };
 type Shot = Diagram['shots'][number];
 
 /** 人の体・腕・パドルの位置を計算する（上から見た図。右利きなら本人から見て右手にパドル） */
@@ -86,16 +87,22 @@ function figureOf(p: Player, pos: Point) {
 		// 両手は少し離す（くっつけると、2本の腕が矢印の先の形に見えた）。左手は右手と左右対称（shoulder2・hand2）。
 		// パドルは描かない（CourtFrame.astro の .bare）。tip は描かない線の先で、手と tip の真ん中（打球の線が出る所・球を受ける所）が、体の真ん中の前に来る
 		none: { shoulder: [0.9, 0.5], hand: [0.3, 2.05], tip: [-0.3, 2.45] },
-	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle];
+		// 両手のバック（BACKHAND_FORM の double。ダブルバックハンド。書き手 2026-12-01）: 右腕は右肩から、左腕は左肩から体の前へ出し、
+		// 両手を体の前の少し左（前足の前）で重ねる。左手（hand2）は右手のすぐ上（パドルの側）を握る。打点は片手のバックより体に近い
+		// （伸ばすバックほど左へ伸ばさない）。パドルの先は左斜め前
+		bhDouble: { shoulder: [0.8, 0.6], hand: [-0.35, 1.85], tip: [-0.95, 2.45], shoulder2: [-0.8, 0.35], hand2: [-0.53, 2.03] },
+	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle === 'bh' && p.bhForm === 'double' ? 'bhDouble' : p.paddle] as { shoulder: number[]; hand: number[]; tip: number[]; shoulder2?: number[]; hand2?: number[] };
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
-	// 素手の人の左腕（左肩から左手まで）
-	const shoulder2: Point | undefined = p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
-	const hand2: Point | undefined = p.paddle === 'none' ? at(-pose.hand[0], pose.hand[1]) : undefined;
+	// 素手の人と両手のバックの人の左腕（左肩から左手まで）。素手は右腕と左右対称、両手のバックは pose の shoulder2・hand2
+	const shoulder2: Point | undefined = pose.shoulder2 ? at(pose.shoulder2[0], pose.shoulder2[1]) : p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
+	const hand2: Point | undefined = pose.hand2 ? at(pose.hand2[0], pose.hand2[1]) : p.paddle === 'none' ? at(-pose.hand[0], pose.hand[1]) : undefined;
 	const hand = at(pose.hand[0], pose.hand[1]);
 	const tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
 	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
-	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face };
+	// 片手で持つコマの左腕（左肩から、体の左前へ下ろした手まで）。両手でパドルを持つ人の、両手で持たないコマで使う（下の twoHand）
+	const leftRest: [Point, Point] = [at(-0.8, 0.35), at(-1.05, 1.2)];
+	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face, leftRest, twoHand: undefined as boolean | undefined };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -271,6 +278,9 @@ const SOFT_NET_PEAK_RECV_FT = ft('tape');
 for (const s of diagram.shots) {
 	if (s.type === 'block' && ft(s.hit ?? shotHeights.block.hit) < WAIST_FT)
 		throw new Error(`コート図: ブロックボレーは腰より低い球（hit: ${s.hit}）には使わない。高さを上げるか、リセットなどにする`);
+	// ダブルバックハンドは腰より上の球を両手で強く打ち返す攻めのボレー（書き手 2026-12-01）。腰より低い球には使わない
+	if (s.type === 'doubleBackhand' && ft(s.hit ?? shotHeights.doubleBackhand.hit) < WAIST_FT)
+		throw new Error(`コート図: ダブルバックハンドは腰より低い球（hit: ${s.hit}）には使わない。高さを上げるか、リセットなどにする`);
 	if (s.type === 'drop' && ft(s.hit ?? shotHeights.drop.hit) > WAIST_FT)
 		throw new Error(`コート図: ドロップは腰より上の球（hit: ${s.hit}）には使わない。ブロックボレーなどにする`);
 }
@@ -792,6 +802,16 @@ const panels = groups.map((g) => {
 	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
 	return { n: g.n, figures, lines, cones: conesOf(lines), win, moveEnds: [...movedTo.values(), ...viaPts] };
 });
+// 両手でパドルを持つ人（両手のバック。BACKHAND_FORM の double。ダブルバックハンド。書き手 2026-12-01）: 図のどこかのコマで両手で持つ人は、
+// どのコマにも左腕を描き、両手で持たないコマ（フォアで打つ手など）では見えなくする（twoHand: false）。手の切り替わりで、左腕を
+// ふっと出し入れするため（左腕のないコマへ切り替わると、左腕が1こまで消えて見える）。見えないコマの左腕は、体の左前へ下ろした形
+const twoHandIds = new Set(panels.flatMap((pn) => pn.figures.filter((f) => f.paddle === 'bh' && f.bhForm === 'double').map((f) => f.id)));
+for (const pn of panels)
+	for (const f of pn.figures) {
+		if (!twoHandIds.has(f.id)) continue;
+		const on = f.paddle === 'bh' && f.bhForm === 'double';
+		Object.assign(f, on ? { twoHand: true } : { twoHand: false, shoulder2: f.leftRest[0], hand2: f.leftRest[1] });
+	}
 const multi = !still && panels.length > 1;
 
 // 表示範囲: crop=auto なら、人と打球が入る縦の範囲だけを切り出す（横はコート全幅、ネットは必ず入れる）。

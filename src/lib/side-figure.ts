@@ -171,6 +171,10 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// 前腕で前へ押し出す。パドルの先は前上 75°（面は 15° かぶせる）。フォアの 80° より少し寝かせて、手首の掌屈を小さくする
 	// （構えの形で掌屈 約75°。フォアは約78°）。75° より寝かせると、面が球の飛ぶ向き（gam002 のもしもの場面は前上 6°）から 25° 外れる
 	'punch:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
+	// ダブルバックハンド: 決めのポーズ（config/court.ts の keyPoses.doubleBackhand）で描く。ここは決めのポーズを使えないとき（腰より低い球）の構えで、
+	// バックのパンチと同じく体の正面でパドルを立てる
+	doubleBackhand: { paddleTip: 80, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
+	'doubleBackhand:bh': { paddleTip: 80, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
 	// フリック: ひじを軸に前腕を回すので、ひじは体の前で直角近くに曲げ、手は伸ばしきらない。少し低く構える。
 	// バックはひじを手首より高く上げる（elbowHigh: ひじを、肩と手を結ぶ線より上の側に曲げる）
 	// 打点は遠く（書き手の指摘）: 上体を前に倒し、手を前へ伸ばす。顔は前へ向けたまま、あごを引く（頭の傾きの規則）
@@ -185,7 +189,7 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 };
 
 /** ボレー（弾む前に打つ）打ち方。キッチンの中から打てない */
-const VOLLEYS = new Set(['punch', 'block', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
+const VOLLEYS = new Set(['punch', 'block', 'doubleBackhand', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 /** 見ている人のほうへ tilt（度）傾けたパドルが、横から見て縮んで見える割合 */

@@ -205,7 +205,8 @@
 .court .shot.t-flick,
 .court .shot.t-smash,
 .court .shot.t-drive,
-.court .shot.t-punch {
+.court .shot.t-punch,
+.court .shot.t-doubleBackhand {
 	stroke-width: 0.65;
 }
 .court .shot.t-dink,
@@ -302,6 +303,13 @@
 }
 .court .side-hand {
 	fill: var(--side-skin);
+}
+/* 両手でパドルを持つ人の左腕と左手（奥の腕）: 右腕と見分けられるよう、肌の色に人の色を少し混ぜて暗くする（奥の足を薄くするのと同じ考え方） */
+.court .side-upperarm2-shape,
+.court .side-forearm2-shape,
+.court .side-elbow2,
+.court .side-hand2 {
+	fill: color-mix(in srgb, var(--side-skin) 72%, var(--side-ink));
 }
 .court .side-lower2,
 .court .side-shoe2 {

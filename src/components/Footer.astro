@@ -7,12 +7,15 @@
  */
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { circle } from '../config/circle';
+import StepbarSwitch from './dev/StepbarSwitch.astro';
 
 const repo = 'https://github.com/Takumon/pickleball-drills/blob/main';
 ---
 
 <div class="site-footer">
 	<Default />
+	{/* コマのバーの見比べ（開発サーバーでだけ出す。決まったら消す） */}
+	{import.meta.env.DEV && <StepbarSwitch />}
 	<p class="site-license">
 		<span>© <a href={circle.url} target="_blank" rel="noopener">{circle.name}</a></span>
 		{/* スマホの幅では名前の行とライセンスの行に分かれる */}

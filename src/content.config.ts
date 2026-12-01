@@ -440,6 +440,11 @@ const drill = z.object({
 	subCategories: z.array(z.enum(categoryCodes)).default([]),
 	/** 別名・旧称（検索用） */
 	aliases: z.array(z.string()).default([]),
+	/**
+	 * 人数（1組の人数）の上書き。ふつうは書かない（メインの図 diagram.players の人数をコードが数える。src/lib/drill-people.ts）。
+	 * 図と違う人数でもできるドリルだけ、`people: 4`、または範囲 `people: [3, 4]`（3〜4人）と書く。ドリルのページの印とドリル一覧・ビルダーの人数の絞り込みに使う
+	 */
+	people: z.union([z.number().int().min(1).max(8), z.tuple([z.number().int().min(1).max(8), z.number().int().min(1).max(8)])]).optional(),
 	/** 場面: このドリルが想定する試合の場面（何が起きていて、何が困るか）。目的の前に出す */
 	scene: z.string(),
 	purpose: z.string(),
@@ -475,6 +480,9 @@ const drill = z.object({
 }).refine((d) => !d.subCategories.includes(d.category) && new Set(d.subCategories).size === d.subCategories.length, {
 	message: 'サブカテゴリにはメインのカテゴリと同じものや、同じものを2回書かない',
 	path: ['subCategories'],
+}).refine((d) => !Array.isArray(d.people) || d.people[0] < d.people[1], {
+	message: '人数の範囲 people: [最小, 最大] は、最小が最大より小さくなるように書く（同じ人数なら people: 4 と書く）',
+	path: ['people'],
 }).refine((d) => d.variants.length === 0 || d.variants.filter((v) => v.default).length === 1, {
 	message: '派生形があるときは、図で描いている派生形（default: true）をちょうど1つ決める',
 	path: ['variants'],

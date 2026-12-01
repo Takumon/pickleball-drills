@@ -17,6 +17,7 @@ import {
 	type MenuItem,
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
+import { peopleFilterOptions, fitsPeople } from '../../lib/drill-people';
 
 type Row = MenuItem & { uid: number };
 interface State {
@@ -122,6 +123,8 @@ export default function Builder({ base }: { base: string }) {
 		}
 	};
 	const [category, setCategory] = useState('');
+	/** 人数の絞り込み（'' = すべて。カテゴリの絞り込みと一緒に使う） */
+	const [people, setPeople] = useState('');
 	const [query, setQuery] = useState('');
 	const [notice, setNotice] = useState('');
 	const [importText, setImportText] = useState('');
@@ -226,6 +229,7 @@ export default function Builder({ base }: { base: string }) {
 	const filtered = catalog.filter(
 		(d) =>
 			(!category || d.category === category || (d.subCategories ?? []).includes(category)) &&
+			(!people || fitsPeople(d.people, Number(people))) &&
 			(!query.trim() || `${d.title} ${d.id}`.toLowerCase().includes(query.trim().toLowerCase())),
 	);
 	// 絞り込みの選択肢: メインかサブカテゴリでドリルが1つでもあるカテゴリ（サブカテゴリだけのカテゴリも出す）
@@ -325,6 +329,12 @@ export default function Builder({ base }: { base: string }) {
 						<option value="">すべてのカテゴリ</option>
 						{categoriesInCatalog.map(([code, label]) => (
 							<option value={code}>{label}</option>
+						))}
+					</select>
+					<select value={people} onChange={(e) => setPeople((e.target as HTMLSelectElement).value)} aria-label="人数で絞り込む">
+						<option value="">すべての人数</option>
+						{peopleFilterOptions.map((n) => (
+							<option value={String(n)}>{n}人</option>
 						))}
 					</select>
 					<input

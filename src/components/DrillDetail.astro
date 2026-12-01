@@ -3,6 +3,7 @@ import type { Drill } from '../content.config';
 import { fieldLabels, rallyLabel, visibleFields, detailGroups, type DrillField } from '../config/drill-display';
 import Court from './Court.astro';
 import { categories } from '../config/categories';
+import { drillPeople, peopleLabel } from '../lib/drill-people';
 
 interface Props {
 	drill: Drill;
@@ -21,6 +22,9 @@ const catTags = [drill.category, ...(drill.subCategories ?? [])].map((code, i) =
 	main: i === 0,
 	label: categories.find((c) => c.code === code)?.label ?? code,
 }));
+
+/** 人数の印（メインの図の人数から数える。図がなければ出さない） */
+const people = drillPeople(drill);
 
 /** 項目に表示できる中身があるか */
 function hasContent(field: DrillField): boolean {
@@ -53,6 +57,7 @@ const serviceOf = (url: string) => {
 <div class="drill">
 	<p class="tags">
 		{catTags.map((c) => <a class="cat-tag" data-main={c.main ? 'yes' : 'no'} href={`${base}/drills/#${c.code}`}>{c.label}</a>)}
+		{people && <span class="people-tag">{peopleLabel(people)}</span>}
 		{drill.diagram && <span class="rally-tag" data-rally={drill.diagram.rally === false ? 'no' : 'yes'}>{rallyLabel(drill.diagram.rally)}</span>}
 	</p>
 	{
@@ -228,6 +233,9 @@ const serviceOf = (url: string) => {
 		font-weight: 400;
 		text-decoration: none;
 		display: inline-block;
+	}
+	.people-tag {
+		color: var(--sl-color-gray-2);
 	}
 	.rally-tag {
 		color: var(--sl-color-gray-3);

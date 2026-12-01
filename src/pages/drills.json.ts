@@ -6,6 +6,7 @@ import { getCollection } from 'astro:content';
 import { categories } from '../config/categories';
 import type { CatalogDrill } from '../lib/menu';
 import { rallyLabel } from '../config/drill-display';
+import { drillPeople } from '../lib/drill-people';
 
 export async function GET() {
 	const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -21,6 +22,7 @@ export async function GET() {
 				category: d.category,
 				categoryLabel: categories.find((c) => c.code === d.category)?.label ?? d.category,
 				subCategories: d.subCategories ?? [],
+				people: drillPeople(d),
 				order: e.data.sidebar?.order ?? 999,
 				url: `${base}/${e.id}/`,
 				fragment: `${base}/fragments/${d.id}/`,

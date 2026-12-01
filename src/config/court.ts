@@ -31,6 +31,8 @@ export const DEPTHS = {
  * ラインをはさんだ2つのコーンが、ほぼ接して並ぶようにする（中心の間 1.2ft、三角のすき間 約3cm）
  */
 const PLACE_GAP = 0.6;
+/** 奥をねらう的のコーンを、サイドライン・センターラインから内側に置く距離（ft。約60cm）。ベースラインからの deep（約90cm）より少し狭い */
+const PLACE_NEAR = 2;
 /**
  * 物（コーンなど）を置くための深さ。名前の書き方は立ち位置と同じ（例: near-leftSide-kitchenEdge）で、spotPoint が DEPTHS と一緒に読む。
  * 人が立つ深さ（DEPTHS）とは分けておく（人が立つ深さには、横から見た図のホームポジションの場所が決まっている。lib/side-figure.ts）。
@@ -39,8 +41,8 @@ const PLACE_GAP = 0.6;
  * - kitchenLineIn / kitchenLineOut: キッチンラインのすぐ内（ネット側）とすぐ外（トランの側）。ラインから PLACE_GAP ずつ離す。
  *   ラインをはさんで2つのコーンをくっつけて置くときに使う（書き手 2026-11-30。gam004）
  * - deep: ベースラインから DEEP_INSET（約90cm）コートの内側。奥をねらう的を、ラインぎりぎりではなく少し内側に置くとき
- *   （ぎりぎりをねらうとアウトしやすいため。2026-12-01。4th007）。レーンの leftOuter・leftInner（サイドライン・センターラインから
- *   同じく約90cm）と組み合わせると、半面の奥の左右の角から少し内側になる（例: far-leftOuter-deep・far-leftInner-deep）
+ *   （ぎりぎりをねらうとアウトしやすいため。2026-12-01。4th007）。レーンの sideLineNearLeft・centerLineNearLeft（サイドライン・センターラインから
+ *   約60cm）と組み合わせると、半面の奥の左右の角から少し内側になる（例: far-sideLineNearLeft-deep・far-centerLineNearLeft-deep）
  * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
  * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
  */
@@ -62,14 +64,21 @@ export const HALF_OVER_FT = 2;
  * - leftSideLine / rightSideLine: 左右のサイドラインのすぐ内（キッチンラインと合わせて、コートの四隅に置くコーン）
  * - centerLineLeft / centerLineRight: センターライン（の延長）のすぐ左とすぐ右（2つを並べて、センターラインをはさんで置くコーン）
  * どれもラインから PLACE_GAP 離す（書き手 2026-11-30。gam004）
+ * - sideLineNearLeft / sideLineNearRight: 左右のサイドラインから PLACE_NEAR（約60cm）内側。centerLineNearLeft / centerLineNearRight: センターラインから
+ *   PLACE_NEAR（約60cm）内側（左側・右側）。deep と組み合わせて、奥をねらう的のコーン2つを置く（far-sideLineNearLeft-deep・far-centerLineNearLeft-deep。
+ *   書き手の指摘 2026-12-01。4th007）
  * - centerOverLeft / centerOverRight: センターラインを左・右へ HALF_OVER_FT（約60cm）越えた所。半面より少し広い範囲を守る練習で、
  *   守る範囲の、センターラインを越えた側の端に置くコーン（書き手の指摘 2026-11-30。dnk012）
  */
 export const PLACE_LANES = {
 	leftSideLine: PLACE_GAP,
+	sideLineNearLeft: PLACE_NEAR,
+	centerLineNearLeft: COURT.width / 2 - PLACE_NEAR,
 	centerOverLeft: COURT.width / 2 - HALF_OVER_FT,
 	centerLineLeft: COURT.width / 2 - PLACE_GAP,
 	centerLineRight: COURT.width / 2 + PLACE_GAP,
+	centerLineNearRight: COURT.width / 2 + PLACE_NEAR,
+	sideLineNearRight: COURT.width - PLACE_NEAR,
 	centerOverRight: COURT.width / 2 + HALF_OVER_FT,
 	rightSideLine: COURT.width - PLACE_GAP,
 } as const;

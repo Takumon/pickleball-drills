@@ -55,7 +55,7 @@ const LOOP_PAUSE_MS = 1100;
 const HIT_HOLD_MS = 900;
 /**
  * 「得点」が出た手（point のある手）のあとの間（書き手の指摘 2026-12-01。gam001: 間を 0.3秒にしたら、「得点」が出きる前に次の手へ移っていた）。
- * 「得点」がふわっと出きる（in。styles/court.css の .end-label の 0.35s）→ 読める間そのまま見せる（read）→ ふわっと消える（out）まで待ってから、次の手へ移る。
+ * 「得点」がふわっと出きる（in。styles/court.css の .label-fx の出方 0.35s）→ 読める間そのまま見せる（read）→ ふわっと消える（out）まで待ってから、次の手へ移る。
  * 勝ちが決まった手は「〇 の勝ち」と一緒に HIT_HOLD_MS で見せる（消さない）
  */
 const POINT_HOLD = { in: 350, read: 450, out: 250 } as const;
@@ -652,137 +652,64 @@ function syncHeld(frame?: Element) {
 }
 
 /**
- * 開発用: 図の中の重要な表示（「得点」「〇 の勝ち」「失敗」「×」「残りNつ」「トラップ」）と弾む輪を、少し可愛く見せる案（書き手 2026-12-01）。
- * ページの URL に ?fx=a・?fx=b・?fx=c を付けたときだけ、<html data-fx> を付け、表示に飾り（影・札・光の筋など）を足す。
- * 付けないときは何もしないので、本番の見た目は変わらない。見た目は styles/court.css の「表示の案」。見比べのページは /dev/fx/。案が決まったら消す
+ * 手が終わったときに出る表示（「得点」「〇 の勝ち」「失敗」「×」「残りNつ」）と、トラップの間の「トラップ」「受ける」の出方と、弾む輪の光の筋
+ * （書き手と決めた 2026-12-01: 文字の形と色は今のまま、出方を少し可愛く。3つの案から選んだ案 C）。
+ * 文字を <g class="label-fx"> に入れ、出る・消える動きはこの g にかける（styles/court.css の「表示の出方」）。文字の on の付け外しは今までどおり。
+ * 「得点」「〇 の勝ち」のまわりと、上から見た図の弾む輪のまわりには、コーンの「はじける」印と同じ光の筋を足す
  */
-const FX = (() => {
-	try {
-		const v = new URLSearchParams(location.search).get('fx');
-		return v === 'a' || v === 'b' || v === 'c' ? v : undefined;
-	} catch {
-		return undefined;
-	}
-})();
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** 案 A の丸い太字（M PLUS Rounded 1c）。図に出る文字だけを読み込む */
-const FX_FONT_TEXT = '得点の勝ち失敗つから出し直し残りトラップ受ける×・〇0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-function startFx() {
-	if (!FX || document.documentElement.dataset.fx) return;
-	document.documentElement.dataset.fx = FX;
-	if (FX === 'a') {
-		const link = document.createElement('link');
-		link.rel = 'stylesheet';
-		link.href = `https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800&display=swap&text=${encodeURIComponent(FX_FONT_TEXT)}`;
-		document.head.append(link);
-	}
-}
 const fxNum = (n: number) => String(Math.round(n * 1000) / 1000);
 const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
 	const el = document.createElementNS(SVG_NS, tag);
 	for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, typeof v === 'number' ? fxNum(v) : v);
 	return el;
 };
-/** 4つの角のきらめき（✦）: 中心 (x, y)、半径 r */
-const sparklePath = (x: number, y: number, r: number) => {
-	const q = r * 0.28;
-	const p = (a: number, b: number) => `${fxNum(a)} ${fxNum(b)}`;
-	return `M${p(x, y - r)}Q${p(x + q, y - q)} ${p(x + r, y)}Q${p(x + q, y + q)} ${p(x, y + r)}Q${p(x - q, y + q)} ${p(x - r, y)}Q${p(x - q, y - q)} ${p(x, y - r)}Z`;
-};
-/** 表示の文字の種類 */
-const fxKindOf = (t: SVGTextElement) =>
+/** 表示の文字の種類（出方を分ける） */
+const labelKindOf = (t: SVGTextElement) =>
 	t.classList.contains('point-label') ? 'point'
 	: t.classList.contains('banner') ? 'fail'
 	: t.classList.contains('win-label') ? 'win'
 	: t.classList.contains('miss-x') ? 'x'
 	: t.classList.contains('miss') ? 'left'
 	: 'trap';
+/** 中心 (cx, cy)・半径 (rx, ry) の楕円の外に、n 本の光の筋（長さ len）を並べた g */
+const raysAround = (cls: string, cx: number, cy: number, rx: number, ry: number, n: number, len: number, phase: number) => {
+	const g = svgEl('g', { class: cls });
+	g.style.transformOrigin = `${fxNum(cx)}px ${fxNum(cy)}px`;
+	for (let k = 0; k < n; k++) {
+		const a = (k / n) * Math.PI * 2 + phase;
+		const [ca, sa] = [Math.cos(a), Math.sin(a)];
+		g.append(svgEl('line', { class: k % 2 ? 'ray-b' : 'ray-a', x1: cx + ca * rx, y1: cy + sa * ry, x2: cx + ca * (rx + len), y2: cy + sa * (ry + len) }));
+	}
+	return g;
+};
 /**
- * 手 frame の表示の文字を、飾りと一緒に <g class="fx-wrap"> に入れる（出る・消える動きは、この g にかける。文字の on は今までどおり）。
- * 札の大きさは文字の箱（getBBox）で決めるので、frame が見えているとき（show で切り替えた直後）に呼ぶ。2回目からは何もしない
+ * 手 frame の表示の文字を <g class="label-fx"> に入れ、光の筋を足す。光の筋の置き場所は文字の箱（getBBox）で決めるので、
+ * frame が見えているとき（show で切り替えた直後）に呼ぶ。2回目からは何もしない
  */
-function decorateFx(frame: SVGSVGElement) {
-	if (!FX || frame.dataset.fx) return;
-	frame.dataset.fx = FX;
+function decorateLabels(frame: SVGSVGElement) {
+	if (frame.dataset.labelFx !== undefined) return;
+	frame.dataset.labelFx = '';
 	frame.querySelectorAll<SVGTextElement>('.point-label, .win-label, .miss-x, .end-label.miss, .trap-label').forEach((t) => {
-		const kind = fxKindOf(t);
-		const wrap = svgEl('g', { class: `fx-wrap fx-${kind}` });
+		const kind = labelKindOf(t);
+		const wrap = svgEl('g', { class: `label-fx label-${kind}` });
 		t.before(wrap);
 		wrap.append(t);
-		// 案の文字の大きさ（fx-wrap の下の決まり）になってから測る
 		const bb = t.getBBox();
 		const [cx, cy] = [bb.x + bb.width / 2, bb.y + bb.height / 2];
 		wrap.style.transformOrigin = `${fxNum(cx)}px ${fxNum(cy)}px`;
-		const decos: SVGElement[] = [];
-		if (FX === 'a') {
-			// 案 A: 文字の影（同じ文字を右下へずらして、濃いインクで敷く）
-			const sh = t.cloneNode(true) as SVGTextElement;
-			for (const a of [...sh.attributes]) if (a.name.startsWith('data-')) sh.removeAttribute(a.name);
-			// 文字の大きさ・形は元の class のまま（on は付けない。出る・消えるは fx-wrap がする）
-			sh.classList.remove('on');
-			sh.classList.add('fx-shadow');
-			sh.setAttribute('aria-hidden', 'true');
-			sh.setAttribute('transform', 'translate(0.16 0.22)');
-			decos.push(sh);
-		} else if (FX === 'b') {
-			// 案 B: 角の丸い札（「×」は丸い札）と、得点・勝ちに添えるきらめき
-			const fs = parseFloat(getComputedStyle(t).fontSize) || 1.6;
-			if (kind === 'x') {
-				// 文字の箱の高さは行の高さ（字より大きい）なので、字の幅で決める
-				decos.push(svgEl('circle', { class: 'fx-tag', cx, cy, r: bb.width * 0.8 }));
-			} else {
-				const [px, py] = [fs * 0.45, fs * 0.1];
-				const h = bb.height + py * 2;
-				decos.push(svgEl('rect', { class: 'fx-tag', x: bb.x - px, y: bb.y - py, width: bb.width + px * 2, height: h, rx: kind === 'fail' ? fs * 0.5 : h / 2 }));
-			}
-			const r = fs * 0.34;
-			const right = bb.x + bb.width + fs * 0.5;
-			if (kind === 'point') decos.push(svgEl('path', { class: 'fx-spark', d: sparklePath(right, bb.y - fs * 0.02, r) }));
-			if (kind === 'win') {
-				decos.push(svgEl('path', { class: 'fx-spark', d: sparklePath(bb.x - fs * 0.5, bb.y + fs * 0.02, r) }));
-				decos.push(svgEl('path', { class: 'fx-spark fx-spark2', d: sparklePath(right, bb.y + bb.height - fs * 0.02, r * 0.75) }));
-			}
-		} else if (FX === 'c' && (kind === 'point' || kind === 'win')) {
-			// 案 C: 「得点」「勝ち」が出るときに、コーンの印と同じ光の筋が文字のまわりにはじける
+		// 「得点」「勝ち」が出るときに、文字のまわりに光の筋がはじける（生成りとライムを交互に）
+		if (kind === 'point' || kind === 'win') {
 			const n = kind === 'win' ? 10 : 6;
-			const [rx, ry] = [bb.width / 2 + 0.5, bb.height / 2 + 0.4];
-			const len = kind === 'win' ? 1.1 : 0.7;
-			const g = svgEl('g', { class: 'fx-rays' });
-			g.style.transformOrigin = `${fxNum(cx)}px ${fxNum(cy)}px`;
-			for (let k = 0; k < n; k++) {
-				const a = (k / n) * Math.PI * 2 + Math.PI / n;
-				const [ca, sa] = [Math.cos(a), Math.sin(a)];
-				g.append(svgEl('line', { class: k % 2 ? 'fx-ray2' : 'fx-ray1', x1: cx + ca * rx, y1: cy + sa * ry, x2: cx + ca * (rx + len), y2: cy + sa * (ry + len) }));
-			}
-			decos.push(g);
+			wrap.prepend(raysAround('label-rays', cx, cy, bb.width / 2 + 0.5, bb.height / 2 + 0.4, n, kind === 'win' ? 1.1 : 0.7, Math.PI / n));
 		}
-		wrap.prepend(...decos);
 	});
-	// 球が弾んだ所の輪（上から見た図だけ。横から見た帯は今のまま）
+	// 球が弾んだ所の輪（上から見た図だけ。横から見た帯は輪だけ）: 輪のまわりに光の筋が4本はじける
 	frame.querySelectorAll<SVGGElement>('.bounce:not(.side-bounce)').forEach((b) => {
 		const c = b.querySelector('circle');
 		if (!c) return;
 		const [x, y, r] = ['cx', 'cy', 'r'].map((k) => Number(c.getAttribute(k)));
-		if (FX === 'a') {
-			// 案 A: 小さな波紋が2重に広がる
-			b.append(svgEl('circle', { class: 'fx-ripple', cx: x, cy: y, r }), svgEl('circle', { class: 'fx-ripple fx-ripple2', cx: x, cy: y, r }));
-		} else if (FX === 'b') {
-			// 案 B: 輪の右上に、きらめき（✦）がキラッと出る
-			const [sx, sy] = [x + r * 1.9, y - r * 1.9];
-			const s = svgEl('path', { class: 'fx-bspark', d: sparklePath(sx, sy, r * 1.5) });
-			s.style.transformOrigin = `${fxNum(sx)}px ${fxNum(sy)}px`;
-			b.append(s);
-		} else {
-			// 案 C: コーンの印と同じ光の筋が、4本はじける
-			const g = svgEl('g', { class: 'fx-brays' });
-			g.style.transformOrigin = `${fxNum(x)}px ${fxNum(y)}px`;
-			for (let k = 0; k < 4; k++) {
-				const a = (k * Math.PI) / 2 + Math.PI / 4;
-				const [ca, sa] = [Math.cos(a), Math.sin(a)];
-				g.append(svgEl('line', { x1: x + ca * r * 1.5, y1: y + sa * r * 1.5, x2: x + ca * r * 2.8, y2: y + sa * r * 2.8 }));
-			}
-			b.append(g);
-		}
+		b.append(raysAround('bounce-rays', x, y, r * 1.5, r * 1.5, 4, r * 1.3, Math.PI / 4));
 	});
 }
 
@@ -892,7 +819,7 @@ function setup(root: HTMLElement) {
 		});
 		current = i;
 		frames.forEach((f, k) => (f.style.display = k === i ? '' : 'none'));
-		if (FX) decorateFx(frames[i]);
+		decorateLabels(frames[i]);
 		dots.forEach((d, k) => {
 			d.classList.toggle('active', k === i);
 			if (k === i) d.setAttribute('aria-current', 'step');
@@ -1723,7 +1650,6 @@ function setup(root: HTMLElement) {
  * ページを開いたときのほか、メニュー表示のように、あとからドリルの中身を差し込んだときにも呼ぶ。
  */
 export function setupCourtAnimations(root: ParentNode = document) {
-	startFx();
 	root.querySelectorAll<HTMLElement>('[data-court-anim]:not([data-court-ready])').forEach((el) => {
 		el.dataset.courtReady = '';
 		setup(el);

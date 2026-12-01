@@ -27,6 +27,9 @@ import {
 	TWO_BALL,
 	TOP_BALL_R,
 	BARE_SHOTS,
+	STEP_BACK_TWO_HAND_SHOTS,
+	SPLIT_BACK_SHOTS,
+	nearKitchen,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -646,6 +649,36 @@ const paddleAt: Map<string, 'fh' | 'bh'>[] = (() => {
 	});
 })();
 /**
+ * 下がってワンバウンドで打つバックのロールは両手（config/court.ts の STEP_BACK_TWO_HAND_SHOTS。書き手と決めた 2026-12-01。4th008）:
+ * キッチンライン付近にいた人が、自分へ来る球の手かそのあとに後ろへ下がり（データの move。ネットから離れる向き）、
+ * 弾んだ球（bounce: front か弾む所を書いた球）をその打ち方で打つときの、その打球。バックで打つなら両手のバックで描く（paddleOf）
+ */
+const stepBackTwoHand: Set<Shot> = (() => {
+	const out = new Set<Shot>();
+	const pos = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
+	// 人の ID → 後ろへ下がった手の番号（groups の位置）
+	const steppedBack = new Map<string, number>();
+	// 人の ID → 最後に来た球と、その手の番号
+	const incoming = new Map<string, { s: Shot; i: number }>();
+	for (const [i, g] of groups.entries()) {
+		for (const s of g.shots) {
+			if (s.type === 'move' || typeof s.from !== 'string' || !STEP_BACK_TWO_HAND_SHOTS.has(s.type)) continue;
+			const inc = incoming.get(s.from);
+			const back = steppedBack.get(s.from);
+			const bounced = inc !== undefined && (inc.s.bounce === 'front' || Array.isArray(inc.s.bounce));
+			if (inc && bounced && back !== undefined && back >= inc.i) out.add(s);
+		}
+		for (const s of g.shots) {
+			if (s.type !== 'move' || typeof s.from !== 'string' || typeof s.to === 'string') continue;
+			const from = pos.get(s.from);
+			if (from && nearKitchen(from[1]) && Math.abs(s.to[1] - COURT.net) > Math.abs(from[1] - COURT.net) + 0.3) steppedBack.set(s.from, i);
+			pos.set(s.from, s.to);
+		}
+		for (const s of g.shots) if (s.type !== 'move' && typeof s.to === 'string' && !s.miss) incoming.set(s.to, { s, i });
+	}
+	return out;
+})();
+/**
  * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
  * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ
  */
@@ -694,6 +727,15 @@ const panels = groups.map((g) => {
 		if (t !== undefined || diagram.rally !== true || !g.shots.some((s) => s.type !== 'move' && s.to === id && !s.miss)) return t;
 		return diagram.shots.find((s) => s.type !== 'move' && s.from === id)?.type;
 	};
+	// このコマで打つ球（受けるなら、次に自分が打つ球）が、下がってワンバウンドで打つ両手のバックの球か（stepBackTwoHand）
+	const stepBackTwoHandAt = (id: string): boolean => {
+		const ng = nextGroup(id);
+		const own = ng.shots.find((s) => s.type !== 'move' && s.from === id);
+		if (own) return stepBackTwoHand.has(own);
+		if (!ng.shots.some((s) => s.type !== 'move' && s.to === id && !s.miss)) return false;
+		const later = diagram.shots.find((s) => s.type !== 'move' && (s.n ?? 0) > (ng.n ?? 0) && s.from === id);
+		return later !== undefined && stepBackTwoHand.has(later);
+	};
 	const paddleOf = (p: Player): Player => {
 		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）。
 		// 両手に球を持つ人は、このコマで投げる手（hand）を付ける（打球の線がその手の球から出る）
@@ -708,7 +750,7 @@ const panels = groups.map((g) => {
 		if (set === 'fh') return p.paddle === 'fh' ? p : { ...p, paddle: 'fh' };
 		const paddle = bh ? 'bh' : p.paddle;
 		if (paddle !== 'bh') return bh ? { ...p, paddle } : p;
-		const form = t !== undefined && t in BACKHAND_FORM ? BACKHAND_FORM[t as keyof typeof BACKHAND_FORM] : 'reach';
+		const form = stepBackTwoHandAt(p.id) ? 'double' : t !== undefined && t in BACKHAND_FORM ? BACKHAND_FORM[t as keyof typeof BACKHAND_FORM] : 'reach';
 		return { ...p, paddle, bhForm: form };
 	};
 	const figures = diagram.players.map((p) => figureOf(paddleOf(p), positions.get(p.id)!));
@@ -936,6 +978,9 @@ for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
 	const moves = diagram.shots.some((s) => s.type === 'move' && s.from === id);
 	// 素手の人（paddle: none）は構えを変えない（paddleOf）ので、体の位置も手ごとに決める
 	if (figs.length === 0 || moves || figs[0].paddle === 'none' || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
+	// フォアとバックで体の前後の位置が大きく違う打ち方（config/court.ts の SPLIT_BACK_SHOTS）を、フォアとバックの両方で打つ人は、
+	// 平均すると片方の腕が球に届かないので、平均しない（手ごとの位置に置く。書き手と決めた 2026-12-01。4th008 の「自由」）
+	if ([...SPLIT_BACK_SHOTS].some((t) => (['fh', 'bh'] as const).every((h) => figs.some((f) => f.sideType === t && f.paddle === h)))) continue;
 	const backs = figs.map((f) =>
 		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
 	);

@@ -1,7 +1,7 @@
 // サイト共通の共有画像（public/og/site.png）の案を画像にする。見比べるためだけで、本番の画像と manifest.json は変えない。
 //
 //   node scripts/og-site-candidates.mjs        全部の案を作る
-//   node scripts/og-site-candidates.mjs 4 5    案4と案5だけ作る
+//   node scripts/og-site-candidates.mjs 9 10   案9と案10だけ作る
 //
 // 案のページ（src/pages/og/site-candidates/[n].astro）を、OG_SITE_CANDIDATES を付けてビルドしたときだけ作り、
 // ブラウザで撮って public/og/site-candidates/site-<n>.png（1200×630）に書き出す。開発用のページ /dev/og-site/ で見比べる。
@@ -15,8 +15,8 @@ import { extname, join } from 'node:path';
 const OUT = 'public/og/site-candidates';
 const DIST = 'dist';
 const BASE = '/pickleball-drills';
-// 作る案の番号（引数で選べる。例: node scripts/og-site-candidates.mjs 4 5。書かなければ全部）
-const ALL = ['1', '2', '3', '4', '5', '6', '7', '8'];
+// 作る案の番号（引数で選べる。例: node scripts/og-site-candidates.mjs 9 10。書かなければ全部）
+const ALL = ['9', '10', '11', '12', '13'];
 const CANDIDATES = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 
 execSync('npx astro build', { stdio: 'ignore', env: { ...process.env, OG_SITE_CANDIDATES: '1' } });

@@ -48,8 +48,9 @@ const popArc = (h0: number, pop: number) => {
 const BALL_R_GROUND = TOP_BALL_R.ground;
 const BALL_R_PER_FT = TOP_BALL_R.perFt;
 const BALL_R_MAX = TOP_BALL_R.max;
-const PAUSE_MS = 700;
-const LOOP_PAUSE_MS = 1600;
+// 手と手の間と、1周のあとの間（書き手の指摘 2026-12-01: 待ちが長くてイライラする。700ms・1600ms から短くした）
+const PAUSE_MS = 300;
+const LOOP_PAUSE_MS = 1100;
 /**
  * 打つ動き（config/court.ts の shotSwing。data-swing = 振りかぶり[上,前],振り抜き[上,前]）:
  * 相手の球が飛んでくる手の後半（PREP_FROM から）に振りかぶり、打つ手で振りかぶり → 打つ所 → 振り抜きと SWING_MS で振り、

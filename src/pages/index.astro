@@ -88,6 +88,8 @@ const tiles = categories
 					))
 				}
 			</ul>
+			{/* カテゴリを決めずに全体を見たい人のための入口（書き手の指摘 2026-12-01: トップからドリル一覧へ行けなかった。案A） */}
+			<a class="all-drills" href={`${base}/drills/`}>すべてのドリルを見る（全{docs.length}本）<span aria-hidden="true">→</span></a>
 		</section>
 
 	</div>
@@ -424,6 +426,23 @@ const tiles = categories
 	.tiles a:hover .arrow {
 		transform: translateX(3px);
 		color: var(--sl-color-accent-high);
+	}
+	.all-drills {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4rem;
+		margin-top: 0.75rem;
+		padding: 0.7rem 0.85rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.9rem;
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-white);
+		text-decoration: none;
+	}
+	.all-drills:hover {
+		border-color: var(--sl-color-accent);
 	}
 	/* カードの幅は、トップの中身の幅（カテゴリのタイルなど）とそろえる。別の最大幅を付けない（書き手の指摘） */
 	.circle-card {

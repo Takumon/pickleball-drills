@@ -1154,7 +1154,11 @@ if (stillPanel) {
 	{
 		multi && (
 			<div class="anim" data-court-anim>
-				<div class="anim-stage">
+				{/*
+				  * 図の右半分を押すと次の手へ、左半分を押すと前の手へ移る（court-anim.ts。書き手と決めた 2026-12-01）。
+				  * キーボードでも ← → で移れるよう、図にフォーカスを置けるようにする
+				  */}
+				<div class="anim-stage" tabindex="0" role="group" aria-label={`${title}のアニメーション。右半分を押すと次の手、左半分を押すと前の手へ移ります。左右の矢印キーでも移れます`}>
 					{panels.map((pn, i) => (
 						<CourtFrame
 							figures={pn.figures}

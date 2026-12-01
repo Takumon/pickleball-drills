@@ -740,7 +740,9 @@ const panels = groups.map((g) => {
 		// catch は前の手で受けた球（受けた勢いを下半身で吸収する。図に「受ける」と出す）、new は新しい球（球出し・点が決まったあと）
 		carry: s.type === 'toss' ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
 		carryAt: s.type === 'toss' && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
-		pointAt: m ? undefined : scorerOf(s, line.d),
+		// ミスで点が決まったとき（miss と point。gam001）も、点を取った人のネット側に「得点」を出す（書き手が決めた 2026-12-01）。
+		// 球の数で失敗を決めるドリル（failAt）のミスは「残りNつ」を出すので、「得点」は出さない
+		pointAt: m && diagram.failAt !== undefined ? undefined : scorerOf(s, line.d),
 		leftAt: m?.at,
 		leftText: m?.text,
 		miss: s.miss,

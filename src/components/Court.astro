@@ -17,6 +17,7 @@ import {
 	TRAP_BASE,
 	TRAP_NO_BOUNCE,
 	SOFT_ARC,
+	KITCHEN_VOLLEY_ARC,
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
@@ -305,7 +306,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const prePop = TRAP_NO_BOUNCE.has(s.type) && preFromH !== undefined;
 	// 人の動きで、体の中心がどれだけ動くか。線は丸と重ならないよう両端を縮めて描くので、線の長さとは違う
 	const shift: Point | undefined = s.type === 'move' ? [b.pt[0] - a.pt[0], b.pt[1] - a.pt[1]] : undefined;
-	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
+	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt, hitter?.y, receiver?.y), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
 }
 
 /**
@@ -369,16 +370,24 @@ function trapFromHeight(s: Shot): number | undefined {
 	}
 	return undefined;
 }
-function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number) {
-	const height = heightFn(s, bounces, netAt);
+function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number) {
+	const height = heightFn(s, bounces, netAt, hitterY, receiverY);
 	return height && Array.from({ length: 41 }, (_, i) => height(i / 40).toFixed(2)).join(',');
 }
 
 /** 線に沿った高さ（ft）を返す関数。t は線の長さに対する割合 */
-function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: number) => number) | undefined {
+function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number): ((t: number) => number) | undefined {
 	if (s.type === 'move') return undefined;
 	const h0 = ft(s.hit ?? shotHeights[s.type].hit);
-	const peak = ft(s.peak ?? shotHeights[s.type].peak);
+	// キッチンライン付近同士で続けるボレー（config/court.ts の KITCHEN_VOLLEY_ARC）は、山を少し高くする（書き手の指摘 2026-12-02）
+	const kitchenVolley =
+		(KITCHEN_VOLLEY_ARC.types as string[]).includes(s.type) &&
+		bounces.length === 0 &&
+		hitterY !== undefined &&
+		receiverY !== undefined &&
+		nearKitchen(hitterY) &&
+		nearKitchen(receiverY);
+	const peak = ft(s.peak ?? shotHeights[s.type].peak) + (kitchenVolley ? KITCHEN_VOLLEY_ARC.extraFt : 0);
 	const recv = receiveHeight(s);
 	// 高さの放物線（2次ベジェ）。山が両端より低ければ、そのままつなぐ。
 	// netU（この区間の中でネットを越える位置、0〜1）があれば、ネットの白帯より NET_CLEAR_FT 上を必ず通るように山を上げる

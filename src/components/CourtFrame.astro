@@ -222,6 +222,44 @@ const luminance = (hex: string) => {
 };
 const isLightFill = (hex: string) => 1.05 / (luminance(hex) + 0.05) < GLOSS_LIGHT_CONTRAST;
 const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 'other'];
+/**
+ * トラップの間の「トラップ」と、手で投げる球を受けた人の「受ける」の置き場所（書き手の指摘 2026-12-02: vly010 で「トラップ」が人の丸に隠れた）。
+ * まず今までの所（at からコートの真ん中の側へ off 横）に置き、文字の箱がどの人の丸にも重ならず、上から見た図の中に収まればそのまま使う。
+ * 重なる・はみ出すときは、近い所から順に探して、人の丸に重ならず図に収まる所へ動かす。ネットの側（2人のあいだ。打球の線が通る）へ動かす分は
+ * 3倍の遠さに数え、人の後ろや横を先に選ぶ。線の名前とも重ならない所があればそこを選ぶ。
+ * 文字の箱の大きさは styles/court.css の .trap-label（1文字 LABEL_FS 四方）と、出るときに上へ跳ねる分（LABEL_HOP。label-hop）
+ */
+const LABEL_FS = 1.5;
+const LABEL_HOP = 0.5;
+/** 線の名前の文字の大きさ（styles/court.css の .court .shot-label） */
+const SHOT_LABEL_FS = 1.7;
+const courtRight = side ? side.x0 - 0.9 : vbX + vbW;
+function sideLabelAt(at: Point, text: string, off: number, facing?: string): Point {
+	const hw = (text.length * LABEL_FS) / 2;
+	const hh = LABEL_FS / 2;
+	const boxOf = ([x, y]: Point) => ({ x1: x - hw, x2: x + hw, y1: y - hh - LABEL_HOP, y2: y + hh });
+	const hitsPerson = (b: ReturnType<typeof boxOf>) =>
+		figures.some((f) => Math.hypot(f.x - Math.max(b.x1, Math.min(f.x, b.x2)), f.y - Math.max(b.y1, Math.min(f.y, b.y2))) < playerR + 0.1);
+	const inside = (b: ReturnType<typeof boxOf>) => b.x1 >= vbX + 0.2 && b.x2 <= courtRight - 0.2 && b.y1 >= vbY + 0.2 && b.y2 <= vbY + vbH - 0.2;
+	const shotBoxes = lines
+		.filter((l) => l.label)
+		.map((l) => ({ x1: l.mid[0] - (l.label!.length * SHOT_LABEL_FS) / 2, x2: l.mid[0] + (l.label!.length * SHOT_LABEL_FS) / 2, y1: l.mid[1] - SHOT_LABEL_FS / 2, y2: l.mid[1] + SHOT_LABEL_FS / 2 }));
+	const hitsShotLabel = (b: ReturnType<typeof boxOf>) => shotBoxes.some((s) => b.x1 < s.x2 && s.x1 < b.x2 && b.y1 < s.y2 && s.y1 < b.y2);
+	const pref: Point = [at[0] + (at[0] < COURT.width / 2 ? off : -off), at[1]];
+	const ok = (p: Point) => inside(boxOf(p)) && !hitsPerson(boxOf(p));
+	if (ok(pref)) return pref;
+	// ネットの側: 上側（奥）の人なら下、下側（手前）の人なら上。向き（facing）がなければ、at がネットのどちら側かで決める
+	const netDir = (facing ?? (at[1] < COURT.net ? 'down' : 'up')) === 'down' ? 1 : -1;
+	const cands: { p: Point; cost: number }[] = [];
+	for (let dx = -8; dx <= 8; dx += 0.25)
+		for (let dy = -5; dy <= 5; dy += 0.25) {
+			const p: Point = [pref[0] + dx, pref[1] + dy];
+			if (!ok(p)) continue;
+			cands.push({ p, cost: Math.hypot(dx, dy * (Math.sign(dy) === netDir ? 3 : 1)) + (hitsShotLabel(boxOf(p)) ? 100 : 0) });
+		}
+	cands.sort((a, b) => a.cost - b.cost);
+	return cands[0]?.p ?? pref;
+}
 ---
 
 <svg
@@ -544,11 +582,12 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 			lines.map(
 				(l) =>
 					l.pre &&
-					l.preFromH !== undefined && (
-						<text class="trap-label" x={l.pre[0] + (l.pre[0] < COURT.width / 2 ? 2.6 : -2.6)} y={l.pre[1]} data-trap-label>
+					l.preFromH !== undefined &&
+					((at) => (
+						<text class="trap-label" x={at[0]} y={at[1]} data-trap-label>
 							トラップ
 						</text>
-					),
+					))(sideLabelAt(l.pre, 'トラップ', 2.6, figures.find((f) => f.id === l.from)?.facing)),
 			)
 	}
 	{
@@ -557,11 +596,12 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 			lines.map(
 				(l) =>
 					l.carry === 'catch' &&
-					l.carryAt && (
-						<text class="trap-label" x={l.carryAt[0] + (l.carryAt[0] < COURT.width / 2 ? 3.6 : -3.6)} y={l.carryAt[1]} data-carry-label>
+					l.carryAt &&
+					((at) => (
+						<text class="trap-label" x={at[0]} y={at[1]} data-carry-label>
 							受ける
 						</text>
-					),
+					))(sideLabelAt(l.carryAt, '受ける', 3.6, figures.find((f) => f.id === l.from)?.facing)),
 			)
 	}
 	{

@@ -651,6 +651,13 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
  * 山は手のすぐ先になり、ネットの上はロールディンクより少し高く通る
  */
 export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset', 'tossOver'] as ShotType[], netClearFt: 0.65 } as const;
+/**
+ * キッチンライン付近同士で続けるボレーの弧（書き手の指摘 2026-12-02:「キッチンライン同士でボレーで続けることを目的としている練習は、
+ * ちょっとだけ大きく」）。打つ人と受ける人がどちらもキッチン付近（nearKitchen。キッチンの中を含む）にいて、弾ませずに続ける
+ * ボレー（types）は、山を打ち方の山（データに peak を書いた球はその山）より extraFt（約21cm）高くする（components/Court.astro の heightFn）。
+ * データには書かない。トランやベースラインが絡むボレー、速めのボレーボレー（block で描く）、パンチ・ブロックなどの強い球は変えない
+ */
+export const KITCHEN_VOLLEY_ARC = { types: ['volley', 'volleyTrap'] as ShotType[], extraFt: 0.7 } as const;
 // トラップしてから打つ打ち方は、元の打ち方と同じ高さ
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) (shotHeights as Record<string, unknown>)[t] = { ...shotHeights[b], range: undefined };
 /** 次に打つ球がないときの、受ける高さ */

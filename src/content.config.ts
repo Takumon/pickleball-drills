@@ -4,6 +4,7 @@ import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
 import { categoryCodes } from './config/categories';
 import {
+	BARE_SHOTS,
 	COURT,
 	DINK_COVER,
 	FAST_COVER,
@@ -113,6 +114,18 @@ const diagram = z.object({
 				 * 止まった所・落ちた所に、残りの球の数を出す
 				 */
 				miss: z.enum(['net', 'out']).optional(),
+				/**
+				 * 手で投げる球（toss）を投げる手（書き手の指示 2026-12-01。vly009）。書いた人は投げる前に右手と左手に1つずつ球を持ち、
+				 * せーので両手を出すそぶりをして、この手の球だけを投げる（投げなかった球は手に残り、次に投げる手の前に、投げた手に新しい球が戻る）。
+				 * 書かない手投げは、今までどおり両手の真ん中から投げる。1人の手投げに書くときは、その人の手投げの全部に書く
+				 */
+				hand: z.enum(['right', 'left']).optional(),
+				/**
+				 * 手で投げる球（toss）の投げ方（書き手の指示 2026-12-01。dnk009）。書かなければ underhand（両手で下からふわっと送り出す）。
+				 * overhand は、右手に球を持ち、肩の上へ振りかぶって、上から相手の足元へ勢いよく投げ下ろす（片手で投げ下ろす球 tossOver として描く）。
+				 * 片手で投げるので、hand（両手に1つずつ持って片方を投げる）とは一緒に書かない
+				 */
+				throw: z.enum(['underhand', 'overhand']).optional(),
 			}),
 		)
 		.default([]),
@@ -203,8 +216,16 @@ const diagram = z.object({
 		if (!spot) ctx.addIssue({ code: 'custom', message: `コート図: "${ref}" は人の ID でも人の立ち位置の名前でもない${placeOnly(ref)}` });
 		return spot ?? [0, 0];
 	};
+	// 片手で投げ下ろす手投げ（toss の throw: overhand）は、片手で投げ下ろす球（tossOver）にする（決めのポーズ・速さ・高さを打ち方ごとの表で決めるため）。
+	// tossOver はデータに直接書かない（手投げの投げ方は throw で書く）
+	for (const s of d.shots) {
+		if (s.type === 'tossOver') ctx.addIssue({ code: 'custom', message: `コート図: 片手で投げ下ろす手投げは、type: toss に throw: overhand と書く（tossOver は書かない）: ${String(s.from)}` });
+		if (s.throw !== undefined && s.type !== 'toss') ctx.addIssue({ code: 'custom', message: `コート図: throw（投げ方）は、手で投げる球（toss）だけに書ける: ${String(s.from)}（${s.type}）` });
+		if (s.throw === 'overhand' && s.hand !== undefined)
+			ctx.addIssue({ code: 'custom', message: `コート図: 片手で投げ下ろす手投げ（throw: overhand）は右手だけで投げるので、hand は書かない: ${String(s.from)}` });
+	}
 	// ラリー: 1往復ぶんの手を、球出しから始めて rally 回往復させる（球出し → 返球 → … の 2×rally+1 手）
-	let base = d.shots;
+	let base = d.shots.map((s) => (s.type === 'toss' && s.throw === 'overhand' ? { ...s, type: 'tossOver' as const } : s));
 	if (typeof d.rally === 'number') {
 		const steps = [...new Set(d.shots.map((s) => s.n ?? 0))].sort((a, b) => a - b);
 		const cycle = steps.map((n) => d.shots.filter((s) => (s.n ?? 0) === n));
@@ -212,8 +233,8 @@ const diagram = z.object({
 			cycle[k % cycle.length].map((s) =>
 				// 手で投げる球（toss）の最初の1球は、手元で弾ませずに、手に乗せた球から投げ始める。2人とも同じ練習をするキャッチボールなので、
 				// 線の名前も「球出し（…）」にせず、ほかの手と同じ「手で投げる」にする（書き手 2026-12-01: リセットキャッチボール）
-				k === 0 && s.type === 'toss'
-					? { ...s, n: 1, feed: true, afterBounce: false, label: s.label ?? shotLabels.toss }
+				k === 0 && BARE_SHOTS.has(s.type)
+					? { ...s, n: 1, feed: true, afterBounce: false, label: s.label ?? shotLabels[s.type] }
 					: k === 0 && s.type !== 'move'
 						? { ...s, n: 1, feed: true, afterBounce: true, label: undefined }
 						: { ...s, n: k + 1 },
@@ -380,13 +401,20 @@ const diagram = z.object({
 		const bare = new Set(d.players.filter((p) => p.paddle === 'none').map((p) => p.id));
 		for (const s of shots) {
 			if (s.type === 'move' || typeof s.from !== 'string') continue;
-			if (s.type === 'toss' && !bare.has(s.from))
+			if (BARE_SHOTS.has(s.type) && !bare.has(s.from))
 				ctx.addIssue({ code: 'custom', message: `コート図: 手で投げる球（toss）は、パドルを持たない人（paddle: none）だけが投げる: ${s.from}` });
-			if (s.type !== 'toss' && bare.has(s.from))
+			if (!BARE_SHOTS.has(s.type) && bare.has(s.from))
 				ctx.addIssue({ code: 'custom', message: `コート図: パドルを持たない人（paddle: none）${s.from} は、手で投げる球（toss）だけを投げる（${s.type} は打てない）` });
-			if (s.type === 'toss' && s.afterBounce)
+			if (BARE_SHOTS.has(s.type) && s.afterBounce)
 				ctx.addIssue({ code: 'custom', message: `コート図: 手で投げる球（toss）は手に乗せた球から投げるので、afterBounce は書かない: ${s.from}` });
+			if (s.hand !== undefined && s.type !== 'toss')
+				ctx.addIssue({ code: 'custom', message: `コート図: hand（投げる手）は、手で投げる球（toss）だけに書ける: ${s.from}（${s.type}）` });
 		}
+		// 両手に球を持つ人（hand を書いた手投げ）は、手投げの全部に hand を書く（書かない手投げは、どちらの手から投げるか決まらないため）
+		const twoBall = new Set(shots.flatMap((s) => (s.type === 'toss' && s.hand && typeof s.from === 'string' ? [s.from] : [])));
+		for (const s of shots)
+			if (s.type === 'toss' && typeof s.from === 'string' && twoBall.has(s.from) && !s.hand)
+				ctx.addIssue({ code: 'custom', message: `コート図: ${s.from} の手投げは、ほかの手投げに hand があるので、この手投げにも hand（right / left）を書く` });
 	}
 	// 経由点（via）は、人の動き（move）で、人（ID）が動くときだけに書ける
 	for (const s of shots)

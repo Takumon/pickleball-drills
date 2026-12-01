@@ -23,6 +23,9 @@ import {
 	CONE,
 	coneScale,
 	coneTriangle,
+	TWO_BALL,
+	TOP_BALL_R,
+	BARE_SHOTS,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -58,9 +61,22 @@ const k1 = COURT.net - COURT.kitchen;
 const k2 = COURT.net + COURT.kitchen;
 
 type Point = [number, number];
-/** bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける */
-type Player = Diagram['players'][number] & { bhForm?: BackhandForm };
+/**
+ * bhForm: バックの構えの形（config/court.ts の BACKHAND_FORM）。front は体の前のバック、なければ伸ばすバック。コードが付ける。
+ * tossHand: 両手に球を持つ人（twoBallIds）が、このコマで投げる手。コードが付ける
+ */
+type Player = Diagram['players'][number] & { bhForm?: BackhandForm; tossHand?: 'right' | 'left' };
 type Shot = Diagram['shots'][number];
+/**
+ * 両手に1つずつ球を持つ人（書き手の指示 2026-12-01。vly009）: 手投げ（toss）に hand（投げる手）を書いた素手の人。
+ * 上から見た図では両手を離して、手のひらに1つずつ球を乗せる。投げる手のコマでは、打球の線はその手の球から出る
+ */
+const twoBallIds = new Set(diagram.shots.flatMap((s) => (s.type === 'toss' && s.hand && typeof s.from === 'string' ? [s.from] : [])));
+/**
+ * 片手で投げ下ろす人（書き手の指示 2026-12-01。dnk009）: 片手で投げ下ろす球（tossOver。データでは toss に throw: overhand）を投げる素手の人。
+ * 上から見た図では、どのコマも右手を右肩の上へ上げて球を持つ形にし、左手は体の左前へ下ろす（片手で投げると分かるように）。打球の線は右手の球から出る
+ */
+const overIds = new Set(diagram.shots.flatMap((s) => (s.type === 'tossOver' && typeof s.from === 'string' ? [s.from] : [])));
 
 /** 人の体・腕・パドルの位置を計算する（上から見た図。右利きなら本人から見て右手にパドル） */
 function figureOf(p: Player, pos: Point) {
@@ -92,18 +108,35 @@ function figureOf(p: Player, pos: Point) {
 		// 両手を体の前の少し左（前足の前）で重ねる。左手（hand2）は右手のすぐ上（パドルの側）を握る。打点は片手のバックより体に近い
 		// （伸ばすバックほど左へ伸ばさない）。パドルの先は左斜め前
 		bhDouble: { shoulder: [0.8, 0.6], hand: [-0.35, 1.85], tip: [-0.95, 2.45], shoulder2: [-0.8, 0.35], hand2: [-0.53, 2.03] },
-	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle === 'bh' && p.bhForm === 'double' ? 'bhDouble' : p.paddle] as { shoulder: number[]; hand: number[]; tip: number[]; shoulder2?: number[]; hand2?: number[] };
+		// 片手で投げ下ろす人（overIds）: 右手は右肩の少し外の前（振りかぶって肩の上に上げた手を、上から見た所）。球は手と tip の真ん中。
+		// 左手は体の左前へ下ろす（右手と左右対称にしない）
+		noneOver: { shoulder: [0.9, 0.5], hand: [1.3, 1.05], tip: [1.3, 1.65], shoulder2: [-0.9, 0.5], hand2: [-1.0, 1.45] },
+	}[p.paddle === 'none' && overIds.has(p.id) ? 'noneOver' : p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle === 'bh' && p.bhForm === 'double' ? 'bhDouble' : p.paddle] as { shoulder: number[]; hand: number[]; tip: number[]; shoulder2?: number[]; hand2?: number[] };
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
 	// 素手の人と両手のバックの人の左腕（左肩から左手まで）。素手は右腕と左右対称、両手のバックは pose の shoulder2・hand2
 	const shoulder2: Point | undefined = pose.shoulder2 ? at(pose.shoulder2[0], pose.shoulder2[1]) : p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
 	const hand2: Point | undefined = pose.hand2 ? at(pose.hand2[0], pose.hand2[1]) : p.paddle === 'none' ? at(-pose.hand[0], pose.hand[1]) : undefined;
-	const hand = at(pose.hand[0], pose.hand[1]);
-	const tip = at(pose.tip[0], pose.tip[1]);
+	let hand = at(pose.hand[0], pose.hand[1]);
+	let tip = at(pose.tip[0], pose.tip[1]);
 	// 打球の線はパドルの真ん中から出す
-	const face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
+	let face: Point = [(hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2];
 	// 片手で持つコマの左腕（左肩から、体の左前へ下ろした手まで）。両手でパドルを持つ人の、両手で持たないコマで使う（下の twoHand）
 	const leftRest: [Point, Point] = [at(-0.8, 0.35), at(-1.05, 1.2)];
-	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face, leftRest, twoHand: undefined as boolean | undefined };
+	// 両手に1つずつ球を持つ人（twoBallIds）: 両手を左右に離し（2つの球が重ならないように）、手のひらの少し前に球を乗せる（palms）。
+	// 打球の線が出る所・球を受ける所（face）は、投げる手のコマならその手の球、ほかのコマは両手の球の真ん中。
+	// 描かないパドルの線の先（tip）は、手と tip の真ん中が face に来る所に置く（横から見た図の手のひらの奥行きは、手と tip の真ん中で決まる）
+	let palms: { right: Point; left: Point } | undefined;
+	if (p.paddle === 'none' && twoBallIds.has(p.id)) {
+		const { handX, handF, palmF } = TWO_BALL;
+		hand = at(handX, handF);
+		palms = { right: at(handX, palmF), left: at(-handX, palmF) };
+		face = p.tossHand ? palms[p.tossHand] : at(0, palmF);
+		tip = [2 * face[0] - hand[0], 2 * face[1] - hand[1]];
+		// 手に持った球の大きさは、手で投げる高さのボール（上から見た図のボールは高いほど大きい。court-anim.ts）
+		const heldR = (TOP_BALL_R.ground + ft(shotHeights.toss.hit) * TOP_BALL_R.perFt) * FIG;
+		return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2: at(-handX, handF), tip, face, leftRest, palms, heldR, heldHand: undefined as 'right' | 'left' | undefined, twoHand: undefined as boolean | undefined };
+	}
+	return { ...p, facing, x, y, shoulder, shoulder2, hand, hand2, tip, face, leftRest, palms, heldR: undefined as number | undefined, heldHand: undefined as 'right' | 'left' | undefined, twoHand: undefined as boolean | undefined };
 }
 type Figure = ReturnType<typeof figureOf>;
 
@@ -215,8 +248,10 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const uy = (y2 - y1) / len;
 	const startInset = a.anchor === 'body' ? PLAYER_R : 0;
 	[x1, y1] = [x1 + ux * startInset, y1 + uy * startInset];
-	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）
-	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : inset[b.anchor];
+	// コーンに当たる球は、コーンの手前の縁で止める（config/court.ts の CONE.stopBefore）。
+	// 両手に球を持つ人（twoBallIds）へ返す球は、受けないので、手の球とぶつからないよう、手の球の少し手前で止める（TWO_BALL.returnStop）
+	const toHolder = s.type !== 'move' && typeof s.to === 'string' && twoBallIds.has(s.to);
+	const endInset = s.cone !== undefined ? CONE.stopBefore * FIG : toHolder ? TWO_BALL.returnStop * FIG : inset[b.anchor];
 	[x2, y2] = [x2 - ux * endInset, y2 - uy * endInset];
 	const typeCurve = shotCurve[s.type];
 	const curve = straight ? typeCurve : (s.curve ?? typeCurve);
@@ -243,7 +278,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
 	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
 	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
-	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (s.type === 'toss' ? '球出し（手投げ）' : `球出し（${name}）`) : name));
+	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
 	const bounces = bouncesOf(s, b.anchor, pointAt, receiver?.y);
 	// ネットを越える位置（線の長さに対する割合）。越えなければ undefined
@@ -354,9 +389,11 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: numb
 	// 柔らかく落とす弧（ディンクの仲間）: 打つ人の側で山（p）になり、ネットの白帯より SOFT_ARC.netClearFt 上を通って、
 	// ネットを越えたら下がっていく（ネットぎりぎりは通さない。相手が打つところで低ければよい。書き手の指摘）。
 	// 山の前後は放物線の半分ずつで、山で傾きが0になる。山の位置 tp は、ネットの上でちょうど決めた高さになる所にする
-	const soft = !s.fall && (SOFT_ARC.types as string[]).includes(baseShot(s.type));
+	// 片手で投げ下ろす球（tossOver）は、書かなくても投げ下ろす弧（fall）
+	const fall = s.fall || s.type === 'tossOver';
+	const soft = !fall && (SOFT_ARC.types as string[]).includes(baseShot(s.type));
 	const arc = (ha: number, hb: number, p: number, netU?: number) => {
-		if (!soft || p <= Math.max(ha, hb)) return hop(ha, hb, p, netU, s.fall);
+		if (!soft || p <= Math.max(ha, hb)) return hop(ha, hb, p, netU, fall);
 		let tp = 0.45;
 		// 浮いた球（山をディンクの山より高く指定した球）は、ネットの上で山になる。ネットの上で決めた低さまで下げると、
 		// 打つ人の側で大きく上がって下がる、ありえない弧になる（書き手の指摘「ディンクの軌道が変」2026-11-28）
@@ -654,8 +691,12 @@ const panels = groups.map((g) => {
 		return diagram.shots.find((s) => s.type !== 'move' && s.from === id)?.type;
 	};
 	const paddleOf = (p: Player): Player => {
-		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）
-		if (p.paddle === 'none') return p;
+		// 素手の人（paddle: none）は、構えを変えない（バックの構えなどはパドルの形なので）。
+		// 両手に球を持つ人は、このコマで投げる手（hand）を付ける（打球の線がその手の球から出る）
+		if (p.paddle === 'none') {
+			const hand = twoBallIds.has(p.id) ? g.shots.find((s) => s.type === 'toss' && s.from === p.id)?.hand : undefined;
+			return hand ? { ...p, tossHand: hand } : p;
+		}
 		const t = bhTypeOf(p.id);
 		// 打球に書いた構え（paddleAt）があれば、それを使う
 		const set = paddleAt[groups.indexOf(g)].get(p.id);
@@ -667,6 +708,16 @@ const panels = groups.map((g) => {
 		return { ...p, paddle, bhForm: form };
 	};
 	const figures = diagram.players.map((p) => figureOf(paddleOf(p), positions.get(p.id)!));
+	// 両手に球を持つ人が、このコマのあいだ手に持っている球（投げない手の球）: 投げる手のコマは、投げる手と反対の手。
+	// 投げないコマは、前に投げた手と反対の手（投げた手は空のまま。次に投げるコマの初めに、新しい球が戻る）
+	for (const f of figures) {
+		if (!f.palms) continue;
+		const gi = groups.indexOf(g);
+		for (let k = 0; k < groups.length && !f.heldHand; k++) {
+			const t = groups[(gi - k + groups.length) % groups.length].shots.find((s) => s.type === 'toss' && s.from === f.id && s.hand);
+			if (t) f.heldHand = t.hand === 'right' ? 'left' : 'right';
+		}
+	}
 	const byId = new Map(figures.map((f) => [f.id, f]));
 	// 同じ手で動く人（打たれた球に合わせてサイドステップするなど）は、動いた先で球を受ける
 	const movedTo = new Map(
@@ -738,9 +789,11 @@ const panels = groups.map((g) => {
 		fresh: freshShots.has(s),
 		// 手で投げる球（toss）: 投げる手の初めに、球を手に乗せたまま、受ける形から引き切りへ下がってから投げる（court-anim.ts の運ぶ球）。
 		// catch は前の手で受けた球（受けた勢いを下半身で吸収する。図に「受ける」と出す）、new は新しい球（球出し・点が決まったあと）
-		carry: s.type === 'toss' ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
-		carryAt: s.type === 'toss' && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
-		pointAt: m ? undefined : scorerOf(s, line.d),
+		carry: BARE_SHOTS.has(s.type) ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
+		carryAt: BARE_SHOTS.has(s.type) && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
+		// ミスで点が決まったとき（miss と point。gam001）も、点を取った人のネット側に「得点」を出す（書き手が決めた 2026-12-01）。
+		// 球の数で失敗を決めるドリル（failAt）のミスは「残りNつ」を出すので、「得点」は出さない
+		pointAt: m && diagram.failAt !== undefined ? undefined : scorerOf(s, line.d),
 		leftAt: m?.at,
 		leftText: m?.text,
 		miss: s.miss,
@@ -877,7 +930,8 @@ for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
 	type SideFig = Figure & { sideH?: number; sideType?: string; sideBack?: number };
 	const figs = panels.flatMap((pn) => pn.figures.filter((f) => f.id === id)) as SideFig[];
 	const moves = diagram.shots.some((s) => s.type === 'move' && s.from === id);
-	if (figs.length === 0 || moves || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
+	// 素手の人（paddle: none）は構えを変えない（paddleOf）ので、体の位置も手ごとに決める
+	if (figs.length === 0 || moves || figs[0].paddle === 'none' || figs.some((f) => f.x !== figs[0].x || f.y !== figs[0].y)) continue;
 	const backs = figs.map((f) =>
 		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
 	);

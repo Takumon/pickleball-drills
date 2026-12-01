@@ -234,7 +234,8 @@
 	stroke-dasharray: 0.5 0.35;
 }
 /* 手で投げる球（素手。書き手 2026-12-01）: 細い一点鎖線（パドルで打つ球の実線・点線・破線と見分ける） */
-.court .shot.t-toss {
+.court .shot.t-toss,
+.court .shot.t-tossOver {
 	stroke-width: 0.35;
 	stroke-dasharray: 0.9 0.4 0.05 0.4;
 }
@@ -369,7 +370,8 @@
  * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
  */
 /* 横から見た図のボールの縁の太さは、半径に合わせて CourtFrame.astro で決める（lib/side-render.ts の SIDE_BALL_EDGE） */
-.court .side-ball {
+.court .side-ball,
+.court .side-held-ball {
 	stroke: #10241a;
 }
 .court .ball-body {
@@ -493,6 +495,88 @@
 @keyframes cone-body-flash {
 	30% {
 		opacity: 1;
+	}
+}
+/*
+ * 球が当たったコーンの「はじける」印（書き手の指摘 2026-12-01。gam004）: コーンがぐらっと揺れ、コーンの色の輪が2つ広がって消え、
+ * まわりに光の筋が8本はじける。弾む輪（黄色い細い輪）・ミスの「×」（赤）と見分けられるよう、コーンのオレンジと光の色で、太めに描く。
+ * 止まった図（視差効果を減らす設定・共有の画像。.on だけで .pop がない）では、光の筋だけを残す
+ */
+.court .cone-shape {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+}
+.court .cone.pop .cone-shape {
+	animation: cone-wobble 0.6s ease-out;
+}
+@keyframes cone-wobble {
+	20% {
+		transform: rotate(-16deg) scale(1.15);
+	}
+	45% {
+		transform: rotate(10deg);
+	}
+	70% {
+		transform: rotate(-5deg);
+	}
+}
+.court .cone-burst {
+	pointer-events: none;
+}
+.court .cone-ring {
+	fill: none;
+	stroke: var(--cone);
+	stroke-width: 0.3;
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.court .cone-ring2 {
+	stroke: var(--cone-glow);
+	stroke-width: 0.22;
+}
+.court .cone-rays {
+	stroke: var(--cone-glow);
+	stroke-width: 0.26;
+	stroke-linecap: round;
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.court .cone.pop .cone-ring {
+	animation: cone-ring 0.9s ease-out;
+}
+.court .cone.pop .cone-ring2 {
+	animation-delay: 0.15s;
+	animation-fill-mode: backwards;
+}
+.court .cone.pop .cone-rays {
+	animation: cone-rays 0.7s ease-out;
+}
+.court .cone.on:not(.pop) .cone-rays {
+	opacity: 0.9;
+}
+@keyframes cone-ring {
+	0% {
+		opacity: 1;
+		transform: scale(0.6);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(3);
+	}
+}
+@keyframes cone-rays {
+	0% {
+		opacity: 0;
+		transform: scale(0.5);
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.5);
 	}
 }
 .court .bounce {

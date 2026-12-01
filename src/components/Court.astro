@@ -335,6 +335,19 @@ function nextIsShortHop(s: Shot) {
 	const next = rest.find((n) => n.type !== 'move' && n.from === s.to) ?? diagram.shots.find((n) => n.type !== 'move' && n.from === s.to);
 	return next?.type === 'shortHop';
 }
+/**
+ * 書いた手のままのラリー（rally: true）で、最後の手の球を受けた人が、最初の手でその球をそのまま打ち返すときの、最初の手の球。
+ * 最後の手で受けた人は、繰り返しの最初の手でこの球を打つので、受ける高さと受ける構えはこの球で決める
+ * （2026-12-02。rst011 の最後の手で、受ける A が既定の高さ（腰の下）でパドルの先を下げて受け、最初の手で腰の高さへ跳んでいた）。
+ * 最初の手が新しい球（球出し・サーブ）のときや、最初の手を打つのが別の人のときは、今までどおり
+ */
+const loopNextShot = (id: string): Shot | undefined => {
+	if (diagram.rally !== true) return undefined;
+	const hits = diagram.shots.filter((n) => n.type !== 'move');
+	const n1 = Math.min(...hits.map((n) => n.n ?? 0));
+	const first = hits.find((n) => (n.n ?? 0) === n1);
+	return first && first.from === id && !first.feed && first.type !== 'serve' ? first : undefined;
+};
 /** 受ける高さ: 受けた人が次に打つ球の打点。次がなければ既定の高さ */
 function receiveHeight(s: Shot) {
 	// ネットにかかる球は、白帯より少し下でネットに当たって止まる
@@ -342,7 +355,7 @@ function receiveHeight(s: Shot) {
 	if (s.miss === 'out') return 0;
 	if (typeof s.to !== 'string') return ft(defaultReceiveHeight);
 	const rest = diagram.shots.slice(diagram.shots.indexOf(s) + 1);
-	const next = rest.find((n) => n.type !== 'move' && n.from === s.to);
+	const next = rest.find((n) => n.type !== 'move' && n.from === s.to) ?? loopNextShot(s.to);
 	if (next && next.type !== 'move') return ft(next.hit ?? shotHeights[next.type].hit);
 	// 次に打つ球が図にないとき: 弾んでから受ける球は低い位置（膝の高さ）、ノーバウンドで受ける球は既定の高さ
 	// 柔らかく落とす弧（ディンクの仲間）は、受ける人のところでも低い（相手にノーバウンドで強く打たせない。書き手の指摘）
@@ -723,7 +736,8 @@ const panels = groups.map((g) => {
 		const ng = nextGroup(id);
 		for (const s of ng.shots) if (s.type !== 'move' && s.from === id) return s.type;
 		const later = diagram.shots.filter((s) => s.type !== 'move' && (s.n ?? 0) > (ng.n ?? 0) && s.from === id);
-		return ng.shots.some((s) => s.to === id && !s.miss) ? later[0]?.type : undefined;
+		// 書いた手のままのラリーの最後の手で受ける人は、最初の手へ戻って打つ球の構えで受ける（受ける高さ receiveHeight と同じ球。loopNextShot）
+		return ng.shots.some((s) => s.to === id && !s.miss) ? (later[0] ?? loopNextShot(id))?.type : undefined;
 	};
 	// 打ち方で決まるバック（config/court.ts の BACKHAND_SHOTS: リセット・パンチボレー・ブロックボレー）: その打ち方を打つ人（受ける手も含む）は、
 	// バックハンドの構えで描く（書き手と決めた）。データで paddle: fh と書いた人は、フォアのまま

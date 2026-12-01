@@ -5,7 +5,7 @@
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
 import { CONE, COURT, TOP_BALL_R, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
-import { sideFigure } from '../lib/side-figure';
+import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, launchOf, sideKeyPose } from '../lib/side-render';
 
@@ -739,6 +739,13 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						const [cx1, cy1, cx2, cy2] = hitFig.face;
 						const miss = Math.hypot((cx1 + cx2) / 2 - (side.x0 + poseInput.hitH * side.k), (cy1 + cy2) / 2 - poseInput.faceY) / side.k;
 						if (miss > 0.5) console.warn(`[図の確かめ] ${Astro.url.pathname} ${p.id}（${p.sideType}）: 打つ瞬間の面が球から ${miss.toFixed(1)}ft 離れている`);
+						// 腰より上で、弾ませずに打つリセットは、パドルの先を下へ向けずに取る（lib/side-figure.ts の HIGH_RESET_TIP。書き手と決めた 2026-12-02）。
+						// 構えから振り抜きまでの4つのポーズで測る
+						if (isHighReset(p.sideType, poseInput.hitH)) {
+							const pitches = (fit ? Object.values(fit.poses) : [fig.angles]).map(paddleTipPitch);
+							const low = Math.min(...pitches);
+							if (low < HIGH_RESET_TIP.min) console.warn(`[図の確かめ] ${Astro.url.pathname} ${p.id}（${p.sideType}）: 腰より上のリセットで、パドルの先が下を向いている（${low.toFixed(0)}°）`);
+						}
 					}
 					const [ax1, ay1, ax2, ay2] = fig.upperArm;
 					// 両手でパドルを持つ人の左腕（lib/arm-shape.ts の leftArm。アニメーションでは syncArm が毎コマ描き直す）。

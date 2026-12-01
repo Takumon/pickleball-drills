@@ -128,7 +128,9 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// 面（前上 50°）と 33° ずれた。遠くから打つリセットほど面を開かず、前へ向ける。トランからのリセット（前上 30° 前後）は、
 	// 今までどおり前下 40° のまま（25° 以内なので回さない）
 	reset: { paddleTip: -40, tipFollowsLaunch: true, kneeMax: 80, leanMax: 34 },
-	// 腰より上のリセット: パドルを上へ斜めに（先を前上 50°）、ブロックボレーのように体の前で構える
+	// 腰より上のリセット: パドルを上へ斜めに（先を前上 50°）、ブロックボレーのように体の前で構える。
+	// 腰より上のリセットは、フォアでもバックでも決めのポーズ（config/court.ts の keyPoses の reset:high）で描くので、ふだんはこの構えを使わない。
+	// どちらも先を下へ向けない（HIGH_RESET_TIP）
 	// ヘッドは見ている人のほうへ RESET_TILT 傾ける（横から見ると短く見える）
 	'reset:high': { paddleTip: 50, tilt: RESET_TILT },
 	// スピードアップ: 白帯のちょい下の球を、ディンクと同じ構えから打つ。少し前のめりで、ひじは体の前に置いたまま、
@@ -187,6 +189,27 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// バックも、打つ瞬間はパドルの先が見ている向き（y）を向くので、横から見ると面の幅だけが見える（across。フォアと同じ）
 	'flick:bh': { kneeReady: 45, kneeMax: 62, leanReady: 34, leanMax: 40, reach: 2.4, elbowHigh: true, across: 0 },
 };
+
+/**
+ * 腰より上で、弾ませずに打つリセット（書き手と決めた 2026-12-02。rst011「近くでリセットラリーは、パドルを下に向けないで取る」）:
+ * パドルの先を下へ向けず、横か少し上に向けて取る。形は決めのポーズ（config/court.ts の keyPoses の reset:high）で決まり、
+ * 打つ高さが腰（WAIST_FT）より上なら選ばれる（弾んだ球を腰より上で打つリセットは、content.config.ts でビルドを止める）。
+ * 決めのポーズを直したときに先が下がらないよう、全部の図を作るときに測る（CourtFrame.astro の「図の確かめ」。paddleTipPitch）。
+ * min: パドルの先の向きの下限（度。水平が 0、上が +）
+ */
+export const HIGH_RESET_TIP = { min: 0 } as const;
+/** 腰より上で打つリセット（上の HIGH_RESET_TIP の決まりを当てる手）か */
+export const isHighReset = (shot: string | undefined, hitH: number) => shot !== undefined && baseShot(shot) === 'reset' && hitH > WAIST_FT;
+/**
+ * パドルの先の向き（度。前へ水平が 0、上が +、下が −）を、見ている人のほうへの傾き（tilt）も入れて3次元で測る。
+ * 横から見た線の向きだけでは、見ている人のほうへ傾けたパドル（腰の高さのリセットなど）の先が、どれだけ上を向いているかが分からないため。
+ * 体の前を横切るパドル（across だけ）は、先が体の横を向く（水平）
+ */
+export function paddleTipPitch(a: PoseAngles): number {
+	if (a.across !== undefined && a.tilt === undefined) return 0;
+	const inPlane = a.across !== undefined ? a.across : a.shoulder + Math.max(0, Math.min(150, a.elbow)) + Math.max(-80, Math.min(80, a.paddle));
+	return (Math.asin(Math.max(-1, Math.min(1, -Math.cos(rad(inPlane)) * tiltK(a.tilt)))) * 180) / Math.PI;
+}
 
 /** ボレー（弾む前に打つ）打ち方。キッチンの中から打てない */
 const VOLLEYS = new Set(['punch', 'block', 'doubleBackhand', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);

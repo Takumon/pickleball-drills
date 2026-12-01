@@ -128,6 +128,8 @@ export interface CatalogDrill {
 	categoryLabel: string;
 	/** サブカテゴリ（ビルダーのカテゴリの絞り込みで、メインと同じように当てはまる） */
 	subCategories?: string[];
+	/** 人数（1組の人数。メインの図から数えたもの。範囲のドリルは min と max が違う）。図のないドリルはなし */
+	people?: { min: number; max: number };
 	order: number;
 	url: string;
 	fragment: string;

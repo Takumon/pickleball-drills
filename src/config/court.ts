@@ -181,6 +181,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	flick: 'fast',
 	punch: 'fast',
 	block: 'fast',
+	// ダブルバックハンド: 腰より上の球を、両手で力強く打ち返す攻めのボレー（60km/h）
+	doubleBackhand: 'fast',
 	roll: 'fast',
 	drive: 'fast',
 	smash: 'fast',
@@ -188,6 +190,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	return: 'fast',
 	// 手で投げる球（toss）: 山なりにゆっくり飛ぶ柔らかい球
 	toss: 'soft',
+	// 片手で投げ下ろす球（tossOver）: 手で投げる球より速いが、ロールディンクと同じ 31km/h の、キッチンへ落とす球なので soft
+	tossOver: 'soft',
 };
 /**
  * バックハンドで打つのを基本にする打ち方（打ち方で決まるバック）。この打ち方を打つ人は受ける手も含めてバックの構えで描く
@@ -198,9 +202,10 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
  *   このサイトではスピードアップを打ち返すカウンターもパンチボレーで描く（spd002）ので、カウンターもバックになる
  * - block: ブロックボレーも基本はバックで打つ（書き手 2026-11-30:「ブロックとかカウンターも基本バックで打ちますね」）
  * 受ける人（次の手でこの打ち方を打つ人）もバックで待つ。速い打ち合いでは来てから構えを替える時間がないため（リセットと同じ考え方）。
+ * - doubleBackhand: 両手で持つバックハンドのボレー（書き手 2026-12-01）。バックでしか打たない打ち方
  * ロールボレー（roll）は入れない: カウンターには使っておらず（今の図にない）、腰より低い球をフォアでもバックでも打つ打ち方のため
  */
-export const BACKHAND_SHOTS: ReadonlySet<string> = new Set(['reset', 'resetTrap', 'punch', 'block']);
+export const BACKHAND_SHOTS: ReadonlySet<string> = new Set(['reset', 'resetTrap', 'punch', 'block', 'doubleBackhand']);
 /**
  * 上から見た図のバックの構えの2つの形（書き手の指摘 2026-11-30）:
  * - front（体の前のバック）: 体の正面で受ける。パドルは体の真ん中かほんの少しバック側に置き、腕は右肩から体の前へ出す。
@@ -211,13 +216,19 @@ export const BACKHAND_SHOTS: ReadonlySet<string> = new Set(['reset', 'resetTrap'
  * - volleyDink・volleyTrap: キッチンの近くで、柔らかい球に手を伸ばしてノーバウンドで取るので reach
  * - drop・lob・drive・serve・return・smash: 体の横で振る打ち方なので reach（今の図にバックで打つものはない）
  * - volley: 練習で続けるボレーのバックは、ブロックボレー・パンチボレーと同じく体の正面で当てるので front
+ * - double（両手のバック。書き手 2026-12-01）: ダブルバックハンドは両手でパドルを持つので、どちらの形とも違う。右肩と左肩から腕を出し、
+ *   両手を体の前の少し左（前足の前）に重ね、パドルを左斜め前へ出す。左手は右手のすぐ上（パドルの側）を握る。
+ *   打点は片手のバックより体に近い（Zane Navratil「out in front near our front leg」「closer to the body」、pickleball.com）ので、
+ *   伸ばすバックほど左へ手を伸ばさず、体の前のバックより左に出す
  */
-export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, 'front' | 'reach'> = {
+export type BackhandForm = 'front' | 'reach' | 'double';
+export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 	reset: 'front',
 	resetTrap: 'front',
 	punch: 'front',
 	block: 'front',
 	volley: 'front',
+	doubleBackhand: 'double',
 	dink: 'reach',
 	rollDink: 'reach',
 	sliceDink: 'reach',
@@ -237,9 +248,25 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, 'front' | 'reach'>
 	return: 'reach',
 	// 手で投げる球（toss）は素手で投げるので、バックの構えにはならない（Court.astro の paddleOf は素手の人の構えを変えない）
 	toss: 'front',
+	tossOver: 'front',
 };
+/**
+ * 両手でパドルを持つ打ち方（書き手 2026-12-01: ダブルバックハンド）。横から見た図に左腕を足して描く（lib/arm-shape.ts の syncLeftArm）。
+ * 実際の図では、上から見たバックの形が両手のバック（BACKHAND_FORM の double）の人が両手で持つ（Court.astro の twoHand）。図の見方のカードはこの一覧で決める
+ */
+export const TWO_HAND_SHOTS: ReadonlySet<string> = new Set(['doubleBackhand']);
 /** 素手で投げる打ち方（パドルを持たない人 paddle: none だけが投げる。図の見方のカードも素手で描く） */
-export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss']);
+export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss', 'tossOver']);
+/**
+ * 両手に1つずつ球を持つ人（手投げに hand を書いた素手の人。書き手の指示 2026-12-01。vly009）の形。
+ * handX・handF: 上から見た図の手の位置（体の中心から左右へ handX、前へ handF。人の大きさ FIG に対する割合）。2つの球が重ならないよう、両手を離す。
+ * palmF: 手のひらに乗った球の前の位置。
+ * sideBack: 横から見た図で、投げない手の球を、手のひら（投げる手の球）から体の側へずらす量（ft）。横から見ると両手が重なるので、ずらして2つ見せる。
+ * returnStop: この人へ返す球を、受ける所（手の球の真ん中）の何 ft 手前で止めるか（受けないので、手の球とぶつからない所で止める）
+ */
+export const TWO_BALL = { handX: 0.95, handF: 2.0, palmF: 2.25, sideBack: 0.8, returnStop: 1.8 } as const;
+/** 上から見た図のボールの半径（ft）: 地面で ground、高さ 1ft ごとに perFt だけ大きく、max まで（高さは右の帯で見せる。court-anim.ts と、手に持った球） */
+export const TOP_BALL_R = { ground: 0.6, perFt: 0.05, max: 1 } as const;
 /** 速い球か（SHOT_PACE が fast）。move は球ではないので false */
 export const isFastShot = (t: string): boolean => (SHOT_PACE as Record<string, string>)[t] === 'fast';
 /** キッチン付近の深さ（DEPTHS の netSide・inKitchen・kitchen・kitchenBack）にいるか。DINK_COVER を使うかどうかに使う */
@@ -324,6 +351,9 @@ export const shotLabels = {
 	block: 'ブロックボレー',
 	roll: 'ロールボレー',
 	punch: 'パンチボレー',
+	// 両手でパドルを持つバックハンドのボレー（書き手 2026-12-01:「ここぞという時に、バックハンドで非常に力強く相手に打ち返すことができる攻撃的なショット」）。
+	// 腰より上の球をノーバウンドで打つ。図の線の名前に出るので短くする（両手で持つことは「図の見方」の説明と用語集に書く）
+	doubleBackhand: 'ダブルバックハンド',
 	speedup: 'スピードアップ',
 	flick: 'フリック',
 	rollDink: 'ロールディンク',
@@ -340,6 +370,9 @@ export const shotLabels = {
 	// 手で投げる（書き手 2026-12-01: リセットキャッチボール。rst001）: パドルを持たない人（paddle: none）が、両手を水をすくう形にして
 	// 球を乗せ、下半身の動きで下から前上へふわっと投げる。受ける人は下半身を落として、両手で勢いを吸収して受ける
 	toss: '手で投げる',
+	// 片手で投げ下ろす（書き手の指示 2026-12-01。dnk009 の球出し）: 右手に球を持ち、肩の上へ振りかぶって、上から相手の足元へ勢いよく投げ下ろす。
+	// データでは toss に throw: overhand と書く（content.config.ts がこの打ち方に直す）
+	tossOver: '片手で投げ下ろす',
 	move: '人の動き',
 } as const;
 export type ShotType = keyof typeof shotLabels;
@@ -382,7 +415,9 @@ export const shotCurve: Record<ShotType, number> = {
 	block: 0,
 	roll: 0,
 	punch: 0,
+	doubleBackhand: 0,
 	toss: 0,
+	tossOver: 0,
 	move: 0,
 };
 
@@ -405,6 +440,8 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	resetTrap: 30,
 	volleyTrap: 25,
 	punch: 60,
+	// ダブルバックハンド: パンチボレーと同じくらいの速い球（両手で振り抜くので、ブロックやボレーよりずっと速い）
+	doubleBackhand: 60,
 	roll: 50,
 	block: 40,
 	// 練習で続けるボレー: ブロックボレー（40）より少しゆっくり。相手が構え直して返せる速さ
@@ -418,8 +455,19 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	dink: 25,
 	// 手で投げる球: キッチンの中どうし（約3.4m）を、山なりにふわっと投げる（実際の空を飛ぶ時間 約0.8秒から）
 	toss: 12,
+	// 片手で投げ下ろす球: ふわっとさせず、攻めのロールディンクと同じ速さで、足元へ勢いよく（書き手の指摘 2026-12-01。dnk009: ロールディンクと同じような軌道に）
+	tossOver: 31,
 	move: 12,
 };
+/**
+ * 片手ずつ投げる手投げ（toss に hand を書いた手。両手に1つずつ球を持ち、片方だけを投げる反応の球出し）の速さ（時速 km）。
+ * 書き手の指摘 2026-12-01（vly009: 投げる球はもっと速く）。反応してボレーで打ち返す練習の球なので、両手で下からふわっと送る手投げ（toss の 12km/h。
+ * rst001・rst002 はこのまま）ではなく、片手で投げ下ろす球（tossOver）と同じ 30km/h にする。練習で続けるボレー（volley）と同じ速さで、
+ * キッチンライン付近で受けても反応が間に合い、ボレーの練習の球として速すぎない。
+ * 山の高さは手投げと同じ肩の少し下（shoulder・約1.4m）のままにする。腰（約1m）から約4.3m 先の腰上（約1.2m）へ 30km/h で投げると、
+ * 空を飛ぶのは約0.5秒で、重力でまっすぐの線から約30cm 垂れる（約1.4m の山になる）ため、この速さに合った低めの弧になっている
+ */
+export const TOSS_HAND_KMH = 30;
 /** アニメーションをどれだけゆっくり再生するか（実際の何倍の時間をかけるか） */
 export const ANIM_SLOWDOWN = 1.7;
 /**
@@ -437,13 +485,23 @@ export const reactionMs = Math.round(REACTION_S * 1000 * ANIM_SLOWDOWN);
  * 次の球までに構え直せる速さ。人がコートの上を動く速さは変えない
  */
 export const SWING_TIMING = { swing: 300, hold: 80, ret: 250 } as const;
+/**
+ * キッチンの中（キッチンラインよりネット側。立ち位置の深さなら inKitchen・netSide）に立って、パドルを持って打つ人の打ち方
+ * （書き手の指示 2026-12-01。rst002 の手投げのリセット「ずっとリセットの構えで、下半身の動きだけで打つ」を、キッチンの中でラリーするとき全部の決まりにした）。
+ * 打っていない間もホームポジションへ戻らず、打つ球の構えのまま待つ（court-anim.ts の trackWeight を使わない。lib/side-figure.ts の holdsShotStance）。
+ * 打つときは腕を大きく振らず、下半身で打つ: 引き切りでひざを曲げて沈み（dip）、ひざを伸ばしながら当てて、振り抜きで少し伸び上がる（rise）。
+ * arm: 引き切りと振り抜きの腕の形を、打つ瞬間の形から元の決めのポーズへ動かす割合（0 = 腕は動かさない）。
+ * dip・rise: 打つ瞬間のひざの曲げに足す・引く角度（度）。上体の前傾はその lean 倍だけ一緒に変える（上体の前傾はひざの曲げの半分以下の決まり）。
+ * ひざ 60° から 75° へ沈むと腰は約6cm、48° へ伸びると約4cm 上がり、横から見た図で上下に動いて見える
+ */
+export const KITCHEN_SWING = { arm: 0.3, dip: 15, rise: 12, lean: 0.25 } as const;
 /** 1手の時間の下限・上限（ミリ秒）。短すぎて見えない・長すぎて待たされることがないようにする */
 export const ANIM_MS_MIN = 400;
 export const ANIM_MS_MAX = 2000;
 
-/** 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す */
-export function animMs(type: ShotType, distanceFt: number): number {
-	const ftPerSec = (shotSpeedKmh[type] * 1000) / 3600 / 0.3048;
+/** 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す。kmh を渡すと、種類の速さの代わりに使う（片手ずつ投げる手投げの TOSS_HAND_KMH） */
+export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[type]): number {
+	const ftPerSec = (kmh * 1000) / 3600 / 0.3048;
 	const ms = (distanceFt / ftPerSec) * 1000 * ANIM_SLOWDOWN;
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }
@@ -479,8 +537,12 @@ export const heightLevels = {
 	// ディンクはネットぎりぎりを通さない（ネットにかけやすい）。ネットの上は余裕を持って通し、相手が打つところで低くなればよい（書き手の指摘、2026-11-28）
 	dinkArc: { label: '白帯の約30cm上', note: 'ディンク・ボレーディンク・リセットの頂点（打つ人の側で山になり、ネットを越えたら下がる）。ボレーの頂点（真ん中で山になる）', ft: 3.9 },
 	waistToShoulder: { label: '腰上〜肩下', note: 'ボレーの打点', ft: 4.0 },
+	// 手で投げる球の山。弧は残しつつ低くする（書き手の指摘 2026-12-01: 最高到達点を少し低く）。約1.4m
+	shoulder: { label: '肩の少し下', note: '手で投げる球の頂点。片手で投げ下ろす球が手から離れる高さ', ft: 4.6 },
+	// 片手で投げ下ろす球の山。肩の高さで手から離れた球が、手の少し先で約12cm 上がってから下がる（ロールディンクと同じ、打つ人の側で山になる弧）
+	aboveShoulder: { label: '肩の少し上', note: '片手で投げ下ろす球の頂点', ft: 5.0 },
 	head: { label: '肩より上・頭付近', note: '強めのボレーの打点', ft: 5.5 },
-	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップ・手で投げる球の頂点', ft: 6.0 },
+	aboveTape: { label: '白帯から上', note: 'サーブ・リターン・ドロップの頂点', ft: 6.0 },
 	// 腕とパドルをいっぱいに伸ばして届く高さ（図の人で、パドルの面の真ん中が約 6.8ft まで届く。届かない高さにすると、面が球に当たらない）
 	overhead: { label: '頭より上', note: 'スマッシュの打点', ft: 6.7 },
 	highArc: { label: '頭のかなり上', note: '下がって打つボレーで、キッチンへ落とす球の頂点', ft: 10 },
@@ -530,6 +592,9 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	roll: { hit: 'belowWaist', peak: 'tape' },
 	// パンチボレー: ネットより上の球を、上から足元へ速く打ち込む
 	punch: { hit: 'waistToShoulder', peak: 'waistToShoulder' },
+	// ダブルバックハンド: 腰より上（腰〜胸）の球を、体の前で、ほぼ水平に相手へ強く打ち返す。腰より低い hit を書くと図を作るときに止まる
+	// （components/Court.astro。低い球は両手のロールやリセットなど別の打ち方にする）
+	doubleBackhand: { hit: 'waistToShoulder', peak: 'waistToShoulder' },
 	// スピードアップ: 白帯のちょい下（約76cm）の球を、ひざを伸ばしながら前上へ打つ（書き手と決めた 2026-11-29。前は白帯のちょい上。
 	// Richard の動画のように、沈んだ形で打つため）。山は白帯のちょい上で、ネットの白帯より NET_CLEAR_FT 上を通る（components/Court.astro）
 	speedup: { hit: 'underTape', peak: 'overTape' },
@@ -539,13 +604,18 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	lob: { hit: 'belowWaist', peak: 'sky' },
 	// 手で投げる球（書き手 2026-12-01）: 腰の高さで手から離れ、ネットの上を余裕を持って越える山なり（白帯から上）で、相手の腰の高さで受ける
 	// （受ける高さは受けた人が次に打つ球の打点なので、キャッチボールでは投げる高さと同じ）
-	toss: { hit: 'waist', peak: 'aboveTape' },
+	toss: { hit: 'waist', peak: 'shoulder' },
+	// 片手で投げ下ろす球（書き手の指摘 2026-12-01。dnk009: 肩ぐらいから投げ、ロールディンクと同じような軌道に）: 肩の高さで手から離れ、
+	// 手の少し先で山（肩の少し上）になり、ネットを越えて下がって、相手の足元で弾む。ロールディンクと同じ柔らかく落とす弧（SOFT_ARC）で描く
+	tossOver: { hit: 'shoulder', peak: 'aboveShoulder' },
 };
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
- * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う
+ * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う。
+ * 片手で投げ下ろす球（tossOver）も、攻めのロールディンクと同じ弧にする（書き手の指摘 2026-12-01。dnk009）。肩の高さで手から離れるので、
+ * 山は手のすぐ先になり、ネットの上はロールディンクより少し高く通る
  */
-export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset'] as ShotType[], netClearFt: 0.65 } as const;
+export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset', 'tossOver'] as ShotType[], netClearFt: 0.65 } as const;
 // トラップしてから打つ打ち方は、元の打ち方と同じ高さ
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) (shotHeights as Record<string, unknown>)[t] = { ...shotHeights[b], range: undefined };
 /** 次に打つ球がないときの、受ける高さ */
@@ -750,6 +820,19 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 		note: '胸の前から、前へ（少し下へ）まっすぐ短く押し出す（30〜45cm）',
 		bh: { back: [0.05, -0.15], follow: [-0.3, 0.8], turn: [0, -5], straight: true, note: '体の正面、胸の前でヘッドを上げ、体の横へ傾けて構え、ひじを体の前へ出す。手首を固めたまま、前腕を伸ばして前へ（少し下へ）まっすぐ短く押し出す' },
 	},
+	// ダブルバックハンド（書き手 2026-12-01）: 動きは決めのポーズ（keyPoses.doubleBackhand）で動かす。ここは「図の見方」の説明の文と、
+	// 決めのポーズを使えないとき（腰より低い球。図を作るときに止めるので、ふつうは使わない）の手の位置の振り。
+	// 調べたこと: 左手は右手のすぐ上に添える（Zane Navratil、pickleball.com）。手は体の近く（へそのあたり）で構え、引きは小さく、
+	// 体の前で面をネットへ向けて当て、球を包み込まずに押し出す（Parris Todd の両手のカウンター、pickleball.com）。力は腕でなく上体の回転から出し、
+	// 振り終わりは体が正面を向く（The Dink「Two-Handed Backhand Volley: 6 Keys From a Pro」）。肩の高さの球は、体の前を後ろから前へ振り抜き、
+	// 両手はパドルから離さない（Walker Sisters、The Dink）
+	doubleBackhand: {
+		back: [0.1, -0.7],
+		follow: [0.6, 0.6],
+		turn: [15, -10],
+		straight: true,
+		note: '両手でパドルを持ち（左手は右手のすぐ上）、へその前で構える。上体を左へ小さくひねって短く引き、前足の前で、面をネットへ向けて当てる。腕で大きく振らず、上体を正面へ戻す勢いで前へ押し出し、肩の高さで止める',
+	},
 	// スピードアップ（フォア）は決めのポーズ（keyPoses.speedup）で動かす。ここは決めのポーズを使えないとき（バックハンド）の手の位置の振りと、
 	// 上から見た図の前後の動き。turn: 打つ瞬間（先は前下 75°）から回す角度。構えはヘッドを真下近く（-85°）、振り抜きは前上（40°）
 	speedup: { back: [-1.5, -0.3], follow: [0.7, 0.8], turn: [-10, 115], setup: true, note: 'ディンクと同じ構えから、パドルの先を真下へ落とし（大きく引かない）、ひざを伸ばしながら前上へ短く鋭く。振り抜きは顔の高さで、パドルの先は前上' },
@@ -811,6 +894,8 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	return: { back: [-0.3, -0.8], follow: [1.4, 2.0], turn: [-30, 60], note: 'テイクバックは腰の横まで小さく、後ろから前へ動きながら、体の前の太ももの高さで打つ。フォロースルーは前へ大きく、腕を目標へ伸ばす' },
 	// 手で投げる（素手。動きは決めのポーズ keyPoses.toss で動かす。ここは「図の見方」の説明の文と、決めのポーズが使えないときの手の位置の振り）
 	toss: { back: [-1.2, -0.3], follow: [1.3, 0.6], turn: [0, 0], straight: true, note: '両手を水をすくう形にして球を乗せる。ひざを曲げて腰を落とした所から、ひざを伸ばしながら両手で下から前上へふわっと送り出す。腕では振らない' },
+	// 片手で投げ下ろす（素手。動きは決めのポーズ keyPoses.tossOver で動かす）
+	tossOver: { back: [1.0, -0.8], follow: [-2.2, 1.0], turn: [0, 0], straight: true, note: '右手に球を持ち、肩の上へ振りかぶる。ひじから前へ出し、肩の高さで手から離して、攻めのロールディンクのような弧で相手の足元へ勢いよく投げる' },
 };
 // トラップしてから打つ打ち方は、元の打ち方と同じ振り（説明だけ変える）
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) {
@@ -929,6 +1014,24 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			finish: { knee: 45, lean: 10, shoulder: 70, elbow: 85, paddle: -20 },
 		},
 	},
+	// ダブルバックハンド（両手で持つバックハンドのボレー。書き手 2026-12-01。vly007・vly008・vly009）: 腰〜胸の高さの球を、体の前で強く打ち返す。
+	// 動画のコマは見られなかった（作った環境でブラウザを動かせなかった）ので、コーチの記事の説明から形を決めた（shotSwing.doubleBackhand の調べたこと）。
+	// 横から見ると、両手で持ったパドルは体の前で立ち、ヘッドは体の左（バックの側）へ傾く（面で受けるボレーと同じ VOLLEY_TILT）。
+	// 面の向きは across で決める（打つ高さに合わせて上腕を回しても、面の向きは変わらない）。左腕は、右手のすぐ上のグリップを握る形で
+	// コードが描く（lib/arm-shape.ts の syncArm。左手の位置は右腕とパドルから決まる）。
+	// 構え（ready）: へその前でパドルを立て、先は少し前（across 172）。
+	// 引き切り（back）: 上体を左へ小さくひねり、手を体へ約25cm 引き寄せる。ヘッドは後ろへ倒れ、面は上を向く（across 200）。大きく引かない
+	// 打つ瞬間（contact）: 手は体の前（肩から約55cm 前）、パドルはほぼ真上で、面はネットへ向く（across 182 = 面は前上 2°。球はほぼ水平に飛ぶ）。
+	// 振り抜き（finish）: ひざを伸ばして上体を起こし、手を肩の高さまで押し出す。ヘッドは少し前へ倒れる（across 168）
+	doubleBackhand: {
+		source: 'https://pickleball.com/learn/how-do-i-hit-a-two-handed-backhand-zane-navratil-shares-key-tips',
+		poses: {
+			ready: { knee: 40, lean: 16, shoulder: 15, elbow: 75, paddle: 0, across: 172, tilt: VOLLEY_TILT },
+			back: { knee: 42, lean: 18, shoulder: -5, elbow: 95, paddle: 0, across: 200, tilt: VOLLEY_TILT },
+			contact: { knee: 40, lean: 18, shoulder: 45, elbow: 40, paddle: 0, across: 182, tilt: VOLLEY_TILT },
+			finish: { knee: 32, lean: 12, shoulder: 72, elbow: 42, paddle: 0, across: 168, tilt: VOLLEY_TILT },
+		},
+	},
 	// Richard Pickleball「These serves are huge!」（後ろから撮った動画。横から見た角度は読み取り）: 腰の前でパドルと球を持って構え、
 	// パドルを腰の横の後ろ下へ引き、体の前の低い所（腰より下）でヘッドを手首より下にして当て、下から前上へ振り抜く
 	serve: {
@@ -955,6 +1058,22 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 88, lean: 32, shoulder: 18, elbow: 20, paddle: 125 },
 			contact: { knee: 35, lean: 14, shoulder: 50, elbow: 12, paddle: 70 },
 			finish: { knee: 10, lean: 5, shoulder: 92, elbow: 8, paddle: 45 },
+		},
+	},
+	// 片手で投げ下ろす（素手。書き手の指示 2026-12-01: dnk009 の球出しは、ふわっとではなく、片手で勢いよく）: 右腕だけで投げる。
+	// 受ける形（catch）: 新しい球を右手に持って、体の前で胸の高さに構えた形（投げる手の初めの形。手のひらは打つ瞬間の所へコードが合わせる）。
+	// 引き切り（back）: 上腕を肩の上へ上げ、ひじを曲げて球を頭の横へ引く（手のひらは上）。
+	// 打つ瞬間（back → contact）: ひじから前へ出し、腕を前へほぼ水平に伸ばして、肩の高さ（約1.4m）で手から離す（手のひらは前。
+	// 書き手の指摘 2026-12-01。dnk009: 肩ぐらいから投げる。前は腕を前上へ伸ばし、頭の高さで離していた）。
+	// 振り抜き（finish）: 腕を前下へ振り下ろし、上体を前へ倒す（手のひらは下）
+	tossOver: {
+		source: '',
+		poses: {
+			ready: { knee: 25, lean: 10, shoulder: 30, elbow: 90, paddle: 60 },
+			catch: { knee: 24, lean: 12, shoulder: 100, elbow: 25, paddle: -45 },
+			back: { knee: 22, lean: 0, shoulder: 155, elbow: 115, paddle: -70 },
+			contact: { knee: 28, lean: 16, shoulder: 100, elbow: 15, paddle: -60 },
+			finish: { knee: 32, lean: 24, shoulder: 45, elbow: 10, paddle: -40 },
 		},
 	},
 };

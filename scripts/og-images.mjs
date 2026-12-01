@@ -65,9 +65,12 @@ const drills = readdirSync(DRILLS, { withFileTypes: true })
 		return { id: d.id, category: d.category, hash, path: `/og/${d.id}/` };
 	})
 	.sort((a, b) => a.id.localeCompare(b.id));
-// サイト共通の画像（トップページと練習メニュー）。材料はそのページ・配色・コートの値と、ドリルがあるカテゴリの一覧
+// サイト共通の画像（トップページと練習メニュー）。材料はそのページと、描く側のコード（コートの図はドリルの図と同じ描き方）、
+// コートに描くドリル（dnk003）の図のデータ、ドリルがあるカテゴリの一覧
 const usedCategories = [...new Set(drills.map((d) => d.category))].sort().join(',');
-drills.push({ id: 'site', hash: sha([...['src/pages/og/site.astro', 'src/config/og.ts', 'src/config/court.ts', 'src/config/categories.ts'].map((f) => readFileSync(f, 'utf8')), usedCategories].join('\n')), path: '/og/site/' });
+const SITE_DRILL = join(DRILLS, 'dnk', 'dnk003.md');
+const siteDiagram = JSON.stringify(parse(readFileSync(SITE_DRILL, 'utf8').split('---')[1]).drill.diagram);
+drills.push({ id: 'site', hash: sha([rendererHash, readFileSync('src/pages/og/site.astro', 'utf8'), siteDiagram, usedCategories].join('\n')), path: '/og/site/' });
 
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : {};
 const stale = drills.filter((d) => args.has('--all') || manifest[d.id] !== d.hash || !existsSync(join(OUT, `${d.id}.png`)));

@@ -153,6 +153,78 @@
 	outline: 2px solid var(--step-fill);
 	outline-offset: -2px;
 }
+/*
+ * 図をタップして手を送る・戻す（court-anim.ts。書き手と決めた 2026-12-01）。図の右半分で次の手、左半分で前の手。
+ * - すばやく続けて押しても1回ずつ移るよう、ダブルタップの拡大を切る（touch-action: manipulation。縦・横のスクロールと2本指の拡大はそのまま）。
+ * - 押した側の図の端の内側に、小さな「‹」「›」の印を一瞬だけ出す（.anim-tap。位置 --x・--y はスクリプトが決める）。
+ *   色はサイトのアクセントの色から取る（--tap-fill・--tap-ink）。コートの緑の上で見えるよう、ライトは薄いライムの丸に深い緑の印、ダークはライムの丸に濃い緑の印
+ */
+.court .anim-stage {
+	position: relative;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-tap-highlight-color: transparent;
+}
+.court .anim-stage:focus {
+	outline: none;
+}
+.court .anim-stage:focus-visible {
+	outline: 2px solid var(--step-fill);
+	outline-offset: 2px;
+	border-radius: 0.25rem;
+}
+.court .anim {
+	--tap-fill: var(--sl-color-accent-low);
+	--tap-ink: var(--sl-color-accent-high);
+}
+[data-theme='dark'] .court .anim {
+	--tap-fill: var(--sl-color-accent);
+	--tap-ink: var(--sl-color-accent-low);
+}
+.court .anim-tap {
+	position: absolute;
+	left: var(--x, 0);
+	top: var(--y, 50%);
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	margin: 0;
+	border-radius: 50%;
+	background: var(--tap-fill);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+	color: var(--tap-ink);
+	font-size: 1.4rem;
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
+	opacity: 0;
+	transform: translate(0.5rem, -50%);
+}
+.court .anim-tap.next {
+	transform: translate(calc(-100% - 0.5rem), -50%);
+}
+.court .anim-tap.on {
+	animation: anim-tap 0.5s ease-out;
+}
+@keyframes anim-tap {
+	0% {
+		opacity: 0;
+		scale: 0.7;
+	}
+	20% {
+		opacity: 0.8;
+		scale: 1;
+	}
+	60% {
+		opacity: 0.8;
+	}
+	100% {
+		opacity: 0;
+	}
+}
 .court .panels {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -205,7 +277,8 @@
 .court .shot.t-flick,
 .court .shot.t-smash,
 .court .shot.t-drive,
-.court .shot.t-punch {
+.court .shot.t-punch,
+.court .shot.t-doubleBackhand {
 	stroke-width: 0.65;
 }
 .court .shot.t-dink,
@@ -233,7 +306,8 @@
 	stroke-dasharray: 0.5 0.35;
 }
 /* 手で投げる球（素手。書き手 2026-12-01）: 細い一点鎖線（パドルで打つ球の実線・点線・破線と見分ける） */
-.court .shot.t-toss {
+.court .shot.t-toss,
+.court .shot.t-tossOver {
 	stroke-width: 0.35;
 	stroke-dasharray: 0.9 0.4 0.05 0.4;
 }
@@ -303,6 +377,13 @@
 .court .side-hand {
 	fill: var(--side-skin);
 }
+/* 両手でパドルを持つ人の左腕と左手（奥の腕）: 右腕と見分けられるよう、肌の色に人の色を少し混ぜて暗くする（奥の足を薄くするのと同じ考え方） */
+.court .side-upperarm2-shape,
+.court .side-forearm2-shape,
+.court .side-elbow2,
+.court .side-hand2 {
+	fill: color-mix(in srgb, var(--side-skin) 72%, var(--side-ink));
+}
 .court .side-lower2,
 .court .side-shoe2 {
 	/* 奥の足: 手前の足と見分けられるよう、少し薄く */
@@ -361,7 +442,8 @@
  * 横から見た図の小さなボールは同じ絵の模様）。上から見た図と横から見た図で同じ見た目にする
  */
 /* 横から見た図のボールの縁の太さは、半径に合わせて CourtFrame.astro で決める（lib/side-render.ts の SIDE_BALL_EDGE） */
-.court .side-ball {
+.court .side-ball,
+.court .side-held-ball {
 	stroke: #10241a;
 }
 .court .ball-body {
@@ -487,6 +569,88 @@
 		opacity: 1;
 	}
 }
+/*
+ * 球が当たったコーンの「はじける」印（書き手の指摘 2026-12-01。gam004）: コーンがぐらっと揺れ、コーンの色の輪が2つ広がって消え、
+ * まわりに光の筋が8本はじける。弾む輪（黄色い細い輪）・ミスの「×」（赤）と見分けられるよう、コーンのオレンジと光の色で、太めに描く。
+ * 止まった図（視差効果を減らす設定・共有の画像。.on だけで .pop がない）では、光の筋だけを残す
+ */
+.court .cone-shape {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+}
+.court .cone.pop .cone-shape {
+	animation: cone-wobble 0.6s ease-out;
+}
+@keyframes cone-wobble {
+	20% {
+		transform: rotate(-16deg) scale(1.15);
+	}
+	45% {
+		transform: rotate(10deg);
+	}
+	70% {
+		transform: rotate(-5deg);
+	}
+}
+.court .cone-burst {
+	pointer-events: none;
+}
+.court .cone-ring {
+	fill: none;
+	stroke: var(--cone);
+	stroke-width: 0.3;
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.court .cone-ring2 {
+	stroke: var(--cone-glow);
+	stroke-width: 0.22;
+}
+.court .cone-rays {
+	stroke: var(--cone-glow);
+	stroke-width: 0.26;
+	stroke-linecap: round;
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+.court .cone.pop .cone-ring {
+	animation: cone-ring 0.9s ease-out;
+}
+.court .cone.pop .cone-ring2 {
+	animation-delay: 0.15s;
+	animation-fill-mode: backwards;
+}
+.court .cone.pop .cone-rays {
+	animation: cone-rays 0.7s ease-out;
+}
+.court .cone.on:not(.pop) .cone-rays {
+	opacity: 0.9;
+}
+@keyframes cone-ring {
+	0% {
+		opacity: 1;
+		transform: scale(0.6);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(3);
+	}
+}
+@keyframes cone-rays {
+	0% {
+		opacity: 0;
+		transform: scale(0.5);
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.5);
+	}
+}
 .court .bounce {
 	fill: none;
 	stroke: var(--ball);
@@ -497,11 +661,13 @@
 	transform-box: fill-box;
 	transform-origin: center;
 }
+/* 薄くするのは輪だけにし（0.55）、まわりにはじける光の筋（.bounce-rays）は薄くしない */
 .court .bounce.on {
-	opacity: 0.55;
+	opacity: 1;
 }
 /* 輪を大きく出してから縮める */
 .court .bounce circle {
+	opacity: 0.55;
 	transform-box: fill-box;
 	transform-origin: center;
 }
@@ -511,12 +677,23 @@
 @keyframes bounce-pop {
 	from {
 		transform: scale(1.5);
-		opacity: 0.2;
+		opacity: 0.1;
 	}
 	to {
 		transform: scale(1);
-		opacity: 1;
+		opacity: 0.55;
 	}
+}
+/* 上から見た図の弾む輪: 弾んだ瞬間に、コーンの「はじける」印と同じ光の筋が4本はじけて消える（書き手と決めた 2026-12-01。court-anim.ts の decorateLabels が足す） */
+.court .bounce-rays {
+	stroke: var(--ball);
+	stroke-width: 0.15;
+	stroke-linecap: round;
+	opacity: 0;
+	transform-box: view-box;
+}
+.court .bounce.pop .bounce-rays {
+	animation: label-rays 0.55s ease-out;
 }
 .court .shot-label {
 	font-size: 1.7px;
@@ -719,7 +896,7 @@
 	transition: none;
 }
 
-/* トラップの間だけ、パドルの横に出す「トラップ」 */
+/* トラップの間だけ、パドルの横に出す「トラップ」（手で投げる球を受けた人の「受ける」も同じ） */
 .court .trap-label {
 	font-size: 1.5px;
 	font-weight: 700;
@@ -732,12 +909,11 @@
 	paint-order: stroke;
 	stroke-linejoin: round;
 	opacity: 0;
-	transition: opacity 0.12s;
 }
 .court .trap-label.on {
 	opacity: 1;
 }
-/* 手が終わったときに、下から少し上がりながらふわっと出る文字（ゲーム形式の「得点」、ミスの「残りNつ」と「×」） */
+/* 手が終わったときに出る文字（ゲーム形式の「得点」、ミスの「残りNつ」と「×」） */
 .court .end-label {
 	font-size: 1.6px;
 	font-weight: 700;
@@ -750,15 +926,12 @@
 	paint-order: stroke;
 	stroke-linejoin: round;
 	opacity: 0;
-	transform: translateY(0.8px);
-	transition: opacity 0.35s ease-out, transform 0.35s ease-out;
 }
 .court .end-label.on {
 	opacity: 1;
-	transform: translateY(0);
 }
 
-/* ゲーム形式: 勝ちの点に届いたときの「〇 の勝ち」。コートの真ん中に、少し大きくなりながらポンと出る */
+/* ゲーム形式: 勝ちの点に届いたときの「〇 の勝ち」。コートの真ん中に出す */
 .court .win-label {
 	font-size: 3.4px;
 	font-weight: 800;
@@ -771,10 +944,6 @@
 	paint-order: stroke;
 	stroke-linejoin: round;
 	opacity: 0;
-	transform-box: fill-box;
-	transform-origin: center;
-	transform: scale(0.6);
-	transition: opacity 0.3s ease-out, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .court .win-label .sub {
 	font-size: 1.7px;
@@ -782,7 +951,6 @@
 }
 .court .win-label.on {
 	opacity: 1;
-	transform: scale(1);
 }
 .court svg .shot-label {
 	transition: opacity 0.3s ease-out;
@@ -793,15 +961,167 @@
 
 /*
  * 失敗した球（miss）: 線の名前と「残りNつ」と「×」を、ほかの線の名前と違う色（警告の赤）で出す。
- * テーマの色からは外れるが、「失敗した」ことが一目で分かるように、ここだけ例外にする（書き手の指摘: ほかと同じ見た目で分かりにくい）
+ * テーマの色からは外れるが、「失敗した」ことが一目で分かるように、ここだけ例外にする（書き手の指摘: ほかと同じ見た目で分かりにくい）。
+ * 少し明るい赤にして、コートの面に対してコントラスト比 3 以上にする（#ffa494 は 3.6。前の #ff7a6b は 2.7。書き手と決めた 2026-12-01）
  */
 .court .shot-label.miss,
 .court .end-label.miss,
 .court .miss-x {
-	fill: #ff7a6b;
+	fill: #ffa494;
 }
 .court .miss-x {
 	font-size: 2.6px;
 	font-weight: 800;
 }
 
+/*
+ * 表示の出方（書き手と決めた 2026-12-01: 文字の形と色は今のまま、出方を少し可愛く。3つの案から選んだ案 C）。
+ * アニメーションの手では、court-anim.ts の decorateLabels が文字を <g class="label-fx"> に入れ、出る・消える動きはこの g にかける。文字そのものは見せたままにする。
+ * - 「得点」「残りNつ」: ふわっと上がって小さくはねる。「〇 の勝ち」: ポンと弾む。「×」「失敗」: コーンのようにぐらっと揺れる。「トラップ」「受ける」: ぴょんと跳ねる。
+ * - 「得点」「〇 の勝ち」のまわりには、コーンの「はじける」印と同じ光の筋（生成りとライム）がはじける。
+ * - 消えるときは、少し上へ浮かびながら 0.2s で消える（scripts/court-anim.ts の POINT_HOLD の out（250ms）より短くし、消え終わってから次の手へ移る）。
+ *   出るのは 0.35s（POINT_HOLD の in）以内に終わる。勝ち・失敗は HIT_HOLD_MS のあいだに出きる
+ */
+.court .label-fx > text {
+	opacity: 1;
+}
+.court .label-fx {
+	opacity: 0;
+	transform-box: view-box;
+	transform: translateY(-0.7px);
+	transition: opacity 0.2s ease-in, transform 0.2s ease-in;
+}
+.court .label-fx:has(> .on) {
+	opacity: 1;
+	transform: none;
+}
+.court .label-fx.label-trap {
+	transition-duration: 0.12s;
+}
+.court .label-point:has(> .on),
+.court .label-left:has(> .on) {
+	animation: label-rise 0.35s ease-out both;
+}
+.court .label-win:has(> .on) {
+	animation: label-pop 0.5s ease-out both;
+}
+.court .label-fail:has(> .on),
+.court .label-x:has(> .on) {
+	animation: label-shake 0.55s ease-out both;
+}
+.court .label-trap:has(> .on) {
+	animation: label-hop 0.4s ease-out both;
+}
+@keyframes label-rise {
+	0% {
+		opacity: 0;
+		transform: translateY(1.2px) scale(0.8);
+	}
+	55% {
+		opacity: 1;
+		transform: translateY(-0.35px) scale(1.08);
+	}
+	78% {
+		transform: translateY(0.08px) scale(0.98);
+	}
+	100% {
+		transform: none;
+	}
+}
+@keyframes label-pop {
+	0% {
+		opacity: 0;
+		transform: scale(0.5);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.15);
+	}
+	75% {
+		transform: scale(0.97);
+	}
+	100% {
+		transform: none;
+	}
+}
+@keyframes label-shake {
+	0% {
+		opacity: 0;
+		transform: scale(1.3);
+	}
+	25% {
+		opacity: 1;
+		transform: rotate(-8deg);
+	}
+	45% {
+		transform: rotate(6deg);
+	}
+	65% {
+		transform: rotate(-3deg);
+	}
+	100% {
+		transform: none;
+	}
+}
+@keyframes label-hop {
+	0% {
+		opacity: 0;
+		transform: translateY(0.4px);
+	}
+	35% {
+		opacity: 1;
+		transform: translateY(-0.5px);
+	}
+	60% {
+		transform: none;
+	}
+	80% {
+		transform: translateY(-0.18px);
+	}
+	100% {
+		transform: none;
+	}
+}
+.court .label-rays {
+	stroke-width: 0.24;
+	stroke-linecap: round;
+	opacity: 0;
+	transform-box: view-box;
+}
+.court .label-rays .ray-a {
+	stroke: #f4f1e6;
+}
+.court .label-rays .ray-b {
+	stroke: #c6df4a;
+}
+.court .label-fx:has(> .on) .label-rays {
+	animation: label-rays 0.7s ease-out 0.1s backwards;
+}
+@keyframes label-rays {
+	0% {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+	25% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: scale(1.35);
+	}
+}
+
+/* 「視差効果を減らす」設定では、表示の出方と光の筋も動かさない（表示は出きった形で見せる） */
+@media (prefers-reduced-motion: reduce) {
+	/* タップの印は、動かさずに一瞬だけ見せる（消すのはスクリプト） */
+	.court .anim-tap.on {
+		animation: none;
+		opacity: 0.8;
+	}
+	.court .label-fx,
+	.court .label-fx *,
+	.court .bounce * {
+		animation: none !important;
+		transition: none !important;
+	}
+}

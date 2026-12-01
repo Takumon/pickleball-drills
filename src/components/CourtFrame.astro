@@ -4,10 +4,10 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
-import { taper } from '../lib/arm-shape';
-import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, sideKeyPose } from '../lib/side-render';
+import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, launchOf, sideKeyPose } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -21,18 +21,33 @@ interface Figure {
 	shoulder2?: Point;
 	/** 素手の人の左手（左腕の先） */
 	hand2?: Point;
+	/**
+	 * 両手でパドルを持つ人（ダブルバックハンド。Court.astro の twoHand）: true はこのコマで両手で持つ、false は図のほかのコマで両手で持つが、
+	 * このコマでは片手（左腕は描くが見えない。手の切り替わりで、ふっと出し入れするため）。書かなければ左腕を描かない（素手の人は shoulder2・hand2 で描く）
+	 */
+	twoHand?: boolean;
 	hand: Point;
 	tip: Point;
 	/** 横から見た図で描くパドルの高さ（ft） */
 	sideH?: number;
 	/** 横から見た図の構えに使う打ち方（打つ球、受けるなら次に打つ球） */
 	sideType?: string;
+	/**
+	 * この手で打たない人の、面の向きを合わせる球の飛び出す向き（度。上が +）。キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance）が
+	 * 受ける手に、次に打つ球の向きを入れる（Court.astro）。打つ手と同じ面の構えのまま待つため
+	 */
+	sideLaunch?: number;
 	/** パドルの構え（ready / fh / bh） */
 	paddle?: string;
 	/** 横から見た図で体を後ろに置く量（ft）を決めてあるとき（上から見た図で動かない人。Court.astro の sideBack）。どのコマでも体の前後の位置が同じになる */
 	sideBack?: number;
 	/** 向き（up / down）。アニメーションで上体をボールへ向けるとき（court-anim.ts の track）に、体の前の向きに使う */
 	facing?: string;
+	/** 両手に1つずつ球を持つ人（Court.astro の twoBallIds）の、右手と左手の手のひらに乗った球の位置 */
+	palms?: { right: Point; left: Point };
+	/** 両手に球を持つ人が、このコマのあいだ手に持っている球の手（投げない手）と、その球の半径 */
+	heldHand?: 'right' | 'left';
+	heldR?: number;
 }
 interface Line {
 	type: string;
@@ -302,7 +317,7 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 			 * 横から見た図の小さなボールは、同じ絵（穴の点と光の点。lib/side-render.ts の BALL_PATTERN）を模様（pattern）にして丸の中に描く
 			 * （丸の位置はアニメーションが cx・cy で動かすので、丸のまま）
 			 */
-			(animated || side) && (
+			(animated || side || figures.some((f) => f.heldHand)) && (
 				<>
 					<radialGradient id={`${uid}-ball`} cx="0.5" cy="0.5" r="0.6" fx="0.3" fy="0.26">
 						<stop offset="0" class="ball-stop-hi" />
@@ -437,14 +452,25 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 
 	{
 		figures.map((p) => (
-			<g class:list={['player', `role-${p.role}`, { 'gloss-light': isLightFill(fillOf(p.role)), bare: p.paddle === 'none' }]} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
+			<g class:list={['player', `role-${p.role}`, { 'gloss-light': isLightFill(fillOf(p.role)), bare: p.paddle === 'none', 'two-hand': p.twoHand === true }]} data-player-id={animated ? p.id : undefined} data-facing={animated ? p.facing : undefined}>
 				{/* 腕とパドルのまとまり。アニメーションでは、打っていない間、上体ごと体の中心を軸に、腕は肩を軸に回して、パドルの先をボールへ向ける（court-anim.ts の track） */}
 				<g class="arm-set">
 					<line class="arm" x1={p.shoulder[0]} y1={p.shoulder[1]} x2={p.hand[0]} y2={p.hand[1]} />
 					{/* 素手の人の左腕（右腕 .arm のあとに置く。スクリプトは最初の .arm を右腕として使う） */}
-					{p.shoulder2 && p.hand2 && <line class="arm arm2" x1={p.shoulder2[0]} y1={p.shoulder2[1]} x2={p.hand2[0]} y2={p.hand2[1]} />}
+					{/* 両手でパドルを持つ人（twoHand）の左腕も同じ線。両手で持たないコマ（twoHand: false）は見えなくして、手の切り替わりで出し入れする（court-anim.ts の topBlender） */}
+					{p.shoulder2 && p.hand2 && <line class="arm arm2" x1={p.shoulder2[0]} y1={p.shoulder2[1]} x2={p.hand2[0]} y2={p.hand2[1]} opacity={p.twoHand === undefined ? undefined : p.twoHand ? 1 : 0} data-op={p.twoHand === undefined ? undefined : p.twoHand ? 1 : 0} />}
 					{/* 素手の人のパドルは描かない（.bare .paddle）。線は、打つ動き・ボールを指す動きの計算に使うので残す */}
 					<line class="paddle" x1={p.hand[0]} y1={p.hand[1]} x2={p.tip[0]} y2={p.tip[1]} />
+					{/* 両手に球を持つ人の、投げない手の球。腕の先（.arm は右手、.arm2 は左手）と一緒に動く（court-anim.ts の syncHeld） */}
+					{p.palms && p.heldHand && p.heldR && ((pt: Point, hd: Point, r: number) => (
+						<g class="held-ball" transform={`translate(${r2(pt[0])} ${r2(pt[1])}) scale(${r2(r)})`} data-held-arm={p.heldHand === 'left' ? 'arm2' : 'arm'} data-held={[pt[0], pt[1], hd[0], hd[1], r].map(r2).join(',')}>
+							<circle class="ball-body" cx="0" cy="0" r="1" fill={`url(#${uid}-ball) #facc15`} />
+							{BALL_HOLES.map(([x, y, rr]) => (
+								<circle class="hole" cx={x} cy={y} r={rr} />
+							))}
+							<ellipse class="ball-shine" cx={BALL_SHINE.cx} cy={BALL_SHINE.cy} rx={BALL_SHINE.rx} ry={BALL_SHINE.ry} transform={`rotate(${BALL_SHINE.rot} ${BALL_SHINE.cx} ${BALL_SHINE.cy})`} />
+						</g>
+					))(p.palms[p.heldHand], p.heldHand === 'left' ? p.hand2! : p.hand, p.heldR)}
 				</g>
 				<circle class="halo" cx={p.x} cy={p.y} r={playerR - HALO_R} />
 				{/* 丸の中はつや（左上が明るいグラデーション。上の defs）。グラデーションが使えないときは、今までの色で塗る */}
@@ -475,13 +501,29 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 			<g class:list={['cone', { on: !animated && c.hitAt !== undefined }]} data-cone-hit={c.hitAt !== undefined ? '' : undefined} data-at={c.hitAt}>
 				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />
 				{((g) => (
-					<>
+					<g class="cone-shape">
 						{/* つや: 左上が明るく右下が少し暗いグラデーション（図ごとに id を分ける）と、白い光の筋。当たった瞬間は、同じ形を光の色で重ねて光らせる */}
 						<path class="cone-body" d={g.body} fill={`url(#${uid}-cone)`} />
 						<path class="cone-shine" d={g.shine} stroke-width={g.shineW} />
 						<path class="cone-flash" d={g.body} />
-					</>
+					</g>
 				))(coneGeom(c.pt))}
+				{/* 球が当たったコーンの「はじける」印（書き手の指摘 2026-12-01: 当たったことが分かる印を目立たせる）: コーンの色の輪が2つ広がって消え、
+				    まわりに光の筋が8本はじける。弾む輪（黄色い細い輪）やミスの「×」（赤）と見分けられるよう、コーンのオレンジと光の色で描く。止まった図では光の筋だけを残す */}
+				{c.hitAt !== undefined &&
+					((r) => (
+						<g class="cone-burst">
+							<circle class="cone-ring" cx={c.pt[0]} cy={c.pt[1]} r={r2(r)} />
+							<circle class="cone-ring cone-ring2" cx={c.pt[0]} cy={c.pt[1]} r={r2(r)} />
+							<g class="cone-rays">
+								{Array.from({ length: 8 }, (_, k) => {
+									const a = (k * Math.PI) / 4 + Math.PI / 8;
+									const [ca, sa] = [Math.cos(a), Math.sin(a)];
+									return <line x1={r2(c.pt[0] + ca * r * 1.25)} y1={r2(c.pt[1] + sa * r * 1.25)} x2={r2(c.pt[0] + ca * r * 2.1)} y2={r2(c.pt[1] + sa * r * 2.1)} />;
+								})}
+							</g>
+						</g>
+					))(CONE.size * coneK * 1.15)}
 			</g>
 		))
 	}
@@ -596,14 +638,8 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 					// 決めのポーズ（keyPoses）がある打ち方は、決めのポーズで描く。アニメーションでは、この入力でポーズを組み立て直す
 					// この手で打つ球の飛び出す向き（横から見た図の上下の角度。度、上が +）: 高さの列の最初の2つと、線の奥行きの長さから
 					const own = lines.find((l) => l.type !== 'move' && l.from === p.id && l.type === p.sideType && l.heights);
-					const launch = (() => {
-						if (!own?.heights) return undefined;
-						const hs = own.heights.split(',').map(Number);
-						const ns = own.d.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-						if (hs.length < 2 || ns.length < 4) return undefined;
-						const dy = Math.abs(ns[ns.length - 1] - ns[1]) / (hs.length - 1);
-						return (Math.atan2(hs[1] - hs[0], dy || 1e-6) * 180) / Math.PI;
-					})();
+					// この手で打たない人は、Court.astro が決めた向き（sideLaunch。キッチンの中で打つ人が受ける手は、次に打つ球の向き）
+					const launch = own ? launchOf(own) : p.sideLaunch;
 					const poseInput = {
 						launch,
 						x0: side.x0,
@@ -632,11 +668,16 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 						if (miss > 0.5) console.warn(`[図の確かめ] ${Astro.url.pathname} ${p.id}（${p.sideType}）: 打つ瞬間の面が球から ${miss.toFixed(1)}ft 離れている`);
 					}
 					const [ax1, ay1, ax2, ay2] = fig.upperArm;
+					// 両手でパドルを持つ人の左腕（lib/arm-shape.ts の leftArm。アニメーションでは syncArm が毎コマ描き直す）。
+					// 左肩は右肩より約10cm 後ろに見える（上体を左へひねるため。LEFT_SHOULDER_BACK_FT）
+					const shift2: Point = [0, -(p.y < COURT.net ? 1 : -1) * LEFT_SHOULDER_BACK_FT * side.k];
+					const arm2 = p.twoHand === undefined ? undefined : leftArm([ax1, ay1], [ax2, ay2], [fig.forearm[2], fig.forearm[3]], [fig.grip[2], fig.grip[3]], shift2);
 					const [fx1, fy1, fx2, fy2] = fig.forearm;
 					const [nx1, ny1, nx2, ny2] = fig.neck;
 					const [gx1, gy1, gx2, gy2] = fig.grip;
 					const [px1, py1, px2, py2] = fig.face;
 					return (
+						<>
 						<g class:list={['side-person', `role-${p.role}`, { bare: p.paddle === 'none' }]} data-bare={p.paddle === 'none' ? '' : undefined} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
 							{/* スニーカー、足（足首〜ひざ〜股関節）、胴、首、頭、腕（肩〜ひじ〜手）、パドル */}
 							{/* 奥の足（走る・踏み込むときだけ手前の足と離れて見える） */}
@@ -649,6 +690,14 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 							<path class="side-neck-shape" d={fig.neckShape} />
 							<path class="side-head" d={fig.headShape} />
 							<path class="side-hair" d={fig.hair} />
+							{/* 両手でパドルを持つ人の左腕: 右腕の奥に描く（左手は右手の上に描く） */}
+							{arm2 && (
+								<g class="side-arm2" opacity={p.twoHand ? 1 : 0} data-shift={shift2.join(',')}>
+									<path class="side-upperarm2-shape" data-w1={fig.widths.arm.shoulder} data-w2={fig.widths.arm.elbowUpper} d={taper(...arm2.shoulder, ...arm2.elbow, fig.widths.arm.shoulder, fig.widths.arm.elbowUpper)} />
+									<path class="side-forearm2-shape" data-w1={fig.widths.arm.elbowFore} data-w2={fig.widths.arm.wrist} d={taper(...arm2.elbow, ...arm2.hand, fig.widths.arm.elbowFore, fig.widths.arm.wrist)} />
+									<circle class="side-elbow2" cx={arm2.elbow[0]} cy={arm2.elbow[1]} r={fig.widths.arm.elbowFore / 2} />
+								</g>
+							)}
 							{/* 腕: 線（.side-upperarm・.side-arm）は位置のデータだけ持ち、見える形は太さが変わる台形（lib/arm-shape.ts） */}
 							<line class="side-upperarm" x1={ax1} y1={ay1} x2={ax2} y2={ay2} />
 							<line class="side-arm" x1={fx1} y1={fy1} x2={fx2} y2={fy2} />
@@ -659,7 +708,14 @@ const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 
 							<line class="side-grip" stroke-width={fig.widths.grip} x1={gx1} y1={gy1} x2={gx2} y2={gy2} />
 							<line class="side-paddle" stroke-width={fig.widths.face} x1={px1} y1={py1} x2={px2} y2={py2} />
 							<circle class="side-hand" cx={fig.hand.cx} cy={fig.hand.cy} r={fig.hand.r} />
+							{arm2 && <circle class="side-hand2" cx={arm2.hand[0]} cy={arm2.hand[1]} r={fig.hand.r} opacity={p.twoHand ? 1 : 0} />}
 						</g>
+						{/* 両手に球を持つ人の、投げない手の球: 横から見ると両手が重なるので、手のひらの球の所から体の側へ TWO_BALL.sideBack ずらして描く。
+						    人のまとまりは薄く描くので、球はその外（すぐ後ろ）に置き、ほかのボールと同じ濃さにする（court-anim.ts の syncHeld が毎コマ、前の人の手のひらに合わせる） */}
+						{p.heldHand && ((dy: number) => (
+							<circle class="side-held-ball" r={SIDE_BALL_R} stroke-width={r2(SIDE_BALL_R * SIDE_BALL_EDGE)} cx={r2((px1 + px2) / 2)} cy={r2((py1 + py2) / 2 + dy)} data-dy={r2(dy)} fill={`url(#${uid}-sball) #facc15`} />
+						))(Math.sign(p.y - poseInput.faceY) * TWO_BALL.sideBack)}
+						</>
 					);
 				})}
 				<path class="side-trace" d="" />

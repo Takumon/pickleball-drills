@@ -171,6 +171,10 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 	// 前腕で前へ押し出す。パドルの先は前上 75°（面は 15° かぶせる）。フォアの 80° より少し寝かせて、手首の掌屈を小さくする
 	// （構えの形で掌屈 約75°。フォアは約78°）。75° より寝かせると、面が球の飛ぶ向き（gam002 のもしもの場面は前上 6°）から 25° 外れる
 	'punch:bh': { paddleTip: 75, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
+	// ダブルバックハンド: 決めのポーズ（config/court.ts の keyPoses.doubleBackhand）で描く。ここは決めのポーズを使えないとき（腰より低い球）の構えで、
+	// バックのパンチと同じく体の正面でパドルを立てる
+	doubleBackhand: { paddleTip: 80, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
+	'doubleBackhand:bh': { paddleTip: 80, reach: -0.5, elbowFront: 0.05, tilt: VOLLEY_TILT },
 	// フリック: ひじを軸に前腕を回すので、ひじは体の前で直角近くに曲げ、手は伸ばしきらない。少し低く構える。
 	// バックはひじを手首より高く上げる（elbowHigh: ひじを、肩と手を結ぶ線より上の側に曲げる）
 	// 打点は遠く（書き手の指摘）: 上体を前に倒し、手を前へ伸ばす。顔は前へ向けたまま、あごを引く（頭の傾きの規則）
@@ -185,7 +189,7 @@ const STANCE_BY_SHOT: Record<string, Partial<typeof STANCE>> = {
 };
 
 /** ボレー（弾む前に打つ）打ち方。キッチンの中から打てない */
-const VOLLEYS = new Set(['punch', 'block', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
+const VOLLEYS = new Set(['punch', 'block', 'doubleBackhand', 'volley', 'roll', 'volleyDink', 'volleyTrap', 'smash']);
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 /** 見ている人のほうへ tilt（度）傾けたパドルが、横から見て縮んで見える割合 */
@@ -279,6 +283,11 @@ export interface SideFigure {
 	bodyBack: number;
 	/** パドルの面の真ん中の高さ（ft） */
 	faceH: number;
+	/**
+	 * この形の関節の角度（決めのポーズと同じ測り方。PoseAngles）。手の位置から組み立てた形（angles なし）でも、同じ体の前後の位置（bodyBack）と
+	 * 一緒に渡せば同じ形になる。キッチンの中で打つ人の打つ動き（court-anim.ts の poseRig）が、止まった形を打つ瞬間のポーズにするのに使う
+	 */
+	angles: PoseAngles;
 }
 
 /** 点をなめらかな閉じた曲線でつなぐ（Catmull-Rom 曲線を3次ベジェにする。角ばって見えないように） */
@@ -331,7 +340,7 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 		const shoulderJoint: P = { h: shoulder.h, d: shoulder.d + 0.01 * H };
 		const neckBase = up((NECK_BASE - LEVEL.hip) * H, hip);
 		const chin = up((LEVEL.chin - LEVEL.hip) * H, hip);
-		return { knee, hip, shoulderTop, shoulderJoint, neckBase, chin, t };
+		return { knee, hip, shoulderTop, shoulderJoint, neckBase, chin, t, kneeDeg, leanDeg };
 	};
 	// パドルの向き（書き手と決めた規則）: 腰より下では腕の延長（肩からボールへの向き）でヘッドが下がり、
 	// 腰より上では高くなるほどヘッドが上を向き、肩より上ではほぼ真上（少しだけ前）になる（solve の gripAt）
@@ -634,7 +643,25 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	].map(([d, h]) => [d * fl, h * fl]) as [number, number][];
 
 	const line = (a: P, b: P): [number, number, number, number] => [...at(a), ...at(b)];
+	// 関節の角度（PoseAngles と同じ向き: 真下から前へ回る角度）
+	const dirDeg = (vh: number, vd: number) => (Math.atan2(vd, -vh) * 180) / Math.PI;
+	const wrapDeg = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
+	const shoulderDeg = dirDeg(elbow.h - sj.h, elbow.d - sj.d);
+	const foreDeg = dirDeg(hand.h - elbow.h, hand.d - elbow.d);
+	const uDeg = dirDeg(u.h, u.d);
+	const angles: PoseAngles = o.angles
+		? { ...o.angles }
+		: {
+				knee: p.kneeDeg,
+				lean: p.leanDeg,
+				shoulder: shoulderDeg,
+				elbow: wrapDeg(foreDeg - shoulderDeg),
+				paddle: wrapDeg(uDeg - foreDeg),
+				// 傾けたパドル（tilt）は、絵の面の中の向きを across で持つ（angles で組み立てるときは across の向きで描く）
+				...(tiltDeg !== undefined ? { across: uDeg, tilt: tiltDeg } : acrossDeg !== undefined ? { across: acrossDeg } : {}),
+			};
 	return {
+		angles,
 		// 靴は足首の下に置く（足首が上がれば靴も上がる）
 		shoe: sneaker.map(([d, h]) => at({ h: h + nearLeg.an.h - ankle.h, d: d + nearLeg.an.d }).join(',')).join(' '),
 		shoe2: sneaker.map(([d, h]) => at({ h: h + farLeg.an.h - ankle.h, d: d + farLeg.an.d }).join(',')).join(' '),
@@ -685,6 +712,13 @@ export const homePositions: Record<HomeZone, { label: string; height: string; po
 	// 面の真ん中は約 2.35ft（約70cm、太もも）。ひざを深めに曲げ、パドルの先は前
 	baseline: { label: 'ベースラインの後ろ', height: '太ももの高さ', pose: { knee: 50, lean: 22, shoulder: 8, elbow: 40, paddle: 45 } },
 };
+/**
+ * キッチンの中で打つ人（書き手の指示 2026-12-01）: キッチンラインよりネット側（立ち位置の深さなら inKitchen・netSide。x・y で書いた人は
+ * ネットからの距離で決める）に立ち、パドルを持つ人。打っていない間もホームポジションへ戻らず、次に打つ（または直前に打った）打ち方の構えのまま待ち、
+ * 腕を大きく振らずに下半身で打つ（config/court.ts の KITCHEN_SWING）。データには書かず、立ち位置で決める。
+ * 素手の人（手で投げる・受ける）と、キッチンライン（kitchen）より後ろの人は今までどおり
+ */
+export const holdsShotStance = (o: { y: number; bare?: boolean }) => !o.bare && Math.abs(o.y - COURT.net) < COURT.kitchen;
 /** 立ち位置の深さの名前（DEPTHS）ごとの、ホームポジションの場所 */
 export const HOME_ZONE_OF_DEPTH: Record<Depth, HomeZone> = {
 	netSide: 'kitchen',

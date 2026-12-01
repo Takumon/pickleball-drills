@@ -843,11 +843,13 @@
 	stroke-linejoin: round;
 	opacity: 0;
 	transform: translateY(0.8px);
-	transition: opacity 0.35s ease-out, transform 0.35s ease-out;
+	/* 消えるとき（「得点」は次の手へ移る前に消す）は 0.2s、出るときは 0.35s。scripts/court-anim.ts の POINT_HOLD の out（250ms）より短くし、消え終わってから次の手へ移る */
+	transition: opacity 0.2s ease-in, transform 0.2s ease-in;
 }
 .court .end-label.on {
 	opacity: 1;
 	transform: translateY(0);
+	transition: opacity 0.35s ease-out, transform 0.35s ease-out;
 }
 
 /* ゲーム形式: 勝ちの点に届いたときの「〇 の勝ち」。コートの真ん中に、少し大きくなりながらポンと出る */

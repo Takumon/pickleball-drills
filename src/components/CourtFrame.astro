@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
+import { CONE, COURT, TOP_BALL_R, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
 import { sideFigure } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, launchOf, sideKeyPose } from '../lib/side-render';
@@ -223,9 +223,10 @@ const luminance = (hex: string) => {
 const isLightFill = (hex: string) => 1.05 / (luminance(hex) + 0.05) < GLOSS_LIGHT_CONTRAST;
 const fillOf = (role: string) => PERSON_FILL[role === 'practice' ? 'practice' : 'other'];
 /**
- * トラップの間の「トラップ」と、手で投げる球を受けた人の「受ける」の置き場所（書き手の指摘 2026-12-02: vly010 で「トラップ」が人の丸に隠れた）。
- * まず今までの所（at からコートの真ん中の側へ off 横）に置き、文字の箱がどの人の丸にも重ならず、上から見た図の中に収まればそのまま使う。
- * 重なる・はみ出すときは、近い所から順に探して、人の丸に重ならず図に収まる所へ動かす。ネットの側（2人のあいだ。打球の線が通る）へ動かす分は
+ * トラップの間の「トラップ」と、手で投げる球を受けた人の「受ける」の置き場所（書き手の指摘 2026-12-02: vly010 で「トラップ」が人の丸に隠れた。
+ * そのあと、B のパドルの所にある球にも「ト」が隠れた。球は文字より上に描かれる）。
+ * まず今までの所（at からコートの真ん中の側へ off 横）に置き、文字の箱がどの人の丸にも、その瞬間の球（avoid の丸）とパドル（avoid の線）にも
+ * 重ならず、上から見た図の中に収まればそのまま使う。重なる・はみ出すときは、近い所から順に探して、重ならず図に収まる所へ動かす。ネットの側（2人のあいだ。打球の線が通る）へ動かす分は
  * 3倍の遠さに数え、人の後ろや横を先に選ぶ。線の名前とも重ならない所があればそこを選ぶ。
  * 文字の箱の大きさは styles/court.css の .trap-label（1文字 LABEL_FS 四方）と、出るときに上へ跳ねる分（LABEL_HOP。label-hop）
  */
@@ -234,12 +235,44 @@ const LABEL_HOP = 0.5;
 /** 線の名前の文字の大きさ（styles/court.css の .court .shot-label） */
 const SHOT_LABEL_FS = 1.7;
 const courtRight = side ? side.x0 - 0.9 : vbX + vbW;
-function sideLabelAt(at: Point, text: string, off: number, facing?: string): Point {
+type LabelAvoid = { circles: { c: Point; r: number }[]; segs: { a: Point; b: Point; w: number }[] };
+/** 上から見た図の、高さ h（ft）の球の半径（court-anim.ts と同じ決まり。config/court.ts の TOP_BALL_R） */
+const topBallR = (h: number) => Math.min(TOP_BALL_R.max, TOP_BALL_R.ground + TOP_BALL_R.perFt * h);
+/** トラップで球がポンと上がる高さ（ft。court-anim.ts の TRAP_POP_FT） */
+const TRAP_POP_FT = 0.8;
+/** 受けた球が止まる所とパドルの面の真ん中の差（ft。Court.astro の inset.paddle）。トラップの間、球はここからパドルへ寄る */
+const TRAP_ARRIVE_FT = 0.45;
+/** トラップする人の、その瞬間の球とパドル（文字を重ねない物） */
+function trapAvoid(l: Line): LabelAvoid {
+	const f = typeof l.from === 'string' ? figures.find((g) => g.id === l.from) : undefined;
+	const r = topBallR((l.preFromH ?? 0) + TRAP_POP_FT) + TRAP_ARRIVE_FT;
+	return {
+		circles: l.pre ? [{ c: l.pre, r }] : [],
+		segs: f && f.paddle !== 'none' ? [{ a: f.hand, b: f.tip, w: PADDLE_W }] : [],
+	};
+}
+/** 受けた球を手に乗せて運ぶ人の、手の球（文字を重ねない物）。球は腰の高さで両手に乗る */
+function carryAvoid(l: Line): LabelAvoid {
+	const f = typeof l.from === 'string' ? figures.find((g) => g.id === l.from) : undefined;
+	const r = topBallR(WAIST_H_FT);
+	return { circles: f ? [f.hand, ...(f.hand2 ? [f.hand2] : [])].map((c) => ({ c, r })) : [], segs: [] };
+}
+/** 上から見た図のパドルの線の太さ（styles/court.css の .court .player .paddle） */
+const PADDLE_W = 0.45;
+/** 手で投げる・受ける高さ（ft。config/court.ts の heightLevels.waist） */
+const WAIST_H_FT = 3.2;
+function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoid: LabelAvoid = { circles: [], segs: [] }): Point {
 	const hw = (text.length * LABEL_FS) / 2;
 	const hh = LABEL_FS / 2;
 	const boxOf = ([x, y]: Point) => ({ x1: x - hw, x2: x + hw, y1: y - hh - LABEL_HOP, y2: y + hh });
+	/** 点から文字の箱までの距離（箱の中なら 0） */
+	const gap = (b: ReturnType<typeof boxOf>, [px, py]: Point) => Math.hypot(px - Math.max(b.x1, Math.min(px, b.x2)), py - Math.max(b.y1, Math.min(py, b.y2)));
 	const hitsPerson = (b: ReturnType<typeof boxOf>) =>
-		figures.some((f) => Math.hypot(f.x - Math.max(b.x1, Math.min(f.x, b.x2)), f.y - Math.max(b.y1, Math.min(f.y, b.y2))) < playerR + 0.1);
+		figures.some((f) => gap(b, [f.x, f.y]) < playerR + 0.1) ||
+		avoid.circles.some(({ c, r }) => gap(b, c) < r + 0.1) ||
+		avoid.segs.some(({ a, b: e, w }) =>
+			Array.from({ length: 11 }, (_, i) => [a[0] + ((e[0] - a[0]) * i) / 10, a[1] + ((e[1] - a[1]) * i) / 10] as Point).some((q) => gap(b, q) < w / 2 + 0.1),
+		);
 	const inside = (b: ReturnType<typeof boxOf>) => b.x1 >= vbX + 0.2 && b.x2 <= courtRight - 0.2 && b.y1 >= vbY + 0.2 && b.y2 <= vbY + vbH - 0.2;
 	const shotBoxes = lines
 		.filter((l) => l.label)
@@ -587,7 +620,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string): Poi
 						<text class="trap-label" x={at[0]} y={at[1]} data-trap-label>
 							トラップ
 						</text>
-					))(sideLabelAt(l.pre, 'トラップ', 2.6, figures.find((f) => f.id === l.from)?.facing)),
+					))(sideLabelAt(l.pre, 'トラップ', 2.6, figures.find((f) => f.id === l.from)?.facing, trapAvoid(l))),
 			)
 	}
 	{
@@ -601,7 +634,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string): Poi
 						<text class="trap-label" x={at[0]} y={at[1]} data-carry-label>
 							受ける
 						</text>
-					))(sideLabelAt(l.carryAt, '受ける', 3.6, figures.find((f) => f.id === l.from)?.facing)),
+					))(sideLabelAt(l.carryAt, '受ける', 3.6, figures.find((f) => f.id === l.from)?.facing, carryAvoid(l))),
 			)
 	}
 	{

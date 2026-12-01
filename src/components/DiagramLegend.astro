@@ -11,7 +11,7 @@ import LegendExample from './LegendExample.astro';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
 
-const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'doubleBackhand', 'drive', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'move'];
+const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'doubleBackhand', 'drive', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'tossOver', 'move'];
 /** 線の形と太さ（styles/court.css の .t-* と合わせる） */
 const style: Record<ShotType, string> = {
 	speedup: '実線',
@@ -38,6 +38,7 @@ const style: Record<ShotType, string> = {
 	drop: '点線',
 	lob: '破線',
 	toss: '一点鎖線',
+	tossOver: '一点鎖線',
 	move: '灰色の点線',
 };
 const width: Record<ShotType, string> = {
@@ -65,6 +66,7 @@ const width: Record<ShotType, string> = {
 	rollDink: '細い',
 	drop: '細い',
 	toss: '細い',
+	tossOver: '細い',
 	move: '細い',
 };
 const isSub = (t: ShotType) => t === 'move';

@@ -469,7 +469,8 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	const catchPose = (poses as { catch?: PoseAngles }).catch;
 	const order = [poses.contact, poses.back, poses.finish, poses.ready, ...(catchPose ? [catchPose] : [])];
 	// 素手の人の左腕（.arm2）も、右腕と同じだけ手の先を動かす
-	const arm2 = arm.parentElement?.querySelector<SVGLineElement>('.arm2') ?? undefined;
+	// 片手で投げ下ろす球（tossOver）は右手だけで投げるので、左腕は動かさない
+	const arm2 = ball.dataset.type === 'tossOver' ? undefined : (arm.parentElement?.querySelector<SVGLineElement>('.arm2') ?? undefined);
 	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= el.getAttribute(a) ?? '0';
 	// 最後に描いた形の、面の真ん中（素手なら手のひらに乗った球の真ん中）。横から見た図の座標（運ぶ球を手に乗せて描くのに使う）
 	let lastFig: SideFigure = contactFig;

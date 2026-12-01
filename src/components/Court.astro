@@ -25,6 +25,7 @@ import {
 	coneTriangle,
 	TWO_BALL,
 	TOP_BALL_R,
+	BARE_SHOTS,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -71,6 +72,11 @@ type Shot = Diagram['shots'][number];
  * 上から見た図では両手を離して、手のひらに1つずつ球を乗せる。投げる手のコマでは、打球の線はその手の球から出る
  */
 const twoBallIds = new Set(diagram.shots.flatMap((s) => (s.type === 'toss' && s.hand && typeof s.from === 'string' ? [s.from] : [])));
+/**
+ * 片手で投げ下ろす人（書き手の指示 2026-12-01。dnk009）: 片手で投げ下ろす球（tossOver。データでは toss に throw: overhand）を投げる素手の人。
+ * 上から見た図では、どのコマも右手を右肩の上へ上げて球を持つ形にし、左手は体の左前へ下ろす（片手で投げると分かるように）。打球の線は右手の球から出る
+ */
+const overIds = new Set(diagram.shots.flatMap((s) => (s.type === 'tossOver' && typeof s.from === 'string' ? [s.from] : [])));
 
 /** 人の体・腕・パドルの位置を計算する（上から見た図。右利きなら本人から見て右手にパドル） */
 function figureOf(p: Player, pos: Point) {
@@ -102,7 +108,10 @@ function figureOf(p: Player, pos: Point) {
 		// 両手を体の前の少し左（前足の前）で重ねる。左手（hand2）は右手のすぐ上（パドルの側）を握る。打点は片手のバックより体に近い
 		// （伸ばすバックほど左へ伸ばさない）。パドルの先は左斜め前
 		bhDouble: { shoulder: [0.8, 0.6], hand: [-0.35, 1.85], tip: [-0.95, 2.45], shoulder2: [-0.8, 0.35], hand2: [-0.53, 2.03] },
-	}[p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle === 'bh' && p.bhForm === 'double' ? 'bhDouble' : p.paddle] as { shoulder: number[]; hand: number[]; tip: number[]; shoulder2?: number[]; hand2?: number[] };
+		// 片手で投げ下ろす人（overIds）: 右手は右肩の少し外の前（振りかぶって肩の上に上げた手を、上から見た所）。球は手と tip の真ん中。
+		// 左手は体の左前へ下ろす（右手と左右対称にしない）
+		noneOver: { shoulder: [0.9, 0.5], hand: [1.3, 1.05], tip: [1.3, 1.65], shoulder2: [-0.9, 0.5], hand2: [-1.0, 1.45] },
+	}[p.paddle === 'none' && overIds.has(p.id) ? 'noneOver' : p.paddle === 'bh' && p.bhForm === 'front' ? 'bhFront' : p.paddle === 'bh' && p.bhForm === 'double' ? 'bhDouble' : p.paddle] as { shoulder: number[]; hand: number[]; tip: number[]; shoulder2?: number[]; hand2?: number[] };
 	const shoulder = at(pose.shoulder[0], pose.shoulder[1]);
 	// 素手の人と両手のバックの人の左腕（左肩から左手まで）。素手は右腕と左右対称、両手のバックは pose の shoulder2・hand2
 	const shoulder2: Point | undefined = pose.shoulder2 ? at(pose.shoulder2[0], pose.shoulder2[1]) : p.paddle === 'none' ? at(-pose.shoulder[0], pose.shoulder[1]) : undefined;
@@ -269,7 +278,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
 	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
 	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
-	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (s.type === 'toss' ? '球出し（手投げ）' : `球出し（${name}）`) : name));
+	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
 	const bounces = bouncesOf(s, b.anchor, pointAt, receiver?.y);
 	// ネットを越える位置（線の長さに対する割合）。越えなければ undefined
@@ -380,9 +389,11 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number): ((t: numb
 	// 柔らかく落とす弧（ディンクの仲間）: 打つ人の側で山（p）になり、ネットの白帯より SOFT_ARC.netClearFt 上を通って、
 	// ネットを越えたら下がっていく（ネットぎりぎりは通さない。相手が打つところで低ければよい。書き手の指摘）。
 	// 山の前後は放物線の半分ずつで、山で傾きが0になる。山の位置 tp は、ネットの上でちょうど決めた高さになる所にする
-	const soft = !s.fall && (SOFT_ARC.types as string[]).includes(baseShot(s.type));
+	// 片手で投げ下ろす球（tossOver）は、書かなくても投げ下ろす弧（fall）
+	const fall = s.fall || s.type === 'tossOver';
+	const soft = !fall && (SOFT_ARC.types as string[]).includes(baseShot(s.type));
 	const arc = (ha: number, hb: number, p: number, netU?: number) => {
-		if (!soft || p <= Math.max(ha, hb)) return hop(ha, hb, p, netU, s.fall);
+		if (!soft || p <= Math.max(ha, hb)) return hop(ha, hb, p, netU, fall);
 		let tp = 0.45;
 		// 浮いた球（山をディンクの山より高く指定した球）は、ネットの上で山になる。ネットの上で決めた低さまで下げると、
 		// 打つ人の側で大きく上がって下がる、ありえない弧になる（書き手の指摘「ディンクの軌道が変」2026-11-28）
@@ -778,8 +789,8 @@ const panels = groups.map((g) => {
 		fresh: freshShots.has(s),
 		// 手で投げる球（toss）: 投げる手の初めに、球を手に乗せたまま、受ける形から引き切りへ下がってから投げる（court-anim.ts の運ぶ球）。
 		// catch は前の手で受けた球（受けた勢いを下半身で吸収する。図に「受ける」と出す）、new は新しい球（球出し・点が決まったあと）
-		carry: s.type === 'toss' ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
-		carryAt: s.type === 'toss' && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
+		carry: BARE_SHOTS.has(s.type) ? (s.feed || freshShots.has(s) ? ('new' as const) : ('catch' as const)) : undefined,
+		carryAt: BARE_SHOTS.has(s.type) && typeof s.from === 'string' ? ((f) => (f ? ([f.x, f.y] as Point) : undefined))(byId.get(s.from)) : undefined,
 		// ミスで点が決まったとき（miss と point。gam001）も、点を取った人のネット側に「得点」を出す（書き手が決めた 2026-12-01）。
 		// 球の数で失敗を決めるドリル（failAt）のミスは「残りNつ」を出すので、「得点」は出さない
 		pointAt: m && diagram.failAt !== undefined ? undefined : scorerOf(s, line.d),

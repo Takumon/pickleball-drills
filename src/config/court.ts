@@ -190,6 +190,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	return: 'fast',
 	// 手で投げる球（toss）: 山なりにゆっくり飛ぶ柔らかい球
 	toss: 'soft',
+	// 片手で投げ下ろす球（tossOver）: 手で投げる球より速いが、30km/h なので soft
+	tossOver: 'soft',
 };
 /**
  * バックハンドで打つのを基本にする打ち方（打ち方で決まるバック）。この打ち方を打つ人は受ける手も含めてバックの構えで描く
@@ -246,6 +248,7 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 	return: 'reach',
 	// 手で投げる球（toss）は素手で投げるので、バックの構えにはならない（Court.astro の paddleOf は素手の人の構えを変えない）
 	toss: 'front',
+	tossOver: 'front',
 };
 /**
  * 両手でパドルを持つ打ち方（書き手 2026-12-01: ダブルバックハンド）。横から見た図に左腕を足して描く（lib/arm-shape.ts の syncLeftArm）。
@@ -253,7 +256,7 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
  */
 export const TWO_HAND_SHOTS: ReadonlySet<string> = new Set(['doubleBackhand']);
 /** 素手で投げる打ち方（パドルを持たない人 paddle: none だけが投げる。図の見方のカードも素手で描く） */
-export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss']);
+export const BARE_SHOTS: ReadonlySet<string> = new Set(['toss', 'tossOver']);
 /**
  * 両手に1つずつ球を持つ人（手投げに hand を書いた素手の人。書き手の指示 2026-12-01。vly009）の形。
  * handX・handF: 上から見た図の手の位置（体の中心から左右へ handX、前へ handF。人の大きさ FIG に対する割合）。2つの球が重ならないよう、両手を離す。
@@ -367,6 +370,9 @@ export const shotLabels = {
 	// 手で投げる（書き手 2026-12-01: リセットキャッチボール。rst001）: パドルを持たない人（paddle: none）が、両手を水をすくう形にして
 	// 球を乗せ、下半身の動きで下から前上へふわっと投げる。受ける人は下半身を落として、両手で勢いを吸収して受ける
 	toss: '手で投げる',
+	// 片手で投げ下ろす（書き手の指示 2026-12-01。dnk009 の球出し）: 右手に球を持ち、肩の上へ振りかぶって、上から相手の足元へ勢いよく投げ下ろす。
+	// データでは toss に throw: overhand と書く（content.config.ts がこの打ち方に直す）
+	tossOver: '片手で投げ下ろす',
 	move: '人の動き',
 } as const;
 export type ShotType = keyof typeof shotLabels;
@@ -411,6 +417,7 @@ export const shotCurve: Record<ShotType, number> = {
 	punch: 0,
 	doubleBackhand: 0,
 	toss: 0,
+	tossOver: 0,
 	move: 0,
 };
 
@@ -448,6 +455,8 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	dink: 25,
 	// 手で投げる球: キッチンの中どうし（約3.4m）を、山なりにふわっと投げる（実際の空を飛ぶ時間 約0.8秒から）
 	toss: 12,
+	// 片手で投げ下ろす球: ふわっとさせず、上から足元へ勢いよく（ボレーやロブと同じくらい）
+	tossOver: 30,
 	move: 12,
 };
 /** アニメーションをどれだけゆっくり再生するか（実際の何倍の時間をかけるか） */
@@ -585,6 +594,8 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	// 手で投げる球（書き手 2026-12-01）: 腰の高さで手から離れ、ネットの上を余裕を持って越える山なり（白帯から上）で、相手の腰の高さで受ける
 	// （受ける高さは受けた人が次に打つ球の打点なので、キャッチボールでは投げる高さと同じ）
 	toss: { hit: 'waist', peak: 'shoulder' },
+	// 片手で投げ下ろす球: 頭の高さで手から離れ、上がらずに弧を描いて相手の足元へ落ちる（Court.astro の heightFn は fall と同じ弧にする）
+	tossOver: { hit: 'head', peak: 'head' },
 };
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
@@ -869,6 +880,8 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	return: { back: [-0.3, -0.8], follow: [1.4, 2.0], turn: [-30, 60], note: 'テイクバックは腰の横まで小さく、後ろから前へ動きながら、体の前の太ももの高さで打つ。フォロースルーは前へ大きく、腕を目標へ伸ばす' },
 	// 手で投げる（素手。動きは決めのポーズ keyPoses.toss で動かす。ここは「図の見方」の説明の文と、決めのポーズが使えないときの手の位置の振り）
 	toss: { back: [-1.2, -0.3], follow: [1.3, 0.6], turn: [0, 0], straight: true, note: '両手を水をすくう形にして球を乗せる。ひざを曲げて腰を落とした所から、ひざを伸ばしながら両手で下から前上へふわっと送り出す。腕では振らない' },
+	// 片手で投げ下ろす（素手。動きは決めのポーズ keyPoses.tossOver で動かす）
+	tossOver: { back: [1.5, -0.8], follow: [-2.2, 1.0], turn: [0, 0], straight: true, note: '右手に球を持ち、肩の上へ振りかぶる。ひじから前へ出し、頭の高さで手から離して、相手の足元へ上から勢いよく投げ下ろす' },
 };
 // トラップしてから打つ打ち方は、元の打ち方と同じ振り（説明だけ変える）
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) {
@@ -1031,6 +1044,21 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 88, lean: 32, shoulder: 18, elbow: 20, paddle: 125 },
 			contact: { knee: 35, lean: 14, shoulder: 50, elbow: 12, paddle: 70 },
 			finish: { knee: 10, lean: 5, shoulder: 92, elbow: 8, paddle: 45 },
+		},
+	},
+	// 片手で投げ下ろす（素手。書き手の指示 2026-12-01: dnk009 の球出しは、ふわっとではなく、片手で勢いよく）: 右腕だけで投げる。
+	// 受ける形（catch）: 新しい球を右手に持って、体の前で胸の高さに構えた形（投げる手の初めの形。手のひらは打つ瞬間の所へコードが合わせる）。
+	// 引き切り（back）: 上腕を肩の上へ上げ、ひじを曲げて球を頭の後ろへ引く（手のひらは上）。
+	// 打つ瞬間（back → contact）: ひじから前へ出し、腕を前上へ伸ばして、頭の高さで手から離す（手のひらは前）。
+	// 振り抜き（finish）: 腕を前下へ振り下ろし、上体を前へ倒す（手のひらは下）
+	tossOver: {
+		source: '',
+		poses: {
+			ready: { knee: 25, lean: 10, shoulder: 30, elbow: 90, paddle: 60 },
+			catch: { knee: 24, lean: 12, shoulder: 125, elbow: 25, paddle: -45 },
+			back: { knee: 22, lean: 0, shoulder: 165, elbow: 105, paddle: -70 },
+			contact: { knee: 28, lean: 16, shoulder: 125, elbow: 15, paddle: -60 },
+			finish: { knee: 32, lean: 24, shoulder: 45, elbow: 10, paddle: -40 },
 		},
 	},
 };

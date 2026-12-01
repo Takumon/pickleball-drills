@@ -245,7 +245,7 @@ const { slides } = Astro.props;
 <style>
 	/*
 	 * 帯はライト・ダークのどちらでも深い緑なので、中のコマのバーと点の目盛り（court.css が Starlight の色を使う）は、
-	 * いつもダークの色で描く。コマのバーの色（--step-fill など）は Starlight のアクセントの色から作るので、ここでダークの色を決め直す
+	 * いつもダークの色で描く。コマのバーの色（--step-fill など）は Starlight の色から作るので、ここでダークの色を決め直す
 	 */
 	.carousel {
 		--sl-color-white: #f4f1e6;
@@ -326,12 +326,15 @@ const { slides } = Astro.props;
 		font-weight: 700;
 		color: #f4f1e6;
 	}
-	/* 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	/*
+	 * 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、バーと図はカードの上（ドリル名のすぐ下）に寄せる。
+	 * 前はバーが図の下にあり、図をカードの残りの高さの真ん中に置いていた
+	 */
 	.slide-court {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
+		justify-content: flex-start;
 		margin: 0;
 	}
 	.slide-court :global(.court),
@@ -353,20 +356,22 @@ const { slides } = Astro.props;
 		margin-inline: 0;
 	}
 	/*
-	 * コマのバーは図の幅いっぱい（カードの幅）に伸ばす。行の左右は区間の余白（2px）の分だけ外へ出している（court.css）ので、
-	 * 左に寄せるとバーの両端が図の両端にそろう
+	 * コマのバーは図の幅いっぱい（カードの幅）に伸ばす。行の左右は区間の余白（1px）の分だけ外へ出すと、バーの両端が図の両端にそろう。
+	 * 色は生成りで、満ちた所は少し、空の所は大きく透かす
 	 */
 	.slide-court :global(.court .anim) {
-		--step-fill: #c6df4a;
+		--step-fill: rgba(244, 241, 230, 0.8);
 		--step-empty: rgba(244, 241, 230, 0.2);
-		--step-empty-on: rgba(244, 241, 230, 0.38);
+		--step-empty-on: rgba(244, 241, 230, 0.36);
+		/* キーボードで選んだときの枠は前と同じライム */
+		--step-focus: #c6df4a;
 		/* タップの印（court.css の .anim-tap）も、いつもダークの色（ライムの丸に濃い緑の印）にする */
 		--tap-fill: #c6df4a;
 		--tap-ink: #1b4a2f;
 	}
 	.slide-court :global(.court .anim-steps) {
-		max-width: none;
-		margin-inline: -2px;
+		width: calc(100% + 2px);
+		margin-inline: -1px;
 	}
 	/* 今が何枚目かの点（広い画面では、前へ・次へのボタンで左右をはさむ）。押しやすいよう、点のまわりも押せる大きさにする */
 	.nav {
@@ -450,8 +455,8 @@ const { slides } = Astro.props;
 			border: 1px solid rgba(244, 241, 230, 0.12);
 		}
 		/*
-		 * 並んだカードでコマのバーの高さがそろうよう、コマのバーはカードの下の端に置き、図はその上の残りの高さの真ん中に置く
-		 * （縦長の図と横長の図が隣り合うため）
+		 * 並んだカードでコマのバーの高さがそろうよう、コマのバーと図をカードの上に寄せる（縦長の図と横長の図が隣り合うため）。
+		 * 前はバーを図の下に置いていたので、バーをカードの下の端に置き、図をその上の残りの高さの真ん中に置いていた
 		 */
 		.slide-court,
 		.slide-court :global(.court),
@@ -461,7 +466,7 @@ const { slides } = Astro.props;
 			flex: 1;
 		}
 		.slide-court :global(.court .anim-stage) {
-			margin-block: auto;
+			margin-block: 0 auto;
 		}
 		/* 前へ・次へのボタン。点の左右に置く。端まで来たら薄くする */
 		.step {

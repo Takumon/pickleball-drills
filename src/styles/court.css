@@ -94,26 +94,35 @@
 }
 /*
  * コマのバー: 細い横長のバー1本を、手の数で区切った区間に分ける。番号は出さない（書き手の指摘 2026-11-30:
- * 何番目の手かを話すことはあまりないので、番号の丸はいらない。前はコマの番号①②③…）。図の操作はこれだけ。
+ * 何番目の手かを話すことはあまりないので、番号の丸はいらない。前はコマの番号①②③…）。
+ * - 図のすぐ上に置く（Instagram のストーリーズの形。書き手と決めた 2026-12-01）。手を送る・戻す操作は図のタップでもできるので、
+ *   バーは目立たなくてよい。前は図の下に太さ 6px のバーを置いていた。図の中の上端に重ねる案、下のまま細くする案とも見比べて決めた。
+ *   バーの要素は Court.astro で図の後ろにあり、ここで .anim を縦に並べて order で上へ出す。
  * - 再生中は、今の手の区間が左から右へ満ちていく（--p: 0〜1。court-anim.ts が毎コマ書く）。済んだ区間は満ちたまま、先の区間は薄い。
  *   繰り返しで最初の手に戻ると、全部空に戻る。
  * - 区間はボタン。押すとその手へ移り、そこから動き続ける。バーを指やマウスでなぞると、なぞった区間へ移る（court-anim.ts）。
- * - 見た目は細い（6px）が、押せる範囲は区間の幅いっぱい・高さ 32px にする（スマホの指で押しやすいように）。
- *   区間と区間のすき間（4px）も、両隣のボタンの余白なので、押せない所はない。
+ * - 線の太さは 2px、区間と区間のすき間は 2px、線と図の間は 6px。押せる範囲は区間の幅いっぱい・高さ 24px にする（スマホの指で押しやすいように）。
+ *   すき間も両隣のボタンの余白なので、押せない所はない。
  * - 横になぞる操作は、ページの縦のスクロールと分ける（touch-action: pan-y）。トップページのカルーセルでは、バーの上から横にめくれない。
- * - 幅は図の下の点の目盛り（.score-track）と同じく 22rem まで。行の左右は区間の余白（2px）の分だけ外へ出し、バーの端を図の端の基準にそろえる
- * - 色: 満ちた所はサイトのアクセント（ダークはライム、ライトは深い緑）、空の所は薄い灰色。今の手の空の所だけ少し濃くして、止まっていても今の手が分かるようにする
+ * - 幅は図の幅にそろえる。図の幅は本文の幅と、高さを 60vh まで（上の svg.court-svg）にしたときの幅の小さいほう
+ *   （--fig-ar は図の縦横比。Court.astro がバーに書く）。行の左右は区間の余白（1px）の分だけ外へ出し、線の両端を図の両端にそろえる
+ * - 色は目立たない灰色にする。満ちた所は濃い灰色、空の所は薄い灰色。今の手の空の所だけ少し濃くして、止まっていても今の手が分かるようにする。
+ *   トップページのカルーセルでは、背景がいつも濃い緑なので生成りにする（HeroCarousel.astro）
  */
 .court .anim {
-	--step-fill: var(--sl-color-accent);
+	display: flex;
+	flex-direction: column;
+	--step-fill: var(--sl-color-gray-3);
 	--step-empty: var(--sl-color-gray-5);
 	--step-empty-on: var(--sl-color-gray-4);
+	/* キーボードで選んだときの枠（区間と図）は、線の色とは別に、サイトのアクセントの色にする */
+	--step-focus: var(--sl-color-accent);
 }
 .court .anim-steps {
+	order: -1;
 	display: flex;
-	width: calc(100% + 4px);
-	max-width: calc(22rem + 4px);
-	margin: 0.25rem auto 0;
+	width: calc(min(100%, 60vh * var(--fig-ar, 100)) + 2px);
+	margin: 0 auto;
 	touch-action: pan-y;
 	user-select: none;
 	-webkit-user-select: none;
@@ -126,18 +135,18 @@
 	flex: 1 1 0;
 	min-width: 0;
 	display: flex;
-	align-items: center;
-	height: 2rem;
-	padding: 0 2px;
+	align-items: flex-end;
+	height: 1.5rem;
+	padding: 0 1px 6px;
 	border: 0;
-	border-radius: 0.4rem;
+	border-radius: 0.25rem;
 	background: none;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
 }
 .court .anim-step-bar {
 	flex: 1;
-	height: 6px;
+	height: 2px;
 	border-radius: 999px;
 	background: linear-gradient(to right, var(--step-fill) calc(var(--p, 0) * 100%), var(--step-empty) 0);
 }
@@ -150,115 +159,9 @@
 	}
 }
 .court .anim-step:focus-visible {
-	outline: 2px solid var(--step-fill);
+	outline: 2px solid var(--step-focus);
 	outline-offset: -2px;
 }
-
-/* ==== コマのバーの見比べ ここから（決まったら1案だけ残し、ここは消す） ==== */
-/*
- * 図のタップで手を送る・戻すようになったので、コマのバーを目立たなくする案を見比べる（書き手の提案 2026-12-01）。
- * 開発サーバーでだけ、画面の左下のセレクトボックスで切り替える（src/components/dev/StepbarSwitch.astro）。
- * 選んだ案は <html data-stepbar="a|b|c">。属性がないときは今のまま（上の 6px のバー、図の下）。
- * どの案でも、区間を押す・なぞるとその手へ移る操作は同じ（court-anim.ts は変えていない）。
- * A と C のバーの幅は図の幅にそろえる。図の幅は本文の幅と、高さを 60vh まで（上の svg.court-svg）にしたときの幅の小さいほう
- * （--fig-ar は図の縦横比。Court.astro がバーに書く）。トップのカルーセル（.slide-court）では図の幅はカードの幅と同じ
- */
-
-/* ---- 案A: 図のすぐ上に細い線（Instagram のストーリーズの形）。線 2px、区間のすき間 2px、押せる高さ 24px、線と図の間 6px。色は目立たない灰色 ---- */
-:root[data-stepbar='a'] .court .anim {
-	display: flex;
-	flex-direction: column;
-	--step-fill: var(--sl-color-gray-3);
-	--step-empty: var(--sl-color-gray-5);
-	--step-empty-on: var(--sl-color-gray-4);
-}
-:root[data-stepbar='a'] .court .anim-steps {
-	order: -1;
-	width: calc(min(100%, 60vh * var(--fig-ar, 100)) + 2px);
-	max-width: none;
-	margin: 0 auto;
-}
-:root[data-stepbar='a'] .court .anim-step {
-	align-items: flex-end;
-	height: 1.5rem;
-	padding: 0 1px 6px;
-	border-radius: 0.25rem;
-}
-:root[data-stepbar='a'] .court .anim-step-bar {
-	height: 2px;
-}
-/* 縦に並べると、点の目盛りが中身の幅まで縮むので、今までどおり 22rem まで広げる */
-:root[data-stepbar='a'] .court .score-track {
-	width: 100%;
-}
-/* カルーセルの背景はいつも濃い緑なので、ダークと同じ見え方の生成りの線にする */
-:root[data-stepbar='a'] .slide-court .court .anim {
-	display: flex;
-	flex-direction: column;
-	--step-fill: rgb(244 241 230 / 0.8);
-	--step-empty: rgb(244 241 230 / 0.2);
-	--step-empty-on: rgb(244 241 230 / 0.36);
-}
-:root[data-stepbar='a'] .slide-court .court .anim-steps {
-	width: calc(100% + 2px);
-	margin-inline: -1px;
-}
-/* 広い画面のカルーセルでは図をカードの縦の真ん中に置いているが、バーが上に来るので、図をバーのすぐ下（カードの上）に寄せる */
-:root[data-stepbar='a'] .slide-court .court .anim-stage {
-	margin-block: 0 auto;
-}
-
-/* ---- 案B: 今の場所（図の下）のまま、線だけ 3px に細くする。すき間 4px・押せる高さ 32px・色は今のまま ---- */
-:root[data-stepbar='b'] .court .anim-step-bar {
-	height: 3px;
-}
-
-/*
- * ---- 案C: 図の中の上端に重ねる。線 3px、すき間 2px、図の左右の端と上の端から 8px 内側。押せる高さは図の上端から 22px ----
- * コートの色はライトでもダークでも同じなので、線はコートの線と同じ生成り（空の所は透かす）。コートの白い線に重なっても見えるよう、薄い影を付ける。
- * バーは図（.anim-stage）の外の要素で、図の上に重ねている。そのためバーの上を押したときは図のタップ（右で次・左で前）にならず、バーの操作だけが効く
- */
-:root[data-stepbar='c'] .court .anim {
-	position: relative;
-	--step-fill: #f4f1e6;
-	--step-empty: rgb(244 241 230 / 0.32);
-	--step-empty-on: rgb(244 241 230 / 0.5);
-}
-:root[data-stepbar='c'] .court .anim-steps {
-	position: absolute;
-	z-index: 1;
-	top: 0;
-	left: 50%;
-	translate: -50% 0;
-	width: calc(min(100%, 60vh * var(--fig-ar, 100)) - 14px);
-	max-width: none;
-	margin: 0;
-}
-:root[data-stepbar='c'] .court .anim-step {
-	align-items: flex-start;
-	height: 1.375rem;
-	padding: 8px 1px 0;
-	border-radius: 0.25rem;
-}
-:root[data-stepbar='c'] .court .anim-step-bar {
-	height: 3px;
-	box-shadow: 0 0 2px rgb(0 0 0 / 0.45);
-}
-/*
- * カルーセルでは図がカードの左に寄り、幅はカードと同じ。広い画面では図をカードの縦の真ん中に置いているが、
- * バーは図の上端に重ねたいので、図をカードの上に寄せる（バーが図の中に入ると、カードのあいだでバーの高さをそろえる理由もなくなる）
- */
-:root[data-stepbar='c'] .slide-court .court .anim-steps {
-	left: 7px;
-	right: 7px;
-	width: auto;
-	translate: none;
-	margin: 0;
-}
-:root[data-stepbar='c'] .slide-court .court .anim-stage {
-	margin-block: 0 auto;
-}
-/* ==== コマのバーの見比べ ここまで ==== */
 /*
  * 図をタップして手を送る・戻す（court-anim.ts。書き手と決めた 2026-12-01）。図の右半分で次の手、左半分で前の手。
  * - すばやく続けて押しても1回ずつ移るよう、ダブルタップの拡大を切る（touch-action: manipulation。縦・横のスクロールと2本指の拡大はそのまま）。
@@ -277,7 +180,7 @@
 	outline: none;
 }
 .court .anim-stage:focus-visible {
-	outline: 2px solid var(--step-fill);
+	outline: 2px solid var(--step-focus);
 	outline-offset: 2px;
 	border-radius: 0.25rem;
 }
@@ -960,6 +863,8 @@
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
+	/* .anim の中を縦に並べる（コマのバーを上へ出すため）と、点の目盛りは幅を決めないかぎり中身の幅まで縮む。22rem まで広げる */
+	width: 100%;
 	margin: 0.4rem auto 0;
 	max-width: 22rem;
 	font-size: var(--sl-text-sm, 0.9rem);

@@ -1610,6 +1610,7 @@ function setup(root: HTMLElement) {
 	 * 図をタップして手を送る・戻す（書き手と決めた 2026-12-01。短い動画のアプリと同じ操作）。
 	 * 図（今の手の svg）の右半分をタップ・クリックすると次の手へ、左半分だと前の手へ移り、コマのバーと同じく、そこから動き続ける。
 	 * 最初の手で左は最後の手へ、最後の手で右は最初の手へ回る。図にフォーカスがあるときは ← → でも同じに動く。
+	 * ただし、トップのカルーセルでは、最後の手で右は次のカードへ、最初の手で左は前のカードへめくる（stepBy の court-anim:edge）。
 	 * スクロールやカルーセルの横めくり（指を動かした操作）では移らない。押してから離すまでに TAP_MOVE_PX 以上動いたか、
 	 * TAP_MS より長く押していたら、タップではないとみなす（指で動かすと、ふつうは click 自体が来ないが、念のため）。
 	 * トップのカルーセルで端だけ見えているカードは、カルーセルが先に click を受けて、そのカードを全部見えるまでめくるだけにする（HeroCarousel.astro）
@@ -1640,6 +1641,11 @@ function setup(root: HTMLElement) {
 	};
 	const stepBy = (d: 1 | -1) => {
 		const n = frames.length;
+		// 最後の手で次へ・最初の手で前へ送るときは、図の外（トップページのカルーセル）に「端を越えた」と知らせる（court-anim:edge。detail は向き）。
+		// カルーセルが隣のカードへめくると決めたら（preventDefault）、この図の中では回らない（書き手と決めた 2026-12-01。HeroCarousel.astro）。
+		// 知らせを受ける所がないとき（ドリルのページ）と、隣のカードがないとき・もう全部見えているときは、今までどおり図の中で回る
+		const edge = (d > 0 && current === n - 1) || (d < 0 && current === 0);
+		if (edge && !root.dispatchEvent(new CustomEvent('court-anim:edge', { detail: d, cancelable: true }))) return;
 		go((current + d + n) % n);
 		flashTap(d);
 	};

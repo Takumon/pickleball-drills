@@ -326,12 +326,15 @@ const { slides } = Astro.props;
 		font-weight: 700;
 		color: #f4f1e6;
 	}
-	/* 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、図はカードの残りの高さの真ん中に置く */
+	/*
+	 * 図の高さが違うカードでも、コマのバーの位置がばらばらに見えないよう、バーと図はカードの上（ドリル名のすぐ下）に寄せる。
+	 * 前はバーが図の下にあり、図をカードの残りの高さの真ん中に置いていた
+	 */
 	.slide-court {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
+		justify-content: flex-start;
 		margin: 0;
 	}
 	.slide-court :global(.court),
@@ -360,6 +363,8 @@ const { slides } = Astro.props;
 		--step-fill: rgba(244, 241, 230, 0.8);
 		--step-empty: rgba(244, 241, 230, 0.2);
 		--step-empty-on: rgba(244, 241, 230, 0.36);
+		/* キーボードで選んだときの枠は前と同じライム */
+		--step-focus: #c6df4a;
 		/* タップの印（court.css の .anim-tap）も、いつもダークの色（ライムの丸に濃い緑の印）にする */
 		--tap-fill: #c6df4a;
 		--tap-ink: #1b4a2f;

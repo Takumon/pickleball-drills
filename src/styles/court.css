@@ -115,6 +115,8 @@
 	--step-fill: var(--sl-color-gray-3);
 	--step-empty: var(--sl-color-gray-5);
 	--step-empty-on: var(--sl-color-gray-4);
+	/* キーボードで選んだときの枠（区間と図）は、線の色とは別に、サイトのアクセントの色にする */
+	--step-focus: var(--sl-color-accent);
 }
 .court .anim-steps {
 	order: -1;
@@ -157,7 +159,7 @@
 	}
 }
 .court .anim-step:focus-visible {
-	outline: 2px solid var(--step-fill);
+	outline: 2px solid var(--step-focus);
 	outline-offset: -2px;
 }
 /*
@@ -178,7 +180,7 @@
 	outline: none;
 }
 .court .anim-stage:focus-visible {
-	outline: 2px solid var(--step-fill);
+	outline: 2px solid var(--step-focus);
 	outline-offset: 2px;
 	border-radius: 0.25rem;
 }

@@ -7,6 +7,7 @@ import { categories } from './src/config/categories.ts';
 
 // サイドバーのカテゴリ名の後ろに、ドリルの数を小さく出す（custom.css の .drill-count）。
 // 設定を読むときに数えるので、ドリルを足したら開発サーバーを起動し直す
+/** @param {string} code カテゴリの記号 */
 const drillCount = (code) => {
 	const dir = `src/content/docs/drills/${code}`;
 	return existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).length : 0;

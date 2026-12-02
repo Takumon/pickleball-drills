@@ -125,7 +125,8 @@ export function kitchenSwingPoses<T extends Record<'ready' | 'back' | 'contact' 
  * パドルの面の真ん中はボールと同じ高さ・奥行きに置く（docs/diagrams.md）ため。
  * 体の前後の位置を決めて渡したとき（input.bodyBack）は、パドルの向き（面の向き）を決めのポーズのまま、面の真ん中が球にいちばん近づく所まで上腕を回す
  */
-export function fitPoses<K extends string>(input: SideFigureInput, poses: Record<K, PoseAngles> & { contact: PoseAngles }) {
+// poses: 受ける形（catch）のように、打ち方によってはないポーズもあるので Partial にする（ないポーズは Object.entries に出ない）
+export function fitPoses<K extends string>(input: SideFigureInput, poses: Partial<Record<K, PoseAngles>> & { contact: PoseAngles }) {
 	// 体の前後の位置を決めて渡したとき（打つ側を切り替えるだけの人。Court.astro の sideBack）は、体を球へ寄せられない。
 	// 高さだけを合わせると、面は体の位置で決まる奥行きのままで、奥行きの違う手（フォアの面は体の横、バックの面は体の前）で球から離れる
 	// （2026-11-30。drv001 の自由の B のバックのドライブは 0.75ft 離れた）。そこで、高さと奥行きの両方で面の真ん中が球にいちばん近づく所まで

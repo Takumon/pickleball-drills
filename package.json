@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "astro build",
+    "build": "astro check && astro build",
     "og": "node scripts/og-images.mjs",
     "preview": "astro preview",
     "astro": "astro"
@@ -19,6 +19,8 @@
     "sharp": "^0.35.3"
   },
   "devDependencies": {
-    "playwright-core": "^1.49.1"
+    "@astrojs/check": "^0.9.12",
+    "playwright-core": "^1.49.1",
+    "typescript": "^6.0.3"
   }
 }

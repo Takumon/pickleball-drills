@@ -173,7 +173,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	const kp = fitted ? { poses: fitted.poses } : undefined;
 	const bodyBack = fitted?.bodyBack;
 	// 受ける形（catch）がある打ち方（手で投げる）は、球を受けた形で止めておく（手のひらは打つ瞬間と同じ所。lib/side-render.ts の fitPoses）
-	const fig = sideFigure({ ...poseInput, angles: (kp?.poses as { catch?: typeof kp.poses.ready } | undefined)?.catch ?? kp?.poses.ready, bodyBack });
+	const fig = sideFigure({ ...poseInput, angles: kp?.poses.catch ?? kp?.poses.ready, bodyBack });
 	const sw = swingOf(t, hand, hitH);
 	const name = hand ? `${shotLabels[t]}（${hand === 'bh' ? 'バック' : 'フォア'}）` : 'high' in shotSwing[t] && shotSwing[t].high ? `${shotLabels[t]}（${high ? '腰より上' : '腰より下'}）` : shotLabels[t];
 	const key = hand ? `${t}-${hand}` : high ? `${t}-high` : t;

@@ -482,8 +482,8 @@ const tiles = categories
 		if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
 		const run = () => {
 			prebuildTimer = undefined;
-			// 開閉のアニメーションの途中は進めない（終わったら呼び直される）
-			if (animating) return;
+			// 開閉のアニメーションの途中は進めず、あとで進め直す（アニメーションの終わりに先の組み立てを呼び直さない開閉があっても、組み立てが止まらないように）
+			if (animating) return schedulePrebuild(wait);
 			const target = prebuildTarget();
 			for (const li of prebuilt) {
 				if (li === target) continue;
@@ -753,7 +753,7 @@ const tiles = categories
 	 */
 	function settleAfterLoad(li: HTMLElement) {
 		if (animating || !li.classList.contains('open')) return;
-		void transition(() => {});
+		void transition(() => {}).then(() => schedulePrebuild());
 	}
 
 	/**

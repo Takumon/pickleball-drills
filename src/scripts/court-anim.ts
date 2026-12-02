@@ -1499,6 +1499,10 @@ function setup(root: HTMLElement) {
 				// 準備したときと同じに、今から動かし始める（上から見た人の向きを追う速さの上限も、今から数える）
 				prepared = undefined;
 				done = d;
+				// 上から見た人の向きは準備したときから今までの時間の分だけ、ボールへ向け直す（前は、動かし始めるときにこの手を見せ直していて、
+				// そのときに向け直していた。前の手から戻したときは、準備したときに向けきれていないことがある）
+				track?.(-Infinity, 0);
+				syncHeld(frame);
 				t0 = performance.now();
 				trackT = t0;
 				raf = nextFrame(tick);
@@ -1809,7 +1813,17 @@ function setup(root: HTMLElement) {
 		if (reduce) return;
 		playing = true;
 		if (visible) playFrom(0);
-		else show(0, true, undefined, true);
+		// 見えていないときは、最初の手を準備して待つ（見える所に入ったら playFrom がそこから動かす）。
+		// 最初の手を準備したまま待っているなら、そのままでよい（図を用意した直後に、選んだ派生形の図へ送られる合図など）。
+		// ほかの手から戻るときは、前と同じく一度最初の手を見せて止めてから（前の手からのつなぎを捨てる）、つながない最初の手を準備する
+		// （つなぎ（横から見た人・上から見た人・判定役のサイン）は描画のたびに進むので、準備したまま待つと裏で進み、動き出したときに手とずれる）
+		else if (!(prepared && current === 0)) {
+			if (current !== 0) {
+				show(0, true);
+				stop();
+			}
+			show(0, true, undefined, true);
+		}
 	});
 	root.addEventListener('court-anim:play', () => {
 		if (reduce || playing) return;
@@ -1837,7 +1851,9 @@ function setup(root: HTMLElement) {
 
 /**
  * 準備を後に回した図（data-court-defer の中の図）を、いま準備する。準備を待つあいだに受けた合図は、準備のあとで送り直す。
- * 止める合図（court-anim:pause）だけを受けていたら、準備のあとも止めておく
+ * 止める合図（court-anim:pause）だけを受けていたら、準備のあとも止めておく。
+ * ほかのスクリプトからは図に court-anim:wake を送ると、合図を待たずに準備させられる（開発用の関節のチェックが、全部の図を測る前に使う。
+ * 測る側は別の枠（iframe）にいて、このファイルの関数を直に呼べないため。src/components/dev/JointCheck.astro）
  */
 const waking = new WeakMap<HTMLElement, (type?: string) => void>();
 /** 画面の近くに来た図を準備する（data-court-defer="view"）。画面に入る少し前に準備し、入ったときに最初の手から動き出せるようにする */
@@ -1861,7 +1877,7 @@ function deferSetup(el: HTMLElement, mode: 'shown' | 'view') {
 	let paused = false;
 	// 見えていない派生形の図は最初の手も並べない（見えないのに、ブラウザが図を並べる時間がかかるため）。準備するとき（setup の show）に、見せる手を決め直す
 	if (mode === 'shown') el.querySelectorAll<SVGSVGElement>('svg.frame').forEach((f) => (f.style.display = 'none'));
-	const types = ['court-anim:play', 'court-anim:restart', 'court-anim:pause'];
+	const types = ['court-anim:play', 'court-anim:restart', 'court-anim:pause', 'court-anim:wake'];
 	const wake = (type?: string) => {
 		types.forEach((t) => el.removeEventListener(t, onSignal));
 		waking.delete(el);
@@ -1877,7 +1893,8 @@ function deferSetup(el: HTMLElement, mode: 'shown' | 'view') {
 			paused = true;
 			return;
 		}
-		wake(e.type);
+		// 準備だけさせる合図（court-anim:wake）は、準備のあとで送り直さない
+		wake(e.type === 'court-anim:wake' ? undefined : e.type);
 	}
 	types.forEach((t) => el.addEventListener(t, onSignal));
 	waking.set(el, wake);

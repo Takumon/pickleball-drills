@@ -97,19 +97,15 @@ const tiles = categories
 	<div id="menu-view" hidden data-base={base}>
 		<p class="menu-summary"><span class="menu-theme"></span><span class="menu-total"></span></p>
 		<div class="menu-list"></div>
-		{/* 右上の透かし「紋章＋サークル名」。表示のあと、script が見出し「練習メニュー」の右端へ移す。リンクにしない（透かしなので）。
-		    隣に名前があるので alt は空 */}
-		<span class="menu-mark" aria-hidden="true">
-			<Image src={circleLogo} alt="" width={18} height={18} densities={[1, 2, 3]} quality={90} class="menu-mark-logo" />
-			<span>{circle.name}</span>
-		</span>
 		{/* 「このメニューを編集」は出さない。練習を受ける人には意味が分からないノイズになるため（書き手の指摘）。
 		    書き手は、ビルダー（/builder/）が前に作ったメニューを覚えているので、そこから直す。URL を /builder/?… にしても開ける */}
 	</div>
 
 	{/*
 	  トップページの一番下に、運営しているサークルとシェアを出す。練習メニューではシェアだけを出し、サークルの紹介は出さない
-	  （書き手と決めた 2026-12-02。右上の透かしと一番下の紋章で名前が3回になり、くどいため。外の人も一番下の名前からテニスベアのページへ行ける）。
+	  （書き手と決めた 2026-12-02。一番下の紋章と名前で、このサイトを練馬ピックルが作っていると伝わる。外の人も、その名前からテニスベアのページへ行ける）。
+	  練習メニューの見出しの横に、サークルの名前（透かし）は出さない。書き手がほかのサークルの練習のメニューを組んで共有することもあり、
+	  名前があると、その日の練習が練馬ピックルの練習だと勘違いされるため（書き手の指摘 2026-12-02）。
 	  シェアは、見ているページの URL（練習メニューならそのメニューの URL）を渡す。「練習メニューを作る」はトップページだけ
 	*/}
 	<div class="site-foot">
@@ -157,9 +153,6 @@ const tiles = categories
 		const h1 = document.querySelector('main h1');
 		if (h1) {
 			h1.textContent = '練習メニュー';
-			// 透かしを見出しの右端へ（textContent で子が消えるので、そのあとに足す）
-			const mark = document.querySelector('.menu-mark');
-			if (mark) h1.append(mark);
 		}
 		// メニューを描き終えるまで下の欄（サークル・シェア）を隠しておき、描き終えたら出す。
 		// 先に出すと、メニューが後から入ってきて下の欄が下へずれ落ちて見える（書き手の指摘）
@@ -304,7 +297,7 @@ const tiles = categories
 		font-size: var(--sl-text-base);
 		color: var(--sl-color-gray-2);
 	}
-	/* 練習メニューではサークルの紹介を出さない（右上の透かしと一番下の紋章で足りる。書き手と決めた 2026-12-02） */
+	/* 練習メニューではサークルの紹介を出さない（一番下の紋章と名前で足りる。書き手と決めた 2026-12-02） */
 	:global(html.menu-mode main) .site-foot .circle {
 		display: none;
 	}
@@ -579,40 +572,6 @@ const tiles = categories
 		}
 	}
 	/* メニューの行は JavaScript で作るので、スコープなしのスタイルを #menu-view の中に限って当てる */
-	/* 透かし: 見出し「練習メニュー」と同じ行の右端に、薄く小さく置く。見出しは常に「練習メニュー」だけ（テーマ名は下の行）なので、長いテーマ名でも崩れない */
-	#menu-view .menu-mark {
-		display: none;
-	}
-	html.menu-mode main h1#_top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.75rem;
-	}
-	html.menu-mode main h1#_top .menu-mark {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		flex: none;
-		margin-left: auto;
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		line-height: 1;
-		white-space: nowrap;
-		color: var(--sl-color-gray-3);
-		opacity: 0.55;
-		pointer-events: none;
-		user-select: none;
-	}
-	html.menu-mode main h1#_top .menu-mark-logo {
-		/* 画像の幅（18px）と同じ幅で出す（端数の幅で縮めたり引き伸ばしたりしない） */
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		flex: none;
-	}
 	#menu-view .menu-summary {
 		display: flex;
 		flex-wrap: wrap;

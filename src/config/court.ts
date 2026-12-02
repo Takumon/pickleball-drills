@@ -376,24 +376,45 @@ export function fenceGeometry(spec: string): {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く、ベースラインと平行な平たい線の目印。図のデータの `lineMarkers: [far-deep]` のように
- * 「手前/奥-深さ」で置く（深さは人の立ち位置の DEPTHS か、物を置く PLACE_DEPTHS。far-deep はベースラインから約90cm 内側）。コートの幅いっぱいに置く。
- * 上から見た図に、コートの白い線と見分けがつくライム（サイトのアクセントの色）の線で描く。横から見た図では、地面の線の上の小さな印で描く。
- * 打球の行き先に書ける名前（最初のラインマーカーを使う）:
+ * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く平たい線の目印。図のデータの `lineMarkers: [far-deep]` のように名前で置く。
+ * 置く向きは名前の形で決まる:
+ * - 「手前/奥-深さ」（例: far-deep）: ベースラインと平行に、コートの幅いっぱいに置く（深さは人の立ち位置の DEPTHS か、物を置く PLACE_DEPTHS。
+ *   far-deep はベースラインから約90cm 内側）
+ * - 「手前/奥-レーン-kitchen」（例: far-left-kitchen）: ネットと直角に、そのレーン（LANES か PLACE_LANES）の所に、キッチンラインから
+ *   ネットの手前（stopBeforeNet）まで置く（書き手 2026-12-02。gam012: キッチンの中の半面の真ん中あたりに縦に並べ、外側で弾んだらアウト）。
+ *   深さは kitchen だけ（キッチンの奥行きいっぱい）
+ * 上から見た図に、コートの白い線と見分けがつくライム（サイトのアクセントの色）の線で描く。横から見た図では、地面の線の上の小さな印
+ * （ネットと直角のものは、置いた長さの帯）で描く。
+ * 打球の行き先に書ける名前（ベースラインと平行な、最初のラインマーカーを使う）:
  * - marker.beyond.<レーン>: ラインマーカーを越えた所（ラインマーカーとベースラインの真ん中）。深い球のねらい
  * - marker.short.<レーン>: ラインマーカーの手前（ネットの側へ shortFt）。届かなかった球
  * - band: 線の太さ（ft）、edge: 濃い縁の太さ（ft）。柵（FENCE_LOOK.bar 0.34）より細くする
+ * - stopBeforeNet: ネットと直角のラインマーカーを、ネットのどれだけ手前で止めるか（ft。L字の柵の FENCE.stopBeforeNet と同じ）
  */
-export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07 } as const;
+export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5 } as const;
 const MARKER_SPEC = /^(near|far)-(\w+)$/;
-/** ラインマーカーの位置（y）と、そのラインマーカーの側のベースラインの y。名前でなければ undefined */
-export function lineMarkerGeometry(spec: string): { y: number; baseline: number; segment: [[number, number], [number, number]] } | undefined {
+const MARKER_ACROSS_SPEC = /^(near|far)-(\w+)-kitchen$/;
+/**
+ * ラインマーカーの線分。across: ネットと直角に置いたか。ベースラインと平行なものは、位置（y）と、そのラインマーカーの側のベースラインの y も返す。
+ * 名前でなければ undefined
+ */
+export function lineMarkerGeometry(
+	spec: string,
+): { across: false; y: number; baseline: number; segment: [[number, number], [number, number]] } | { across: true; segment: [[number, number], [number, number]] } | undefined {
+	const a = spec.match(MARKER_ACROSS_SPEC);
+	if (a) {
+		const x = a[2] in LANES ? LANES[a[2] as Lane] : a[2] in PLACE_LANES ? PLACE_LANES[a[2] as PlaceLane] : undefined;
+		if (x === undefined) return undefined;
+		const toNet = a[1] === 'far' ? 1 : -1;
+		const kitchenLine = COURT.net - toNet * COURT.kitchen;
+		return { across: true, segment: [[x, kitchenLine], [x, round(COURT.net - toNet * LINE_MARKER.stopBeforeNet)]] };
+	}
 	const m = spec.match(MARKER_SPEC);
 	if (!m) return undefined;
 	const side = m[1] as Side;
 	const y = m[2] in DEPTHS[side] ? DEPTHS[side][m[2] as Depth] : m[2] in PLACE_DEPTHS[side] ? PLACE_DEPTHS[side][m[2] as PlaceDepth] : undefined;
 	if (y === undefined || y < 0 || y > COURT.length) return undefined;
-	return { y, baseline: side === 'far' ? 0 : COURT.length, segment: [[0, y], [COURT.width, y]] };
+	return { across: false, y, baseline: side === 'far' ? 0 : COURT.length, segment: [[0, y], [COURT.width, y]] };
 }
 /** ラインマーカーを越えた所（beyond）・手前（short）の着地点の y */
 export function markerTargetY(g: { y: number; baseline: number }, where: 'beyond' | 'short'): number {

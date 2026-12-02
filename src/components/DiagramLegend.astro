@@ -2,7 +2,7 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, keyPoseOf, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, keyPoseOf, lineMarkerGeometry, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { BALL_PATTERN, fitPoses, judgeFigure, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
@@ -102,7 +102,10 @@ const objects: { uid: string; name: string; viewBox: string; fences?: [[number, 
 	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残り、光の筋が出た形（.cone.on）で描かれる
 	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `1.5 ${kitchenY - 0.3} 7 5`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
 	// ラインマーカー（書き手 2026-12-02。rtn002）: ベースラインと平行に置く、ライムの平たい線
-	{ uid: 'lgobj-marker', name: 'ラインマーカー', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
+	{ uid: 'lgobj-marker', name: 'ラインマーカー（ベースラインと平行）', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
+	// ネットと直角に、キッチンラインからネットの手前まで置くラインマーカー（書き手 2026-12-02。gam012）。上がネット、下がキッチンライン。
+	// 線分は config/court.ts の lineMarkerGeometry（near-left-kitchen と同じ長さ）から取る
+	{ uid: 'lgobj-marker-across', name: 'ラインマーカー（ネットと直角）', viewBox: `2 ${COURT.net - 0.4} 6 ${COURT.kitchen + 1}`, lineMarkers: [lineMarkerGeometry('near-left-kitchen')!.segment] },
 ];
 /**
  * 判定役の手のサイン（config/court.ts の JUDGE_POSES。書き手 2026-12-02。rtn002）。実際の図と同じ組み立て（lib/side-render.ts の judgeFigure）で、

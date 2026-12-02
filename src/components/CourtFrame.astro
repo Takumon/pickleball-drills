@@ -104,7 +104,7 @@ interface Props {
 	viewBox: string;
 	zones: ZoneName[];
 	fences?: [Point, Point][];
-	/** ラインマーカー（コートの幅いっぱいの線分。config/court.ts の LINE_MARKER） */
+	/** ラインマーカー（コートの幅いっぱいの、ベースラインと平行な線分か、キッチンの中のネットと直角な線分。config/court.ts の LINE_MARKER） */
 	lineMarkers?: [Point, Point][];
 	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
 	cones?: { pt: Point; hitAt?: number }[];
@@ -436,7 +436,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 	<line class="net" x1="-1" y1={COURT.net} x2={COURT.width + 1} y2={COURT.net} />
 	{
 		/*
-		 * ラインマーカー（書き手 2026-12-02。rtn002）: コートの幅いっぱいの、ベースラインと平行なライムの線。コートの白い線と見分けられるよう、
+		 * ラインマーカー（書き手 2026-12-02。rtn002・gam012）: コートの幅いっぱいの、ベースラインと平行なライムの線（キッチンの中にネットと直角に置くものもある）。コートの白い線と見分けられるよう、
 		 * 色はサイトのアクセントのライムにし、柵・コーンと同じ濃いインクの細い縁を付ける。地面に置く平たい物なので、柵より細く、柵の下に描く
 		 */
 		lineMarkers.length > 0 && (
@@ -741,9 +741,9 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					.map((y) => (
 						<line class="side-ground side-mark" x1={side.x0} y1={y - GROUND_MARK / 2} x2={side.x0} y2={y + GROUND_MARK / 2} />
 					))}
-				{/* ラインマーカー: 地面の線の上の小さなライムの印（上から見た図の線と同じ色） */}
-				{lineMarkers.map(([a]) => (
-					<line class="side-line-marker" x1={side.x0} y1={a[1] - 0.45} x2={side.x0} y2={a[1] + 0.45} />
+				{/* ラインマーカー: 地面の線の上の小さなライムの印（上から見た図の線と同じ色）。ネットと直角のものは、置いた長さの帯 */}
+				{lineMarkers.map(([a, b]) => (
+					<line class="side-line-marker" x1={side.x0} y1={Math.min(a[1], b[1]) - 0.45} x2={side.x0} y2={Math.max(a[1], b[1]) + 0.45} />
 				))}
 				<line class="side-net" x1={side.x0} y1={COURT.net} x2={side.x0 + NET_FT * side.k} y2={COURT.net} />
 				{figures.map((p) => {

@@ -190,6 +190,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	volley: 'soft',
 	reset: 'soft',
 	resetTrap: 'soft',
+	// ストローク（トラップ）: フォームを確かめる練習の、相手が手で取れるゆっくりした球（25km/h）なので soft
+	driveTrap: 'soft',
 	drop: 'soft',
 	lob: 'soft',
 	speedup: 'fast',
@@ -258,6 +260,7 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 	drop: 'reach',
 	lob: 'reach',
 	drive: 'reach',
+	driveTrap: 'reach',
 	smash: 'reach',
 	serve: 'reach',
 	return: 'reach',
@@ -323,11 +326,45 @@ export const FENCE = {
 	insideInset: 2.2,
 } as const;
 const FENCE_SPEC = /^(near|far)-(left|right)$/;
+/**
+ * 深さをねらう練習の柵（コの字。書き手 2026-12-02。rtn002 のサーブ打ちっぱなし）: `fence: far-back` のように「手前/奥-back」で書くと、
+ * そのベースラインの上に端から端まで柵を並べ（FENCE.railAlongKitchen の長さの横木を3つ）、両方のサイドラインのベースラインに近い所にも
+ * 1つずつ置く（サイドラインの上、ベースラインからネットの側へ横木1本分）。長すぎてベースラインを越えた球は、弾む前に柵に当たる（アウト）。
+ * 打球の行き先に `to: fence.<レーン>`（例: fence.left。レーンは LANES）と書くと、球はそのレーンの所で奥の柵に当たって止まる（弾まない）。
+ * 止まる高さは FENCE_BACK.hitFt、柵の手前で止める距離は FENCE_BACK.stop。
+ * 球が落ちる半面だけを使うドリル（rtn002・rtn003）は、`fence: far-back-left` のように「手前/奥-back-左/右」で書くと、その半面のベースラインの上と、
+ * 外側のサイドラインのベースラインに近い所だけに置く（コの字の半分。センターライン側には置かない。書き手の指摘 2026-12-02: 片面だけの説明なので、片面だけに）
+ */
+const FENCE_BACK_SPEC = /^(near|far)-back(?:-(left|right))?$/;
+/** コの字の柵: 柵に当たった球が止まる高さ（ft。膝の高さ。横から見た図には柵を描かない）と、奥の横木の手前で止める距離（ft。ボールが横木に重ならないように） */
+export const FENCE_BACK = { hitFt: 1.3, stop: 0.75 } as const;
 
-/** 柵の線分と、着地点（corner = 柵の角のすぐ内側、inside = 柵の内側）の座標 */
-export function fenceGeometry(spec: string) {
+/** 柵の線分と、着地点（corner = 柵の角のすぐ内側、inside = 柵の内側。コの字の柵は lane = 奥の横木のレーンの所）の座標 */
+export function fenceGeometry(spec: string): {
+	segments: [[number, number], [number, number]][];
+	targets?: { corner: [number, number]; inside: [number, number] };
+	lane?: (x: number) => [number, number];
+} {
+	const back = spec.match(FENCE_BACK_SPEC);
+	if (back) {
+		const far = back[1] === 'far';
+		const y0 = far ? 0 : COURT.length;
+		const toNet = far ? 1 : -1;
+		// 柵を置く幅（全面か、半面）。横木は railAlongKitchen くらいの長さで、幅を等しく分ける（全面は3本、半面は2本）
+		const half = back[2] as 'left' | 'right' | undefined;
+		const [xa, xb] = half === 'left' ? [0, COURT.width / 2] : half === 'right' ? [COURT.width / 2, COURT.width] : [0, COURT.width];
+		const n = Math.ceil((xb - xa) / FENCE.railAlongKitchen - 0.05);
+		const w = (xb - xa) / n;
+		// 横の柵は外側のサイドラインの上だけ（全面なら両方）
+		const sides = half === 'left' ? [0] : half === 'right' ? [COURT.width] : [0, COURT.width];
+		const segments: [[number, number], [number, number]][] = [
+			...Array.from({ length: n }, (_, i) => [[round(xa + i * w), y0], [round(xa + (i + 1) * w), y0]] as [[number, number], [number, number]]),
+			...sides.map((x) => [[x, y0], [x, round(y0 + toNet * FENCE.railAlongKitchen)]] as [[number, number], [number, number]]),
+		];
+		return { segments, lane: (x) => [x, round(y0 + toNet * FENCE_BACK.stop)] };
+	}
 	const m = spec.match(FENCE_SPEC);
-	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」で書く（"${spec}"）`);
+	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」か、far-back のように「手前/奥-back」（コの字）、far-back-left のように「手前/奥-back-左/右」（半面だけのコの字）で書く（"${spec}"）`);
 	const far = m[1] === 'far';
 	const left = m[2] === 'left';
 	const kitchenLine = far ? COURT.net - COURT.kitchen : COURT.net + COURT.kitchen;
@@ -348,6 +385,124 @@ export function fenceGeometry(spec: string) {
 }
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く平たい線の目印。図のデータの `lineMarkers: [far-deep]` のように名前で置く。
+ * 置く向きは名前の形で決まる:
+ * - 「手前/奥-深さ」（例: far-deep）: ベースラインと平行に、コートの幅いっぱいに置く（深さは人の立ち位置の DEPTHS か、物を置く PLACE_DEPTHS。
+ *   far-deep はベースラインから約90cm 内側）
+ * - 「手前/奥-左/右-深さ」（例: far-left-deep）: ベースラインと平行に、その半面の幅だけに置く（書き手の指摘 2026-12-02。rtn002: 球が落ちる半面だけを使う
+ *   ドリルは、柵とラインマーカーをその半面だけに置く）。深さが kitchen のものは、下のネットと直角のラインマーカーになる
+ * - 「手前/奥-レーン-kitchen」（例: far-left-kitchen）: ネットと直角に、そのレーン（LANES か PLACE_LANES）の所に、キッチンラインから
+ *   ネットの手前（stopBeforeNet）まで置く（書き手 2026-12-02。gam012: キッチンの中の半面の真ん中あたりに縦に並べ、外側で弾んだらアウト）。
+ *   深さは kitchen だけ（キッチンの奥行きいっぱい）
+ * 上から見た図に、コートの白い線と見分けがつくライム（サイトのアクセントの色）の線で描く。横から見た図では、地面の線の上の小さな印
+ * （ネットと直角のものは、置いた長さの帯）で描く。
+ * 打球の行き先に書ける名前（ベースラインと平行な、最初のラインマーカーを使う）:
+ * - marker.beyond.<レーン>: ラインマーカーを越えた所（ラインマーカーとベースラインの真ん中）。深い球のねらい
+ * - marker.short.<レーン>: ラインマーカーの手前（ネットの側へ shortFt）。届かなかった球
+ * - band: 線の太さ（ft）、edge: 濃い縁の太さ（ft）。柵（FENCE_LOOK.bar 0.34）より細くする
+ * - stopBeforeNet: ネットと直角のラインマーカーを、ネットのどれだけ手前で止めるか（ft。L字の柵の FENCE.stopBeforeNet と同じ）
+ * - piece: 1本の長さ（ft。約40cm）、gap: 並べるときの間の目安（ft）。ラインマーカーは約40cm の物を間をあけて並べて置くので、上から見た図では
+ *   つながった線ではなく、約40cm の短い線を間をあけて並べた点線で描く（書き手の指摘 2026-12-02。lineMarkerPieces）
+ */
+export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5, piece: 1.31, gap: 0.55 } as const;
+/**
+ * ラインマーカーの線分を、約40cm（piece）の物を並べた形に分ける（書き手の指摘 2026-12-02）。両端に1本ずつ置き、間（gap の目安）を等しくそろえる。
+ * 線分が1本より短ければ、そのまま1本で返す
+ */
+export function lineMarkerPieces([a, b]: [[number, number], [number, number]]): [[number, number], [number, number]][] {
+	const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	const { piece, gap } = LINE_MARKER;
+	if (len <= piece) return [[a, b]];
+	const n = Math.max(2, Math.round((len + gap) / (piece + gap)));
+	const step = (len - piece) / (n - 1);
+	const ux = (b[0] - a[0]) / len;
+	const uy = (b[1] - a[1]) / len;
+	const at = (d: number): [number, number] => [round(a[0] + ux * d), round(a[1] + uy * d)];
+	return Array.from({ length: n }, (_, i) => [at(i * step), at(i * step + piece)]);
+}
+const MARKER_SPEC = /^(near|far)-(\w+)$/;
+const MARKER_ACROSS_SPEC = /^(near|far)-(\w+)-kitchen$/;
+const MARKER_HALF_SPEC = /^(near|far)-(left|right)-(\w+)$/;
+/**
+ * ラインマーカーの線分。across: ネットと直角に置いたか。ベースラインと平行なものは、位置（y）と、そのラインマーカーの側のベースラインの y も返す。
+ * 名前でなければ undefined
+ */
+export function lineMarkerGeometry(
+	spec: string,
+): { across: false; y: number; baseline: number; segment: [[number, number], [number, number]] } | { across: true; segment: [[number, number], [number, number]] } | undefined {
+	const a = spec.match(MARKER_ACROSS_SPEC);
+	if (a) {
+		const x = a[2] in LANES ? LANES[a[2] as Lane] : a[2] in PLACE_LANES ? PLACE_LANES[a[2] as PlaceLane] : undefined;
+		if (x === undefined) return undefined;
+		const toNet = a[1] === 'far' ? 1 : -1;
+		const kitchenLine = COURT.net - toNet * COURT.kitchen;
+		return { across: true, segment: [[x, kitchenLine], [x, round(COURT.net - toNet * LINE_MARKER.stopBeforeNet)]] };
+	}
+	const h = spec.match(MARKER_HALF_SPEC);
+	const m = h ? ([h[0], h[1], h[3]] as const) : spec.match(MARKER_SPEC);
+	if (!m) return undefined;
+	const side = m[1] as Side;
+	const y = m[2] in DEPTHS[side] ? DEPTHS[side][m[2] as Depth] : m[2] in PLACE_DEPTHS[side] ? PLACE_DEPTHS[side][m[2] as PlaceDepth] : undefined;
+	if (y === undefined || y < 0 || y > COURT.length) return undefined;
+	// 半面だけに置くときは、その半面の幅（左は 0〜10、右は 10〜20）
+	const [xa, xb] = h?.[2] === 'left' ? [0, COURT.width / 2] : h?.[2] === 'right' ? [COURT.width / 2, COURT.width] : [0, COURT.width];
+	return { across: false, y, baseline: side === 'far' ? 0 : COURT.length, segment: [[xa, y], [xb, y]] };
+}
+/** ラインマーカーを越えた所（beyond）・手前（short）の着地点の y */
+export function markerTargetY(g: { y: number; baseline: number }, where: 'beyond' | 'short'): number {
+	const toNet = g.baseline < COURT.net ? 1 : -1;
+	return round(where === 'beyond' ? g.baseline + (g.y - g.baseline) * LINE_MARKER.beyondAt : g.y + toNet * LINE_MARKER.shortFt);
+}
+
+/**
+ * 判定役（人の role: judge。書き手 2026-12-02。rtn002）: 柵の後ろに立ち、深さをねらう球が弾んだ（柵に当たった）直後に、手でサインを出す。
+ * パドルは持たない（コードが paddle: none にする）。サインは、ラインマーカーと着地点から、コードが決める（content.config.ts の call）:
+ * - good: ラインマーカーを越えて入った（ラインマーカーとベースラインの間で弾んだ）→ 両腕で頭の上に丸
+ * - out: 柵に先に当たった → 片腕を上へまっすぐ伸ばし、人差し指を立てる
+ * - short: ラインマーカーより手前で弾んだ → 両腕を胸の前で交差（バツ）
+ * 上から見た図では、判定役の右に文字（JUDGE_CALL_LABEL）を出す（「得点」「×」と同じ出方）。横から見た図では腕の形で見せる。
+ * arm は手前の腕、arm2 は奥の腕（横から見ると体の奥に隠れる）の関節の角度（lib/side-figure.ts の PoseAngles。素手なので paddle は手のひらの向き）。
+ * finger: 人差し指を立てて見せるか（1 = 見せる）。ひざと上体は4つとも同じにして、腕だけを動かす。
+ * 角度は /dev/joints/ の範囲（lib/joint-range.ts。肩 -45〜170、ひじ 0〜140）に入れてある
+ */
+export type JudgeCall = 'good' | 'out' | 'short';
+type JudgeArm = { knee: number; lean: number; shoulder: number; elbow: number; paddle: number };
+export type JudgePose = { arm: JudgeArm; arm2: JudgeArm; finger: number };
+const JUDGE_BODY = { knee: 12, lean: 3 } as const;
+export const JUDGE_POSES: Record<'ready' | JudgeCall, JudgePose> = {
+	// 構え: 背を伸ばして立ち、両腕は体の横に下ろす
+	ready: { arm: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, finger: 0 },
+	// 丸: 両腕を前から頭の上へ上げ、ひじを曲げて手を頭の上で合わせる（横から見ると、ひじが前上に出て、手が頭のすぐ上に来る弧）
+	good: { arm: { ...JUDGE_BODY, shoulder: 145, elbow: 85, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 145, elbow: 85, paddle: 0 }, finger: 0 },
+	// アウト: 手前の腕を上へまっすぐ伸ばし（肩は範囲の上の端 170°）、人差し指を立てる。奥の腕は下ろしたまま
+	out: { arm: { ...JUDGE_BODY, shoulder: 170, elbow: 0, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, finger: 1 },
+	// バツ: 胸の前で両方の前腕を交差させる。手前の腕は上腕を前へほぼ水平に出して前腕を上へ立て、奥の腕は上腕を下ろしたまま前腕を前上へ出す。
+	// 横から見ると、2本の前腕が胸の前（高さ約1.2m、体の約30cm 前）で約65°に交わる
+	short: { arm: { ...JUDGE_BODY, shoulder: 60, elbow: 135, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 10, elbow: 120, paddle: 0 }, finger: 0 },
+};
+/**
+ * 判定役のサインの文字（上から見た図）。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤（styles/court.css の .call-label）。
+ * 丸とバツは記号の右に言葉を並べ（「○ 深い」「× 短すぎる」）、アウトは「アウト」の文字だけ（書き手の指摘 2026-12-02。rtn002）
+ */
+export const JUDGE_CALL_LABEL: Record<JudgeCall, { mark?: string; word: string }> = { good: { mark: '○', word: '深い' }, out: { word: 'アウト' }, short: { mark: '×', word: '短すぎる' } };
+/** 判定役のサインの文字を1つの文字列にしたもの（読み上げや説明の文に使う） */
+export const JUDGE_CALL_TEXT: Record<JudgeCall, string> = Object.fromEntries(
+	(Object.keys(JUDGE_CALL_LABEL) as JudgeCall[]).map((c) => [c, [JUDGE_CALL_LABEL[c].mark, JUDGE_CALL_LABEL[c].word].filter(Boolean).join(' ')]),
+) as Record<JudgeCall, string>;
+/**
+ * 判定役のサインの文字の大きさ（ft。styles/court.css の .call-mark・.call-word と合わせる。○・× は mark、言葉は word。gap は記号と言葉の間）と、文字の箱の半分の幅。
+ * 文字は図（凡例のカードも）の枠の中に収める（書き手の指摘 2026-12-02: 凡例のカードで「アウト」の右端が切れていた）。置く所を決めるときは、
+ * この半分の幅で枠からはみ出さないように寄せる（Court.astro の callOf、DiagramLegend.astro の判定役のカード）
+ */
+export const JUDGE_CALL_FS = { mark: 2.6, word: 1.8, gap: 0.4 } as const;
+export const judgeCallHalf = (c: JudgeCall) => {
+	const { mark, word } = JUDGE_CALL_LABEL[c];
+	return ((mark ? [...mark].length * JUDGE_CALL_FS.mark + JUDGE_CALL_FS.gap : 0) + [...word].length * JUDGE_CALL_FS.word) / 2;
+};
+/** 横から見た図の人差し指の長さと太さ（ft。手の丸の中心から。実物より少し太く長く描く） */
+export const JUDGE_FINGER = { len: 0.38, width: 0.09 } as const;
+
 /** 「人の手前に落とす」着地点（to: A.front）: 受ける人のネット側、どれだけ手前か（ft） */
 export const LAND_IN_FRONT_FT = 2.5;
 /** 受ける人の手前の着地点の座標。y はその人の位置、ネットへ向かって LAND_IN_FRONT_FT */
@@ -361,6 +516,8 @@ export const roleLabels = {
 	practice: '練習役',
 	partner: '味方',
 	opponent: '相手',
+	// 判定役（書き手 2026-12-02。rtn002）: 柵の後ろで球の深さを見て、手でサインを出す人（JUDGE_POSES）。打たない
+	judge: '判定役',
 } as const;
 export type Role = keyof typeof roleLabels;
 
@@ -390,6 +547,9 @@ export const shotLabels = {
 	sliceDinkTrap: 'スライスディンク（トラップ）',
 	resetTrap: 'リセット（トラップ）',
 	volleyTrap: 'ボレー（トラップ）',
+	// ストローク（トラップ）（書き手の指示 2026-12-02。drv003）: ベースラインの後ろで、弾んできた球をストロークの構えのままパドルで受けてポンと上げ、
+	// 足元でもう一度弾ませてから、ストロークで打つ。強く打たず、フォームを確かめる
+	driveTrap: 'ストローク（トラップ）',
 	lob: 'ロブ',
 	smash: 'スマッシュ',
 	serve: 'サーブ',
@@ -406,9 +566,15 @@ export type ShotType = keyof typeof shotLabels;
 /**
  * トラップしてから打つ打ち方と、そのあとに打つ元の打ち方（書き手と決めた）。来た球をパドルで受けて勢いを殺し、ポンと少し上げる。
  * ディンクは、足元でワンバウンドさせてから打つ。リセットとボレーは弾ませずに、落ちてきた球を打つ（ボレーはボレーディンクで打つ）。
- * 打つ形・高さ・速さは元の打ち方と同じ
+ * ストローク（driveTrap。2026-12-02。drv003）は、弾んできた球をストロークの構えのまま受けてポンと上げ、足元でもう一度弾ませてから打つ。
+ * 打つ形・高さ・速さは元の打ち方と同じ。ただしストロークのトラップは、フォームを確かめる練習の球なので、相手が手で取れる速さ（shotSpeedKmh）
  */
-export const TRAP_BASE = { dinkTrap: 'dink', sliceDinkTrap: 'sliceDink', resetTrap: 'reset', volleyTrap: 'volleyDink' } as const;
+export const TRAP_BASE = { dinkTrap: 'dink', sliceDinkTrap: 'sliceDink', resetTrap: 'reset', volleyTrap: 'volleyDink', driveTrap: 'drive' } as const;
+/**
+ * トラップしてから打つ打ち方の、アニメーションの線の名前（ふつうは元の打ち方の名前。Court.astro）。
+ * ストローク（トラップ）は、強く打たずにフォームを確かめる球なので、「ドライブ・ストローク」ではなく「ストローク」と出す（2026-12-02。drv003）
+ */
+export const TRAP_LINE_LABEL: Partial<Record<keyof typeof TRAP_BASE, string>> = { driveTrap: 'ストローク' };
 export type TrapShot = keyof typeof TRAP_BASE;
 /** 弾ませずに打つトラップ（ポンと上げて、落ちてきた球を打つ。書き手の指摘: リセットのトラップはワンバウンドしない） */
 export const TRAP_NO_BOUNCE = new Set<string>(['resetTrap', 'volleyTrap']);
@@ -435,6 +601,7 @@ export const shotCurve: Record<ShotType, number> = {
 	sliceDinkTrap: 0,
 	resetTrap: 0,
 	volleyTrap: 0,
+	driveTrap: 0,
 	smash: 0,
 	drive: 0,
 	volleyDink: 0,
@@ -466,6 +633,9 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	sliceDinkTrap: 20,
 	resetTrap: 30,
 	volleyTrap: 25,
+	// ストローク（トラップ）: フォームを確かめる練習の球。強く打たず、相手（球出し役）が手で取れる速さ（書き手の指示 2026-12-02。drv003:
+	// 「キャッチできるぐらいの勢いで返球」）。ふつうのドライブ（65）よりずっとゆっくり。打つ形は元のドライブのまま
+	driveTrap: 25,
 	punch: 60,
 	// ダブルバックハンド: パンチボレーと同じくらいの速い球（両手で振り抜くので、ブロックやボレーよりずっと速い）
 	doubleBackhand: 60,
@@ -644,6 +814,14 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	// 手の少し先で山（肩の少し上）になり、ネットを越えて下がって、相手の足元で弾む。ロールディンクと同じ柔らかく落とす弧（SOFT_ARC）で描く
 	tossOver: { hit: 'shoulder', peak: 'aboveShoulder' },
 };
+/**
+ * 手前で弾ませる手投げ（toss に bounce を書いた球）の山の高さを、手から弾む所までの距離で抑える（書き手の指摘 2026-12-02。drv002:
+ * 横から見た図の手投げが、手から上へフィッと跳ね上がって見えた）。同じ側の近い人へ弾ませる手投げは、腰の高さから低い弧で前へ送る。
+ * 山（shotHeights.toss の peak）は、手から離れる高さ + risePerFt × 手から弾む所までの距離（ft）まで。弾む所は受ける人の少し手前
+ * （Court.astro の BOUNCE_BEFORE.toss）で、手から線の 35% より近くにはしない。弾まずにネットを越えて投げ合う手投げ（rst001・rst002・vly009）は、
+ * もとの山（肩の少し下）のまま。データに peak を書いた手投げは、書いた高さのまま
+ */
+export const TOSS_ARC = { risePerFt: 0.1 } as const;
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
  * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う。
@@ -946,6 +1124,7 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
 		sliceDinkTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げて足元でワンバウンドさせる。弾んだ球をスライスディンクで返す',
 		resetTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げる。弾ませずに、落ちてきた球をリセットで低く返す',
 		volleyTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げる。弾ませずに、落ちてきた球をボレーディンクで返す',
+		driveTrap: '弾んできた球を、ストロークの構えのままパドルで受けてポンと上げ、足元でもう一度弾ませる。弾んだ球を、ヘッドを下げたまま前へ押し出すストロークで、少し弧を描いてゆっくり返す',
 	}[t];
 	(shotSwing as Record<string, unknown>)[t] = { ...shotSwing[b], high: undefined, bh: undefined, note };
 }

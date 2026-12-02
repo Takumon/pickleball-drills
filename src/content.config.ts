@@ -11,6 +11,10 @@ import {
 	isFastShot,
 	fenceGeometry,
 	heightLevels,
+	LANES,
+	lineMarkerGeometry,
+	markerTargetY,
+	type JudgeCall,
 	roleLabels,
 	shotLabels,
 	spotPoint,
@@ -140,6 +144,14 @@ const diagram = z.object({
 	 * 座標は書かない。打球の to に cone.1（1から数えて何番目のコーンか）と書くと、その球はコーンに当たる（config/court.ts の CONE）
 	 */
 	cones: z.array(z.string()).default([]),
+	/**
+	 * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く平たい線の目印。「手前/奥-深さ」（例: far-deep。深さは DEPTHS か PLACE_DEPTHS）は
+	 * ベースラインと平行に、コートの幅いっぱいに置く。「手前/奥-左/右-深さ」（例: far-left-deep）は、その半面の幅だけに置く（rtn002）。「手前/奥-レーン-kitchen」（例: far-left-kitchen。gam012）は、ネットと直角に、そのレーンの所に
+	 * キッチンラインからネットの手前まで置く（config/court.ts の LINE_MARKER）。
+	 * 打球の行き先に marker.beyond.<レーン>（越えた所）・marker.short.<レーン>（手前）と書ける（ベースラインと平行な、最初のラインマーカーを使う）。
+	 * 判定役（role: judge）がいる図では、ベースラインと平行なラインマーカーの側に落ちる球ごとに、判定役のサイン（call）をコードが決める
+	 */
+	lineMarkers: z.array(z.string()).default([]),
 	/** auto=使っている範囲だけ縦に切り出す / full=コート全体 */
 	crop: z.enum(['auto', 'full']).default('auto'),
 	caption: z.string().optional(),
@@ -172,6 +184,17 @@ const diagram = z.object({
 ).transform((d, ctx) => {
 	// 名前で書いた位置（立ち位置・柵・着地点）を、config/court.ts の決まりで座標にする
 	const fence = d.fence ? fenceGeometry(d.fence) : undefined;
+	const markers = d.lineMarkers.map((name) => {
+		const g = lineMarkerGeometry(name);
+		if (!g)
+			ctx.addIssue({
+				code: 'custom',
+				message: `コート図: ラインマーカー "${name}" は「手前/奥-深さ」（ベースラインと平行。例: far-deep）でも「手前/奥-左/右-深さ」（半面だけ。例: far-left-deep）でも「手前/奥-レーン-kitchen」（ネットと直角。例: far-left-kitchen）でもない`,
+			});
+		return g ?? { across: true as const, segment: [[0, 0], [0, 0]] as [[number, number], [number, number]] };
+	});
+	/** ベースラインと平行なラインマーカー（越えた所・手前のねらいと、判定役のサインに使う） */
+	const levelMarkers = markers.flatMap((g) => (g.across ? [] : [g]));
 	const ids = new Set(d.players.map((p) => p.id));
 	// 物を置く所の名前（PLACE_LANES・PLACE_DEPTHS）は、コーンの置き場所だけに使える。人の立ち位置や打球の行き先に書いたときは、そう分かる文で止める
 	const placeOnly = (name: string) => (spotPoint(name, { place: true }) ? '。物を置く所の名前（コーンの置き場所）は、人の立ち位置や打球の行き先には使わない' : '');
@@ -189,13 +212,29 @@ const diagram = z.object({
 		const spot = p.at ? spotPoint(p.at) : undefined;
 		if (p.at && !spot) ctx.addIssue({ code: 'custom', message: `コート図: at "${p.at}" は人の立ち位置の名前ではない（例: near-right-baseline）${placeOnly(p.at)}` });
 		if (!p.at && (p.x === undefined || p.y === undefined)) ctx.addIssue({ code: 'custom', message: `コート図: 人 ${p.id} に at か x・y を書く` });
-		return { ...p, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
+		// 判定役（role: judge）はパドルを持たない（手でサインを出す）。データには書かない
+		if (p.role === 'judge' && (p.paddle === 'fh' || p.paddle === 'bh')) ctx.addIssue({ code: 'custom', message: `コート図: 判定役 ${p.id} はパドルを持たないので、paddle は書かない` });
+		return { ...p, paddle: p.role === 'judge' ? ('none' as const) : p.paddle, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
 	});
+	const judges = new Set(d.players.filter((p) => p.role === 'judge').map((p) => p.id));
 	const resolve = (ref: string | [number, number]): string | [number, number] => {
 		if (typeof ref !== 'string' || ids.has(ref)) return ref;
 		if (ref === 'fence.corner' || ref === 'fence.inside') {
 			if (!fence) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには fence を書く` });
-			return fence ? fence.targets[ref === 'fence.corner' ? 'corner' : 'inside'] : [0, 0];
+			if (fence && !fence.targets) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} はL字の柵（fence: far-left など）だけで使える。コの字の柵（far-back）は fence.<レーン>（例: fence.left）と書く` });
+			return fence?.targets ? fence.targets[ref === 'fence.corner' ? 'corner' : 'inside'] : [0, 0];
+		}
+		// コの字の柵の奥の横木に当てる（例: fence.left）。球はそのレーンの所で、柵に当たって止まる
+		const fenceLane = ref.match(/^fence\.(\w+)$/);
+		if (fenceLane && fenceLane[1] in LANES) {
+			if (!fence?.lane) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには、コの字の柵（fence: far-back など）を書く` });
+			return fence?.lane ? fence.lane(LANES[fenceLane[1] as keyof typeof LANES]) : [0, 0];
+		}
+		// ラインマーカーを越えた所・手前（例: marker.beyond.left）。ベースラインと平行な、最初のラインマーカーを使う
+		const mk = ref.match(/^marker\.(beyond|short)\.(\w+)$/);
+		if (mk && mk[2] in LANES) {
+			if (!levelMarkers[0]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには、ベースラインと平行なラインマーカー（lineMarkers: [far-deep] など）を書く` });
+			return levelMarkers[0] ? [LANES[mk[2] as keyof typeof LANES], markerTargetY(levelMarkers[0], mk[1] as 'beyond' | 'short')] : [0, 0];
 		}
 		// コーンに当てる（例: cone.1）。球はコーンの所で止まる
 		const cone = coneOf(ref);
@@ -417,6 +456,10 @@ const diagram = z.object({
 			if (s.type === 'toss' && typeof s.from === 'string' && twoBall.has(s.from) && !s.hand)
 				ctx.addIssue({ code: 'custom', message: `コート図: ${s.from} の手投げは、ほかの手投げに hand があるので、この手投げにも hand（right / left）を書く` });
 	}
+	// 判定役は打たない（サインを出すだけ）
+	for (const s of shots)
+		if (s.type !== 'move' && typeof s.from === 'string' && judges.has(s.from))
+			ctx.addIssue({ code: 'custom', message: `コート図: 判定役 ${s.from} は打たない（球を打つ人の role を judge 以外にする）` });
 	// 経由点（via）は、人の動き（move）で、人（ID）が動くときだけに書ける
 	for (const s of shots)
 		if (s.via !== undefined && (s.type !== 'move' || typeof s.from !== 'string' || !ids.has(s.from) || (typeof s.via === 'string' && ids.has(s.via))))
@@ -447,11 +490,29 @@ const diagram = z.object({
 				message: `コート図: ${String(s.from)} のリセット（hit: ${s.hit}）は、弾んだ球を腰より上で打つ。腰より上のリセットは弾ませずに取る形（パドルの先は横か少し上）で描くので、弾んだ球なら腰より下の hit を書く`,
 			});
 	}
+	/**
+	 * 判定役のサイン（書き手 2026-12-02。rtn002。config/court.ts の JUDGE_POSES）: 判定役がいて、ラインマーカーがある図で、ラインマーカーの側
+	 * （ネットの同じ側）に落ちる球（行き先が人ではない球）と、コの字の柵に当たる球に付ける。柵に当たる → out、ラインマーカーとベースラインの間で弾む → good、
+	 * ラインマーカーよりネットの側で弾む → short。データには書かない
+	 */
+	const callOf = (s: (typeof shots)[number], to: string | [number, number], fenceHit: boolean): JudgeCall | undefined => {
+		if (judges.size === 0 || levelMarkers.length === 0 || s.type === 'move' || s.miss || typeof to === 'string') return undefined;
+		if (fenceHit) return 'out';
+		const m = levelMarkers.find((g) => g.y < COURT.net === to[1] < COURT.net);
+		if (!m) return undefined;
+		return Math.abs(to[1] - m.baseline) <= Math.abs(m.y - m.baseline) ? 'good' : 'short';
+	};
 	return {
 		...d,
 		players,
+		lineMarkers: markers.map((g) => g.segment),
 		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
-		shots: shots.map((s) => ({ ...s, from: resolve(s.from), to: resolve(s.to), via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to) })),
+		// fenceHit: コの字の柵に当たって止まる球（弾まない。止まる高さは FENCE_BACK.hitFt。components/Court.astro）。call: 判定役のサイン
+		shots: shots.map((s) => {
+			const to = resolve(s.to);
+			const fenceHit = s.type !== 'move' && typeof s.to === 'string' && /^fence\.\w+$/.test(s.to) && !['fence.corner', 'fence.inside'].includes(s.to);
+			return { ...s, from: resolve(s.from), to, via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to), fenceHit, bounce: fenceHit ? (false as const) : s.bounce, call: callOf(s, to, fenceHit) };
+		}),
 		fences: [...(fence?.segments ?? []), ...d.fences],
 		cones,
 	};

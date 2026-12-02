@@ -3,9 +3,56 @@
  * 腕の見える形（台形）は、位置のデータを持つ線に合わせて syncArm で描く
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
-import { syncArm } from './arm-shape';
+import { syncArm, taper } from './arm-shape';
 import { JOINT_RANGES } from './joint-range';
-import { KITCHEN_SWING, keyPoseFor } from '../config/court';
+import { JUDGE_FINGER, KITCHEN_SWING, keyPoseFor, type JudgePose } from '../config/court';
+
+/**
+ * 判定役（config/court.ts の JUDGE_POSES。書き手 2026-12-02。rtn002）の横から見た形: 手前の腕は sideFigure の腕、奥の腕（arm2）は同じ体で
+ * 奥の腕の角度で組み立てた腕、人差し指（finger）は手前の手の丸の中心から前腕の向きへ伸ばした短い線。input は素手（bare）で、体の前後の位置（bodyBack）を決めて渡す
+ */
+export function judgeFigure(input: SideFigureInput, pose: JudgePose) {
+	const fig = sideFigure({ ...input, angles: { ...pose.arm }, bare: true });
+	const fig2 = sideFigure({ ...input, angles: { ...pose.arm2 }, bare: true });
+	const [ex, ey, hx, hy] = fig.forearm;
+	const l = Math.hypot(hx - ex, hy - ey) || 1;
+	const len = JUDGE_FINGER.len * input.k;
+	const finger: [number, number, number, number] = [hx, hy, hx + ((hx - ex) / l) * len, hy + ((hy - ey) / l) * len];
+	return { fig, arm2: { upperArm: fig2.upperArm, forearm: fig2.forearm, hand: fig2.hand }, finger, fingerOn: pose.finger };
+}
+/**
+ * 判定役の2つの形を混ぜる。腕は関節の角度（肩・ひじ）をそのまま混ぜる（人差し指は終わりのほうで出し、始めのほうで消す）。
+ * 向きを近い回り方で混ぜる mixPose は使わない: 構え（前腕の向き 26°）から丸（230°）へは、前腕の向きの差が半回りを越えるので、前腕だけ後ろへ回り、
+ * ひじの角度が途中で範囲の外（負）へ出て、1こまで手が約2ft 跳んだ（2026-12-02。anim-check の rtn002・rtn003）。角度のまま混ぜると、
+ * 腕は体の前を通って上がり、ひじも範囲の中で曲がっていく
+ */
+export function mixJudge(a: JudgePose, b: JudgePose, t: number): JudgePose {
+	const f = b.finger >= a.finger ? t * t : 1 - (1 - t) * (1 - t);
+	return { arm: mixAngles(a.arm, b.arm, t), arm2: mixAngles(a.arm2, b.arm2, t), finger: a.finger + (b.finger - a.finger) * f };
+}
+/** 判定役を、形 pose で描き直す（手前の腕は renderSide、奥の腕と人差し指はここで） */
+export function renderJudge(g: Element, input: SideFigureInput, pose: JudgePose) {
+	const j = judgeFigure(input, pose);
+	renderSide(g, j.fig);
+	const shape = (sel: string, [x1, y1, x2, y2]: number[]) => {
+		const el = g.querySelector<SVGPathElement>(sel);
+		if (el) el.setAttribute('d', taper(x1, y1, x2, y2, Number(el.dataset.w1), Number(el.dataset.w2)));
+	};
+	shape('.side-judge-arm2 .side-upperarm2-shape', j.arm2.upperArm);
+	shape('.side-judge-arm2 .side-forearm2-shape', j.arm2.forearm);
+	const circle = (sel: string, cx: number, cy: number) => {
+		const el = g.querySelector(sel);
+		el?.setAttribute('cx', String(cx));
+		el?.setAttribute('cy', String(cy));
+	};
+	circle('.side-judge-arm2 .side-elbow2', j.arm2.upperArm[2], j.arm2.upperArm[3]);
+	circle('.side-judge-arm2 .side-hand2', j.arm2.hand.cx, j.arm2.hand.cy);
+	const f = g.querySelector('.side-finger');
+	if (f) {
+		const [x1, y1, x2, y2] = j.finger;
+		for (const [k, v] of Object.entries({ x1, y1, x2, y2, opacity: +j.fingerOn.toFixed(3) })) f.setAttribute(k, String(v));
+	}
+}
 
 export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {

@@ -44,6 +44,12 @@
 	--cone-lo: #e06a12;
 	--cone-edge: #10241a;
 	--cone-glow: #ffe08a;
+	/*
+	 * ラインマーカー（書き手 2026-12-02。rtn002）: コートの白い線と見分けがつくよう、サイトのアクセントのライム。縁は柵と同じ濃いインク。
+	 * コートの面に対してコントラスト比 4.6。横から見た図の印は、ライトでは帯の生成りの上で見えるよう濃いライム（3.5）、ダークではライム（9.0）
+	 */
+	--line-marker: #c6df4a;
+	--side-line-marker: #6b8a00;
 	/* コートの外（横から見た高さの帯）に描く線と文字。ページの背景の上で見えるように、ライトとダークで変える */
 	--side-ink: #5e6d63;
 	/* 横から見た図の腕と手（肌の色）。パドルの大きさと見比べられるように、体とは別の色にする */
@@ -71,6 +77,7 @@
 	--side-panel: #123521;
 	--side-mark: #5b665a;
 	--side-ground: #2a3d30;
+	--side-line-marker: #c6df4a;
 }
 /* 図は本文の幅いっぱいに見せる（前は幅 340px が上限。図がいちばん大事なので広げた。書き手と決めた 2026-11-28）。
    縦長の図は、下の max-height（60vh）で高さが決まり、幅もそれに合わせて縮む */
@@ -476,6 +483,26 @@
 	fill: #ffffff;
 	opacity: 0.9;
 }
+/* ラインマーカー: ライムの平たい線に、濃いインクの細い縁（CourtFrame.astro。太さは config/court.ts の LINE_MARKER） */
+.court .line-marker .line-marker-edge {
+	stroke: var(--fence-edge);
+	stroke-linecap: butt;
+}
+.court .line-marker .line-marker-fill {
+	stroke: var(--line-marker);
+	stroke-linecap: butt;
+}
+/* 横から見た図のラインマーカー: 地面の線の上の小さな印。太さはコートの線（.side-ground）と同じ（書き手の指摘 2026-12-02） */
+.court .side-line-marker {
+	stroke: var(--side-line-marker);
+	stroke-width: 0.14;
+	stroke-linecap: round;
+}
+/* 横から見た判定役の人差し指（アウトのサイン）。腕と同じ肌の色 */
+.court .side-finger {
+	stroke: var(--side-skin);
+	stroke-linecap: round;
+}
 /*
  * 柵（書き手と決めた 2026-11-30、しましまバリケード）: オレンジと生成りの斜めのしまの横木。縁はコーンと同じ濃いインクで、
  * キッチンの緑の上で形を見せる。両端と角の丸い頭は、コーンと同じつやのオレンジ（グラデーションは .cone-stop-*）に白い点の光
@@ -836,6 +863,14 @@
 	margin-top: 0.25rem;
 }
 
+/*
+ * 共有のプレビュー画像（止まった1枚の図。Court.astro の still で .og-still が付く）で、図の下に説明の文があるときは、図の高さを
+ * 説明の文（2行まで）の分だけ低くし、図のタイルからはみ出さないようにする（2026-12-02。rtn002: 柵の後ろの判定役と説明の文で、図の上下が切れていた。
+ * gam002 など説明の文のある縦長の図も同じだった）。図のタイルの中の高さは約518px（src/pages/og/[id].astro）
+ */
+.court.og-still:has(> figcaption) svg.court-svg {
+	max-height: 462px;
+}
 /* 共有のプレビュー画像（止まった1枚の図）は、人を 1.5 倍で描く（Court.astro の FIG と合わせる） */
 .court.still .player text {
 	font-size: 1.5px;
@@ -983,6 +1018,23 @@
 .court .miss-x {
 	font-size: 2.6px;
 	font-weight: 800;
+}
+/*
+ * 判定役のサイン（書き手 2026-12-02。rtn002）: 文字の形と色はほかの表示に合わせる。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤。
+ * 記号（○・×）は「×」と同じ大きさ、言葉（深い・短すぎる・アウト）は少し小さく（config/court.ts の JUDGE_CALL_FS と合わせる）
+ */
+.court .call-label {
+	font-weight: 800;
+}
+.court .call-label .call-mark {
+	font-size: 2.6px;
+}
+.court .call-label .call-word {
+	font-size: 1.8px;
+}
+.court .call-out,
+.court .call-short {
+	fill: #ffa494;
 }
 
 /*

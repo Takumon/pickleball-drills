@@ -26,6 +26,8 @@ const PARTS: [string, string[]][] = [
 	['.side-forearm2-shape', ['d']],
 	['.side-elbow2', ['cx', 'cy']],
 	['.side-hand2', ['cx', 'cy', 'opacity']],
+	// 判定役の奥の腕（上の .side-upperarm2-shape などを使う。.side-judge-arm2 の中）と人差し指（lib/side-render.ts の renderJudge）。サインの形から次の手の構えへ混ぜて戻す
+	['.side-finger', ['x1', 'y1', 'x2', 'y2', 'opacity']],
 ];
 export const BLEND_MS = 260;
 
@@ -127,6 +129,8 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 	const groups: { g: HTMLElement; ty: number; mover: boolean; dur: number }[] = [];
 	for (const g of frame.querySelectorAll<HTMLElement>('[data-side-player]')) {
 		const old = from.get(g.dataset.sidePlayer ?? '');
+		// 判定役（data-judge）は混ぜない。サインの形から構えへは、関節の角度で戻す（court-anim.ts の signDown。形の数を混ぜると腕が縮んで見える）
+		if (g.dataset.judge !== undefined) continue;
 		// 立つ位置が変わる人（動く手）は混ぜない。動く手では、人ごと動く（data-shift）ので、形を混ぜると位置が二重にずれる
 		if (!old || Math.abs(Number(old.get('y')) - baseY(g)) > 0.01) continue;
 		const ty = Number(old.get('ty')) - moved(g);

@@ -8,7 +8,7 @@ export const categories = [
 	{ code: '4th', label: '4thショット', en: '4th shot' },
 	{ code: 'lob', label: 'ロブ・スマッシュ', en: 'Lob / Overhead' },
 	{ code: 'drv', label: 'ストローク', en: 'Drive' },
-	{ code: 'rtn', label: 'リターン', en: 'Return' },
+	{ code: 'rtn', label: 'サーブ・リターン', en: 'Serve / Return' },
 	{ code: 'ftw', label: 'フットワーク', en: 'Footwork' },
 	{ code: 'gam', label: 'ゲーム形式', en: 'Game-based' },
 ] as const;

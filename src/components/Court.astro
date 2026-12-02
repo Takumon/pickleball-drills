@@ -15,9 +15,11 @@ import {
 	reactionMs,
 	WAIST_FT,
 	TRAP_BASE,
+	TRAP_LINE_LABEL,
 	TRAP_NO_BOUNCE,
 	SOFT_ARC,
 	KITCHEN_VOLLEY_ARC,
+	TOSS_ARC,
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
@@ -33,10 +35,12 @@ import {
 	nearKitchen,
 	spotPoint,
 	isFastShot,
+	FENCE_BACK,
+	judgeCallHalf,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
-import { holdsShotStance } from '../lib/side-figure';
+import { holdsShotStance, sideToNet } from '../lib/side-figure';
 import '../styles/court.css';
 
 interface Props {
@@ -283,7 +287,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const mid = labelCands.find((c) => c.rank === minRank)!.pt;
 	// 人の動き（move）には名前を付けない（矢印だけで分かり、名前を置くと人に重なるため）
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
-	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
+	// ストローク（トラップ）は「ストローク」（強く打たないので「ドライブ」と出さない。config/court.ts の TRAP_LINE_LABEL）
+	const name = (TRAP_LINE_LABEL as Record<string, string>)[s.type] ?? shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
 	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
 	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
@@ -306,7 +311,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const prePop = TRAP_NO_BOUNCE.has(s.type) && preFromH !== undefined;
 	// 人の動きで、体の中心がどれだけ動くか。線は丸と重ならないよう両端を縮めて描くので、線の長さとは違う
 	const shift: Point | undefined = s.type === 'move' ? [b.pt[0] - a.pt[0], b.pt[1] - a.pt[1]] : undefined;
-	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt, hitter?.y, receiver?.y), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
+	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt, hitter?.y, receiver?.y, Math.hypot(x2 - x1, y2 - y1)), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
 }
 
 /**
@@ -353,6 +358,8 @@ function receiveHeight(s: Shot) {
 	// ネットにかかる球は、白帯より少し下でネットに当たって止まる
 	if (s.miss === 'net') return ft('underTape');
 	if (s.miss === 'out') return 0;
+	// コの字の柵に当たる球（content.config.ts の fenceHit）は、膝の高さで柵に当たって止まる
+	if (s.fenceHit) return FENCE_BACK.hitFt;
 	if (typeof s.to !== 'string') return ft(defaultReceiveHeight);
 	const rest = diagram.shots.slice(diagram.shots.indexOf(s) + 1);
 	const next = rest.find((n) => n.type !== 'move' && n.from === s.to) ?? loopNextShot(s.to);
@@ -383,13 +390,14 @@ function trapFromHeight(s: Shot): number | undefined {
 	}
 	return undefined;
 }
-function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number) {
-	const height = heightFn(s, bounces, netAt, hitterY, receiverY);
+function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number, len?: number) {
+	const height = heightFn(s, bounces, netAt, hitterY, receiverY, len);
 	return height && Array.from({ length: 41 }, (_, i) => height(i / 40).toFixed(2)).join(',');
 }
 
 /** 線に沿った高さ（ft）を返す関数。t は線の長さに対する割合 */
-function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number): ((t: number) => number) | undefined {
+/** len: 上から見た線の長さ（ft。手で投げる球の山を距離で抑える TOSS_ARC に使う） */
+function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number, len?: number): ((t: number) => number) | undefined {
 	if (s.type === 'move') return undefined;
 	const h0 = ft(s.hit ?? shotHeights[s.type].hit);
 	// キッチンライン付近同士で続けるボレー（config/court.ts の KITCHEN_VOLLEY_ARC）は、山を少し高くする（書き手の指摘 2026-12-02）
@@ -400,7 +408,10 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 		receiverY !== undefined &&
 		nearKitchen(hitterY) &&
 		nearKitchen(receiverY);
-	const peak = ft(s.peak ?? shotHeights[s.type].peak) + (kitchenVolley ? KITCHEN_VOLLEY_ARC.extraFt : 0);
+	const peak0 = ft(s.peak ?? shotHeights[s.type].peak) + (kitchenVolley ? KITCHEN_VOLLEY_ARC.extraFt : 0);
+	// 手前で弾ませる手投げ（toss）は、手から弾む所までが短いほど、山を低くする（config/court.ts の TOSS_ARC。書き手の指摘 2026-12-02。drv002）
+	const tossRun = s.type === 'toss' && s.peak === undefined && len !== undefined && bounces[0] !== undefined ? len * bounces[0].at : undefined;
+	const peak = tossRun !== undefined ? Math.min(peak0, h0 + TOSS_ARC.risePerFt * tossRun) : peak0;
 	const recv = receiveHeight(s);
 	// 高さの放物線（2次ベジェ）。山が両端より低ければ、そのままつなぐ。
 	// netU（この区間の中でネットを越える位置、0〜1）があれば、ネットの白帯より NET_CLEAR_FT 上を必ず通るように山を上げる
@@ -445,7 +456,8 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 	// トップスピンでネットを越えたあとにぐっと沈む（前半はゆるやかに上がり、後半は加速して下がる）
 	// フリック: 打った高さからほぼ水平に出て、順回転で弧を描いて少しずつ下がる（下から上へは打ち上げない。書き手の指摘 2026-11-28）
 	const flick = baseShot(s.type) === 'flick';
-	if (s.type === 'drive' || s.type === 'roll' || flick) {
+	// ストローク（トラップ。driveTrap）も、ドライブと同じ形の弧（低く出て少し上がり、順回転で沈む）。ゆっくりでも順回転をかけて打つ球なので
+	if (baseShot(s.type) === 'drive' || s.type === 'roll' || flick) {
 		const end = b !== undefined && b < 0.999 ? b : 1;
 		// フリックは受ける人の所でも上がらない（打った高さより少し下で受ける）
 		const hEnd = b !== undefined ? 0 : flick ? Math.min(recv, Math.max(h0, ft('tape') + NET_CLEAR_FT) - 0.6) : recv;
@@ -493,7 +505,13 @@ const DRIVE_CLEAR_FT = 0.8;
  * 「受ける人の手前で弾む」球のバウンド位置: 受ける人（のパドル）から何 ft 手前で弾むか。
  * ベースラインの後ろで受ける球（サーブ・リターン・深い球出し）は深く弾み、キッチンやトランで受ける球は少し手前で弾む。
  */
-const BOUNCE_BEFORE = { baseline: 4.3, other: 2.1, shortHop: 0.9 } as const;
+const BOUNCE_BEFORE = { baseline: 4.3, other: 2.1, shortHop: 0.9, toss: 2.5 } as const;
+/**
+ * 受ける人の手前で弾む距離の上限（線の長さに対する割合）。短い線で、打つ人の手元で弾まないように。
+ * 手で投げる球（toss）は線の 35% まで（手から近い所で弾むと、横から見た図で手から急に落ちて見える。書き手の指摘 2026-12-02。drv002）
+ */
+const BOUNCE_FRONT_MAX = 0.5;
+const BOUNCE_FRONT_MAX_TOSS = 0.35;
 
 /**
  * バウンドの印の位置。at は線の長さに対する割合（アニメーションで、ボールがそこを通ったときに印を出す）。
@@ -511,7 +529,13 @@ function bouncesOf(s: Shot, toAnchor: 'paddle' | 'body' | 'point', pointAt: (t: 
 	const front = () => {
 		const behindBaseline = receiverY !== undefined && (receiverY < 0 || receiverY > COURT.length);
 		// 受けた人が次にショートホップで打つ球は、受ける人のすぐ手前で弾む（弾んだ直後を取るため）
-		const d = behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
+		// 手で投げて弾ませる球（toss）は、受ける人がベースラインの後ろにいても、受ける人の少し手前（toss）で弾む。ふわっと投げた球は
+		// 弾んでからあまり伸びないので、深く弾ませると受ける人に届く前に低くなる。手から近い所で弾むと、横から見た図で手から急に落ちて見える
+		// （書き手の指摘 2026-12-02。drv002: ベースラインの少し前で弾ませる手投げ）
+		const d0 = s.type === 'toss' ? BOUNCE_BEFORE.toss : behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
+		// 線が短く、決まった距離だと打つ人の手元（線の始まり）で弾んでしまうときは、線の長さの BOUNCE_FRONT_MAX までにする
+		// （2026-12-02。drv002 のバック側への手投げは線が約60cm しかなく、手から離れた球が1こまで地面へ跳んでいた。anim-check）
+		const d = Math.min(d0, total * (s.type === 'toss' ? BOUNCE_FRONT_MAX_TOSS : BOUNCE_FRONT_MAX));
 		return [at(Math.max(0, cum.findIndex((c) => c >= total - d)))];
 	};
 	if (s.bounce === 'front') return front();
@@ -557,6 +581,8 @@ const freshShots = new Set<Shot>();
 	hits.forEach((s, k) => {
 		const prev = hits[(k - 1 + hits.length) % hits.length];
 		if (hits.length > 1 && prev.point) freshShots.add(s);
+		// サーブは毎回新しいボールで打つ（書き手 2026-12-02。rtn002 のサーブ打ちっぱなし: 前の手の球を拾わずに次のサーブを打つ）
+		if (s.type === 'serve') freshShots.add(s);
 	});
 }
 // 失敗の決まり（failAt）: 各手のあとに残っている球の数。最初の手の球の数から、ミス（miss）のたびに1つ減る
@@ -821,6 +847,19 @@ const panels = groups.map((g) => {
 		const x = sides.find((v) => v >= half && v <= COURT.width - half) ?? f.x;
 		return [Math.round(x * 100) / 100, y] as Point;
 	};
+	/**
+	 * 判定役のサイン（○ 深い・アウト・× 短すぎる）の文字を出す所（書き手の指摘 2026-12-02。rtn002）: いつも判定役（ネットの、球が落ちる側にいる判定役）の
+	 * 丸の右。図の右の端（コートの外 1ft まで。どの図の表示範囲 padX よりも内側）からはみ出すときだけ、内側（左）へ寄せる
+	 */
+	const callOf = (s: Shot, d: string): Point | undefined => {
+		const n = d.match(/-?[\d.]+/g)!.map(Number);
+		const end: Point = [n[n.length - 2], n[n.length - 1]];
+		const judge = figures.find((f) => f.role === 'judge' && f.y < COURT.net === end[1] < COURT.net) ?? figures.find((f) => f.role === 'judge');
+		if (!judge || !s.call) return undefined;
+		const half = judgeCallHalf(s.call);
+		const x = Math.min(COURT.width + 1 - half, judge.x + PLAYER_R + 0.5 + half);
+		return [Math.round(x * 100) / 100, judge.y];
+	};
 	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる
 	let left = ballsLeft[groups.indexOf(g)].before;
 	const missOf = (s: Shot) => {
@@ -898,6 +937,9 @@ const panels = groups.map((g) => {
 		run: s.type === 'move' && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
 		// ワンバウンドさせるために下がる人は、反応の遅れのあと、自分の速さですばやく1歩引いて待つ（quickStep）
 		quick: quickStep(s),
+		// 判定役のサイン（content.config.ts の call）と、文字を出す所（callOf）
+		call: s.call,
+		callAt: s.call ? callOf(s, line.d) : undefined,
 	};
 	}).map((l) => {
 		if (l.type === 'move' || !l.label) return l;
@@ -1044,7 +1086,7 @@ for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
 	// 平均すると片方の腕が球に届かないので、平均しない（手ごとの位置に置く。書き手と決めた 2026-12-01。4th008 の「自由」）
 	if ([...SPLIT_BACK_SHOTS].some((t) => (['fh', 'bh'] as const).every((h) => figs.some((f) => f.sideType === t && f.paddle === h)))) continue;
 	const backs = figs.map((f) =>
-		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
+		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: sideToNet(f), hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
 	);
 	const back = Math.round((backs.reduce((a, b) => a + b, 0) / backs.length) * 1000) / 1000;
 	for (const f of figs) f.sideBack = back;
@@ -1100,7 +1142,7 @@ const coneBoxes = diagram.cones.map((pt) => {
  * 名前の縁取りの分（CONE_LABEL_GAP）だけ広げた箱で見る。コーンと柵の重なりは同じ面積として足し合わせ、人・ネットより後に守る
  */
 const FENCE_LABEL_HALF = 0.4;
-const fenceBoxes = diagram.fences.map(([a, b]) => {
+const fenceBoxes = [...diagram.fences, ...diagram.lineMarkers].map(([a, b]) => {
 	const pad = FENCE_LABEL_HALF + CONE_LABEL_GAP;
 	return { x0: Math.min(a[0], b[0]) - pad, x1: Math.max(a[0], b[0]) + pad, y0: Math.min(a[1], b[1]) - pad, y1: Math.max(a[1], b[1]) + pad };
 });
@@ -1167,11 +1209,14 @@ for (const pn of panels) {
 		const cands = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => ({ ...c, pt: [clampX(c.pt[0], half), c.pt[1]] as Point }));
 		l.labelCands = cands;
 		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(c.pt[0], c.pt[1], half) })));
+		// 線の上のどこに置いても、名前の箱が人の丸（動いた先も）にかかるとき（短い線に長い名前など）も、上下にずらした所を試す
+		// （書き手の指摘 2026-12-02。drv002 の「手投げ（フォア側）」が、動いた先の B にかかっていた）。コーン・柵との重なりは増やさない
+		const onBody = !boxClearOfBodies(best.pt[0], best.pt[1], half, bodies);
 		const nudged =
-			best.area > 0
+			best.area > 0 || onBody
 				? nudgeOffCones(cands, l.labelOn ?? [], half, bodies, (x, y) => placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < labelH))
 				: undefined;
-		l.mid = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : best.pt;
+		l.mid = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : best.pt;
 		placed.push({ x: l.mid[0], y: l.mid[1], half });
 	}
 }
@@ -1249,15 +1294,17 @@ if (stillPanel) {
 			return { rank: c.rank, area: coneOverlap(x, y, half), x, y };
 		});
 		const best = pickLabel(opts);
-		const nudged = best.area > 0 ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
-		const [x, y] = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : [best.x, best.y];
+		// 名前の箱が人の丸にかかるときも、上下にずらした所を試す（ページの図と同じ決まり）
+		const onBody = !boxClearOfBodies(best.x, best.y, half, bodies);
+		const nudged = best.area > 0 || onBody ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
+		const [x, y] = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : [best.x, best.y];
 		l.mid = [x, y];
 		placed.push({ x, y, half });
 	}
 }
 ---
 
-<figure class:list={['court', { multi, still: stillClass }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
+<figure class:list={['court', { multi, still: stillClass, 'og-still': still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
 			<div
@@ -1281,6 +1328,7 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
@@ -1340,6 +1388,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
@@ -1361,6 +1410,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}

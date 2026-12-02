@@ -138,7 +138,7 @@ const tiles = categories
 </StarlightPage>
 
 <script>
-	import { blocks, chosenVariant, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
+	import { blocks, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
 	import { setupCourtAnimations } from '../scripts/court-anim';
 	import { showVariant } from '../scripts/variant-now';
 
@@ -199,9 +199,7 @@ const tiles = categories
 		}
 		if (it.kind !== 'drill') return li;
 		const d = byId.get(it.id);
-		// 図と違う派生形を選んだときだけ、派生形を書く（図で描いている派生形なら書かない）
-		const variant = chosenVariant(it, d);
-		const name = d ? `${d.title}${variant ? `（${variant.name}）` : ''}` : `見つからないドリル（${it.id}）`;
+		const name = drillName(it, byId);
 		const btn = document.createElement('button');
 		btn.type = 'button';
 		btn.className = 'menu-drill';

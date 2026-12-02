@@ -4,6 +4,16 @@
  * - 練習メニューの画面: 行を開いたときに、メニューで選んだ派生形を渡す
  * - ドリルのページ: URL の ?variant=fh を読む（メニューの「試合で活かすコツを見る」から渡す）
  */
+import { setupCourtAnimations } from './court-anim';
+
+/**
+ * ドリルのページで、今出している派生形（図で描いている派生形のときは付けない）を書いておく html の属性。
+ * ページを描く前に DrillDetail の短いスクリプトが URL の ?variant= から付け、見た目は DrillDetail の CSS が決める
+ * （派生形付きで開いたときに、図で描いている派生形が一瞬出てから切り替わらないように。書き手の指摘 2026-12-02）。
+ * 切り替えボタンで選び直したら、setupVariantSwitch が付け直す
+ */
+export const DRILL_VARIANT_ATTR = 'data-drill-variant';
+
 export function showVariant(root: ParentNode, key: string | undefined | null) {
 	// 派生形の切り替えボタンがあるドリルは、ボタンで選んだ形にする（「今回」の1行は出さない。ボタンで分かるため）
 	const sw = root.querySelector<HTMLElement>('[data-variant-switch]');
@@ -38,6 +48,11 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 	const pointsEl = root.querySelector<HTMLElement>('[data-variant-points]');
 	const pointsBy: Record<string, string[]> = pointsEl ? JSON.parse(pointsEl.dataset.variantPoints ?? '{}') : {};
 	const thumb = sw.querySelector<HTMLElement>('.vs-thumb');
+	// 図のアニメーションは、見えている派生形の図だけ動かす（隠れた図は止めておき、選んだときに最初の手から動かす）。
+	// 止める・動かす合図を受け取れるよう、先にこの中の図を用意する（court-anim.ts。用意済みの図には何もしない）
+	setupCourtAnimations(sw);
+	const animOf = (p: HTMLElement) => p.querySelector<HTMLElement>('[data-court-anim]');
+	const pauseHidden = () => panels.forEach((p) => p.classList.contains('off') && animOf(p)?.dispatchEvent(new Event('court-anim:pause')));
 	// 色の面を、選んでいるボタンの下へ動かす（instant: 最初に置くときは滑らせない）
 	const moveThumb = (instant: boolean) => {
 		const on = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
@@ -57,6 +72,11 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 		tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === k)));
 		moveThumb(instant);
 		panels.forEach((p) => p.classList.toggle('off', p.dataset.v !== k));
+		// ドリルのページでは、球出し・練習のコツの出し分けと、ページを描く前に付けた属性を、選んだ派生形に合わせる
+		if (root === document) {
+			if (k === sw.dataset.default) document.documentElement.removeAttribute(DRILL_VARIANT_ATTR);
+			else document.documentElement.setAttribute(DRILL_VARIANT_ATTR, k);
+		}
 		if (feedEl && feeds[k]) feedEl.textContent = feeds[k];
 		if (pointsEl && pointsBy[k]) {
 			pointsEl.replaceChildren(
@@ -76,7 +96,16 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 	};
 	if (!sw.dataset.ready) {
 		sw.dataset.ready = '';
-		tabs.forEach((t) => t.addEventListener('click', () => choose(t.dataset.v!, true)));
+		tabs.forEach((t) =>
+			t.addEventListener('click', () => {
+				// 選んでいるボタンを押し直したときは何もしない（図が最初の手に戻らないように）
+				if (t.getAttribute('aria-selected') === 'true') return;
+				choose(t.dataset.v!, true);
+				pauseHidden();
+				const on = panels.find((p) => !p.classList.contains('off'));
+				if (on) animOf(on)?.dispatchEvent(new Event('court-anim:restart'));
+			}),
+		);
 		// ボタンの大きさが変わったら（画面の幅が変わった、閉じていた欄が開いた）、色の面の位置と幅を合わせ直す
 		const tabsEl = sw.querySelector<HTMLElement>('.vs-tabs');
 		if (tabsEl && 'ResizeObserver' in window) new ResizeObserver(() => moveThumb(true)).observe(tabsEl);
@@ -86,4 +115,8 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 	const k0 = key?.toLowerCase();
 	if (k0 && tabs.some((t) => t.dataset.v === k0)) choose(k0, false, true);
 	else moveThumb(true);
+	pauseHidden();
+	// 見えている図は動かす（前に隠れて止めた図でも。動いている図には何もしない）
+	const on = panels.find((p) => !p.classList.contains('off'));
+	if (on) animOf(on)?.dispatchEvent(new Event('court-anim:play'));
 }

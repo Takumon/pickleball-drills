@@ -4,10 +4,10 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, TOP_BALL_R, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type ZoneName } from '../config/court';
-import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure } from '../lib/side-figure';
+import { CONE, COURT, JUDGE_CALL_FS, JUDGE_CALL_LABEL, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, lineMarkerPieces, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
+import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure, sideToNet } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
-import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, launchOf, sideKeyPose } from '../lib/side-render';
+import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, judgeFigure, launchOf, sideKeyPose } from '../lib/side-render';
 
 type Point = [number, number];
 interface Figure {
@@ -94,6 +94,9 @@ interface Line {
 	carry?: 'catch' | 'new';
 	/** 受けた球を運ぶ人の体の真ん中（上から見た図）。「受ける」の文字をこの横（コートの真ん中の側）に出す（両手の横に出すと、線の名前と重なった） */
 	carryAt?: Point;
+	/** 判定役のサイン（config/court.ts の JUDGE_POSES）と、その文字を出す所（判定役の横。Court.astro の callOf） */
+	call?: JudgeCall;
+	callAt?: Point;
 }
 interface Props {
 	figures: Figure[];
@@ -101,6 +104,8 @@ interface Props {
 	viewBox: string;
 	zones: ZoneName[];
 	fences?: [Point, Point][];
+	/** ラインマーカー（コートの幅いっぱいの、ベースラインと平行な線分か、キッチンの中のネットと直角な線分。config/court.ts の LINE_MARKER） */
+	lineMarkers?: [Point, Point][];
 	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
 	cones?: { pt: Point; hitAt?: number }[];
 	uid: string;
@@ -122,8 +127,10 @@ interface Props {
 const hitOf = (l: { heights?: string }) => (l.heights ? Number(l.heights.split(',')[0]) : undefined);
 /** 打つ人のパドルの構え（フォア・バックで打つ動きの形を選ぶ） */
 const handOf = (from: string | Point) => (typeof from === 'string' ? Astro.props.figures.find((f) => f.id === from)?.paddle : undefined);
-const { figures, lines, viewBox, zones, fences = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
+const { figures, lines, viewBox, zones, fences = [], lineMarkers = [], cones = [], uid, playerR, title, animated = false, side, step, score, win, banner } = Astro.props;
 const NET_FT = 2.9;
+/** この手の判定役のサイン（この手に判定役が見る球があれば）。止まった図では、判定役をサインの形で描く */
+const frameCall = lines.find((l) => l.call)?.call;
 /** 横から見た図: ラインの位置で地面の線の色を変える長さ */
 const GROUND_MARK = 0.6;
 // 線を伸ばして見せるマスクの範囲。図の表示範囲（viewBox）に余白を足して、どこに引いた線も切れないようにする
@@ -187,6 +194,8 @@ const coneK = coneScale(cones.map((c) => c.pt), playerR);
  * 頂点から各辺の CONE.tipRound の割合の所で辺を切り、頂点を制御点にした曲線でつなぐ。下の2つの角は縁の線の丸い角（stroke-linejoin）だけ
  */
 const r2 = (v: number) => Math.round(v * 100) / 100;
+/** ラインマーカーを約40cm ずつに分けたもの（上から見た図の点線） */
+const markerPieces = lineMarkers.flatMap((m) => lineMarkerPieces(m));
 const coneGeom = (pt: Point) => {
 	const { w, top, right, left } = coneTriangle(pt, coneK);
 	const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -427,6 +436,27 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		<line x1={COURT.width / 2} y1={k2} x2={COURT.width / 2} y2={COURT.length} />
 	</g>
 	<line class="net" x1="-1" y1={COURT.net} x2={COURT.width + 1} y2={COURT.net} />
+	{
+		/*
+		 * ラインマーカー（書き手 2026-12-02。rtn002・gam012）: コートの幅いっぱいの、ベースラインと平行なライムの線（キッチンの中にネットと直角に置くものもある）。コートの白い線と見分けられるよう、
+		 * 色はサイトのアクセントのライムにし、柵・コーンと同じ濃いインクの細い縁を付ける。地面に置く平たい物なので、柵より細く、柵の下に描く
+		 */
+		lineMarkers.length > 0 && (
+			<g class="line-marker">
+				{/* 約40cm の物を間をあけて並べるので、短い線を並べた点線で描く（config/court.ts の lineMarkerPieces。書き手の指摘 2026-12-02）。
+				    縁は1本ずつの両端にも付ける（線の向きに edge だけ伸ばす） */}
+				{markerPieces.map(([a, b]) => {
+					const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+					const ex = ((b[0] - a[0]) / len) * LINE_MARKER.edge;
+					const ey = ((b[1] - a[1]) / len) * LINE_MARKER.edge;
+					return <line class="line-marker-edge" x1={r2(a[0] - ex)} y1={r2(a[1] - ey)} x2={r2(b[0] + ex)} y2={r2(b[1] + ey)} stroke-width={LINE_MARKER.band + LINE_MARKER.edge * 2} />;
+				})}
+				{markerPieces.map(([a, b]) => (
+					<line class="line-marker-fill" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke-width={LINE_MARKER.band} />
+				))}
+			</g>
+		)
+	}
 	{
 		/*
 		 * 柵（書き手と決めた 2026-11-30、しましまバリケード）: オレンジと生成りの斜めのしまの横木に、コーンと同じ濃い縁と、
@@ -681,6 +711,19 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		)
 	}
 	{
+		/* 判定役のサイン（書き手 2026-12-02。rtn002）: 球が弾んだ（柵に当たった）手が終わったときに、判定役の右に「○ 深い」「アウト」「× 短すぎる」。出方は「得点」「×」と同じ */
+		lines.map(
+			(l) =>
+				l.call &&
+				l.callAt && (
+					<text class:list={['end-label', 'call-label', `call-${l.call}`, { on: !animated }]} x={l.callAt[0]} y={l.callAt[1]} data-end>
+						{JUDGE_CALL_LABEL[l.call].mark && <tspan class="call-mark">{JUDGE_CALL_LABEL[l.call].mark}</tspan>}
+						<tspan class="call-word" dx={JUDGE_CALL_LABEL[l.call].mark ? JUDGE_CALL_FS.gap : undefined}>{JUDGE_CALL_LABEL[l.call].word}</tspan>
+					</text>
+				),
+		)
+	}
+	{
 		/* ミスの球: 残りの球の数（「残りNつ」）。その手が終わったときにふわっと出す */
 		lines.map(
 			(l) =>
@@ -706,8 +749,15 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					.map((y) => (
 						<line class="side-ground side-mark" x1={side.x0} y1={y - GROUND_MARK / 2} x2={side.x0} y2={y + GROUND_MARK / 2} />
 					))}
+				{/* ラインマーカー: 地面の線の上の小さなライムの印（上から見た図の線と同じ色）。ネットと直角のものは、置いた長さの帯 */}
+				{/* 太さはコートの線（.side-ground）と同じ（書き手の指摘 2026-12-02）。ネットと直角のものは、上から見た図と同じく約40cm ずつ並べた点線 */}
+				{lineMarkers.flatMap((m) => (m[0][1] === m[1][1] ? [[[m[0][0], m[0][1] - 0.45], [m[0][0], m[0][1] + 0.45]] as [Point, Point]] : lineMarkerPieces(m))).map(([a, b]) => (
+					<line class="side-line-marker" x1={side.x0} y1={Math.min(a[1], b[1])} x2={side.x0} y2={Math.max(a[1], b[1])} />
+				))}
 				<line class="side-net" x1={side.x0} y1={COURT.net} x2={side.x0 + NET_FT * side.k} y2={COURT.net} />
 				{figures.map((p) => {
+					// 判定役（書き手 2026-12-02。rtn002）: 打たないので、構えとサインの形（config/court.ts の JUDGE_POSES）で描く
+					const judge = p.role === 'judge';
 					// 決めのポーズ（keyPoses）がある打ち方は、決めのポーズで描く。アニメーションでは、この入力でポーズを組み立て直す
 					// この手で打つ球の飛び出す向き（横から見た図の上下の角度。度、上が +）: 高さの列の最初の2つと、線の奥行きの長さから
 					const own = lines.find((l) => l.type !== 'move' && l.from === p.id && l.type === p.sideType && l.heights);
@@ -718,20 +768,26 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						x0: side.x0,
 						k: side.k,
 						y: p.y,
-						toNet: p.y < COURT.net ? 1 : -1,
+						// 人の前の向き: 上から見た図の向き（facing）に合わせる（lib/side-figure.ts の sideToNet）
+						toNet: sideToNet(p),
 						hitH: p.sideH ?? 4,
 						shot: p.sideType,
 						hand: p.paddle,
 						faceY: (p.hand[1] + p.tip[1]) / 2,
 						...(p.sideBack !== undefined ? { bodyBack: p.sideBack } : {}),
 						...(p.paddle === 'none' ? { bare: true } : {}),
+						// 判定役は体の前後の位置を決めて（立つ所の真上）、関節の角度（JUDGE_POSES）で描く
+						...(judge ? { bodyBack: 0, bare: true } : {}),
 					};
-					const kp = sideKeyPose(p);
+					const kp = judge ? undefined : sideKeyPose(p);
 					// 止まった形は構え（ready）。体の前後の位置は打つ瞬間のポーズに合わせる（動き出しで体が滑らないように）
 					// ポーズは打つ高さに合わせる（fitPoses）。体の前後の位置は打つ瞬間に合わせる
 					const fit = kp ? fitPoses(poseInput, kp.poses) : undefined;
 					const bodyBack = fit?.bodyBack ?? p.sideBack;
-					const fig = sideFigure({ ...poseInput, angles: fit?.poses.ready, bodyBack });
+					// 判定役: アニメーションでは構えで描き、手が終わったらサインの形へ動かす（court-anim.ts の signUp）。止まった図はサインの形で描く
+					const judgePose = judge ? JUDGE_POSES[!animated && frameCall ? frameCall : 'ready'] : undefined;
+					const jf = judgePose ? judgeFigure(poseInput, judgePose) : undefined;
+					const fig = jf ? jf.fig : sideFigure({ ...poseInput, angles: fit?.poses.ready, bodyBack });
 					// 決まりの確かめ（ドリルごとに見なくてよいように、全部の図を作るときに測る）: 打つ瞬間のパドルの面の真ん中が球に届いているか。
 					// 届かないとき（体を前に置けない、腕が届かないなど）は、ビルドの出力で知らせる
 					if (p.sideType) {
@@ -750,7 +806,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					const [ax1, ay1, ax2, ay2] = fig.upperArm;
 					// 両手でパドルを持つ人の左腕（lib/arm-shape.ts の leftArm。アニメーションでは syncArm が毎コマ描き直す）。
 					// 左肩は右肩より約10cm 後ろに見える（上体を左へひねるため。LEFT_SHOULDER_BACK_FT）
-					const shift2: Point = [0, -(p.y < COURT.net ? 1 : -1) * LEFT_SHOULDER_BACK_FT * side.k];
+					const shift2: Point = [0, -sideToNet(p) * LEFT_SHOULDER_BACK_FT * side.k];
 					const arm2 = p.twoHand === undefined ? undefined : leftArm([ax1, ay1], [ax2, ay2], [fig.forearm[2], fig.forearm[3]], [fig.grip[2], fig.grip[3]], shift2);
 					const [fx1, fy1, fx2, fy2] = fig.forearm;
 					const [nx1, ny1, nx2, ny2] = fig.neck;
@@ -758,13 +814,22 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					const [px1, py1, px2, py2] = fig.face;
 					return (
 						<>
-						<g class:list={['side-person', `role-${p.role}`, { bare: p.paddle === 'none' }]} data-bare={p.paddle === 'none' ? '' : undefined} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : undefined}>
+						<g class:list={['side-person', `role-${p.role}`, { bare: p.paddle === 'none' }]} data-bare={p.paddle === 'none' ? '' : undefined} data-side-player={animated ? p.id : undefined} data-pose-input={animated ? JSON.stringify(poseInput) : undefined} data-pose-static={animated && fit ? JSON.stringify(fit.poses.ready) : undefined} data-pose-body-back={animated && kp ? bodyBack : animated && judge ? 0 : undefined} data-judge={judge ? '' : undefined} data-judge-poses={animated && judge && frameCall ? JSON.stringify({ ready: JUDGE_POSES.ready, sign: JUDGE_POSES[frameCall] }) : undefined}>
 							{/* スニーカー、足（足首〜ひざ〜股関節）、胴、首、頭、腕（肩〜ひじ〜手）、パドル */}
 							{/* 奥の足（走る・踏み込むときだけ手前の足と離れて見える） */}
 							<polygon class="side-shoe2" points={fig.shoe2} />
 							<path class="side-lower2" d={fig.lowerBody2} />
 							<polygon class="side-shoe" points={fig.shoe} />
 							<path class="side-lower" d={fig.lowerBody} />
+							{/* 判定役の奥の腕: 体の奥に描く（構えでは手前の腕と重なって見えない。バツでは胸の前で手前の腕と交わる） */}
+							{jf && (
+								<g class="side-judge-arm2">
+									<path class="side-upperarm2-shape" data-w1={fig.widths.arm.shoulder} data-w2={fig.widths.arm.elbowUpper} d={taper(...(jf.arm2.upperArm as [number, number, number, number]), fig.widths.arm.shoulder, fig.widths.arm.elbowUpper)} />
+									<path class="side-forearm2-shape" data-w1={fig.widths.arm.elbowFore} data-w2={fig.widths.arm.wrist} d={taper(...(jf.arm2.forearm as [number, number, number, number]), fig.widths.arm.elbowFore, fig.widths.arm.wrist)} />
+									<circle class="side-elbow2" cx={jf.arm2.upperArm[2]} cy={jf.arm2.upperArm[3]} r={fig.widths.arm.elbowFore / 2} />
+									<circle class="side-hand2" cx={jf.arm2.hand.cx} cy={jf.arm2.hand.cy} r={fig.hand.r} />
+								</g>
+							)}
 							<path class="side-torso" d={fig.torso} />
 							{/* 股関節のまわりを丸く埋めて、胴と足のつなぎめに切れ目ができないようにする */}
 							<path class="side-neck-shape" d={fig.neckShape} />
@@ -789,6 +854,8 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 							<line class="side-paddle" stroke-width={fig.widths.face} x1={px1} y1={py1} x2={px2} y2={py2} />
 							<circle class="side-hand" cx={fig.hand.cx} cy={fig.hand.cy} r={fig.hand.r} />
 							{arm2 && <circle class="side-hand2" cx={arm2.hand[0]} cy={arm2.hand[1]} r={fig.hand.r} opacity={p.twoHand ? 1 : 0} />}
+							{/* 判定役の人差し指（アウトのサインのときだけ見せる） */}
+							{jf && <line class="side-finger" x1={jf.finger[0]} y1={jf.finger[1]} x2={jf.finger[2]} y2={jf.finger[3]} stroke-width={r2(JUDGE_FINGER.width * side.k)} opacity={jf.fingerOn} />}
 						</g>
 						{/* 両手に球を持つ人の、投げない手の球: 横から見ると両手が重なるので、手のひらの球の所から体の側へ TWO_BALL.sideBack ずらして描く。
 						    人のまとまりは薄く描くので、球はその外（すぐ後ろ）に置き、ほかのボールと同じ濃さにする（court-anim.ts の syncHeld が毎コマ、前の人の手のひらに合わせる） */}

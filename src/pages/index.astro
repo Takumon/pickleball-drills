@@ -150,6 +150,8 @@ const tiles = categories
 	const view = document.getElementById('menu-view')!;
 	const base = view.dataset.base ?? '';
 	const menu = parseMenu(location.search);
+	/** ドリルの行ごとの、中身を読み込む関数（前・次のメニューへで開くときに使う） */
+	const loaders = new WeakMap<HTMLElement, () => Promise<void>>();
 
 	if (menu) {
 		document.getElementById('top-page')!.hidden = true;
@@ -223,16 +225,10 @@ const tiles = categories
 		panel.className = 'menu-panel';
 		panel.hidden = true;
 		li.append(panel);
-		btn.addEventListener('click', async () => {
-			const open = panel.hidden;
-			if (open) {
-				closeOthers(li, btn);
-				openRow(li);
-				dismissHint();
-			} else {
-				closeRow(li);
-			}
-			if (open && !panel.dataset.loaded) {
+		// 中身を読み込む。読み込み中にもう一度呼ばれたら、同じ読み込みを待つ。読み込めなかったら、次に開いたときに読み込み直す
+		let loading: Promise<void> | undefined;
+		const load = () =>
+			(loading ??= (async () => {
 				panel.dataset.loaded = '1';
 				panel.textContent = '読み込み中…';
 				try {
@@ -243,29 +239,139 @@ const tiles = categories
 						a.target = '_blank';
 						a.rel = 'noopener';
 					});
-					const foot = document.createElement('div');
-					foot.className = 'menu-panel-foot';
-					foot.innerHTML = `<button type="button" class="menu-close">▲ 閉じる</button><a class="menu-open-page" target="_blank" rel="noopener"></a>`;
-					const a = foot.querySelector('a')!;
-					a.href = variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url;
-					a.textContent = '試合で活かすコツを見る ↗';
-					// 押した先には、想定する試合の場面・ねらい・場面ごとのコツが並ぶ。その中身が伝わる文言にした（書き手と決めた 2026-12-02。前は「ページで見る」で、何のページか分かりにくかった）
-					foot.querySelector('button')!.addEventListener('click', () => {
-						closeRow(li);
-						// 閉じたら、その行が見える位置に戻す
-						btn.scrollIntoView({ block: 'nearest' });
-					});
-					panel.append(foot);
+					panel.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url));
 					setupCourtAnimations(panel);
 					showVariant(panel, variant?.key);
 					applyVariantText(panel, variant?.key);
 				} catch {
 					panel.textContent = '読み込めませんでした。';
 					delete panel.dataset.loaded;
+					loading = undefined;
 				}
+			})());
+		loaders.set(li, load);
+		btn.addEventListener('click', async () => {
+			if (panel.hidden) {
+				closeOthers(li, btn);
+				openRow(li);
+				dismissHint();
+				await load();
+			} else {
+				closeRow(li);
 			}
 		});
 		return li;
+	}
+
+	/**
+	 * 開ける行（中身のあるドリルの行）を、メニューの上から順に返す。
+	 * 見出し・休憩・自由記述（ゲームなど）の行と、見つからないドリルの押せない行は、中身がないので入らない
+	 */
+	function openableRows(): HTMLElement[] {
+		return [...view.querySelectorAll<HTMLElement>('.menu-item')].filter((li) => li.querySelector(':scope > .menu-panel'));
+	}
+
+	/**
+	 * 開いた中身の一番下に置く欄。上の段に移るボタン、下の段に「試合で活かすコツを見る ↗」を置く。
+	 * 上の段は、左に「前のメニューへ」、右に「次のメニューへ」。押すと、今のドリルを閉じ、前（次）の開ける行を開く（書き手の指摘 2026-12-02:
+	 * 前は「閉じる」だけで、閉じると中身の高さの分だけスクロールの位置が変わり、自分がどこにいたかを見失った）。
+	 * 前・次は openableRows の行だけを数え、休憩・ゲームなどの自由記述・見出し・押せない行は飛ばす。
+	 * 前に開ける行がない（一番上のドリル）ときは左を、次に開ける行がない（ゲームの上の最後のドリル、メニューの最後）ときは右を「閉じる」にする。
+	 * ドリルが1本だけなら「閉じる」1つだけにする。
+	 * リンクは下の段に分ける。2つのボタンと同じ段に並べると、幅 400px で窮屈になり押し間違えやすいため。
+	 * リンクを一番下に置くのは、docs/principles.md の「開く中身の一番下の『試合で活かすコツを見る ↗』」に合わせるため
+	 */
+	function panelFoot(li: HTMLElement, pageUrl: string): HTMLElement {
+		const rows = openableRows();
+		const i = rows.indexOf(li);
+		const prev = i > 0 ? rows[i - 1] : undefined;
+		const next = i >= 0 && i < rows.length - 1 ? rows[i + 1] : undefined;
+		const foot = document.createElement('div');
+		foot.className = 'menu-panel-foot';
+		const nav = document.createElement('div');
+		nav.className = 'menu-nav';
+		const button = (label: string, cls: string, onClick: () => void) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = `menu-nav-btn ${cls}`;
+			b.textContent = label;
+			b.addEventListener('click', onClick);
+			nav.append(b);
+		};
+		const close = () => closePanel(li);
+		if (prev) button('‹ 前のメニューへ', 'prev', () => goTo(li, prev));
+		else button('▲ 閉じる', 'close', close);
+		if (next) button('次のメニューへ ›', 'next', () => goTo(li, next));
+		// ドリルが1本だけなら、左の「閉じる」だけにする（「閉じる」を2つ並べない）
+		else if (prev) button('▲ 閉じる', 'close', close);
+		foot.append(nav);
+		const a = document.createElement('a');
+		a.className = 'menu-open-page';
+		a.target = '_blank';
+		a.rel = 'noopener';
+		a.href = pageUrl;
+		// 押した先には、想定する試合の場面・ねらい・場面ごとのコツが並ぶ。その中身が伝わる文言にした（書き手と決めた 2026-12-02。前は「ページで見る」で、何のページか分かりにくかった）
+		a.textContent = '試合で活かすコツを見る ↗';
+		foot.append(a);
+		return foot;
+	}
+
+	/**
+	 * 行を合わせる「画面の上」の位置（画面の上から何 px か）。サイトのヘッダーが画面に固定されているときはそのすぐ下、固定されていなければ画面の上端。どちらも 8px あける。
+	 * スマホの幅ではヘッダーを固定せずスクロールで流している（src/styles/custom.css）ので、ヘッダーの位置を使うと行がずれる
+	 */
+	function topLine(): number {
+		const header = document.querySelector<HTMLElement>('header.header');
+		const fixed = header && ['fixed', 'sticky'].includes(getComputedStyle(header).position);
+		return (fixed ? header.getBoundingClientRect().bottom : 0) + 8;
+	}
+
+	/**
+	 * 行のボタンが topLine に来るようにスクロールする。onlyIfAbove のときは、ボタンが topLine より上（ヘッダーの下や画面の外）に隠れているときだけ動かす。
+	 * スクロールは一瞬で動かす（なめらかに動かすと、ページ全体が流れて見えるため。closeOthers と同じ）
+	 */
+	function alignTop(btn: HTMLElement, onlyIfAbove = false) {
+		const d = btn.getBoundingClientRect().top - topLine();
+		if (onlyIfAbove && d >= 0) return;
+		if (Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'instant' });
+	}
+
+	/**
+	 * 「前のメニューへ」「次のメニューへ」: 今の行を閉じ、行き先の行を開き、行き先のドリルの行（ボタン）が画面の上（ヘッダーの下）に来るようにする。
+	 * 閉じる → 開く → 位置を合わせる、を同じ描画の前にまとめてするので、前の中身が閉じて縮んでも、途中の跳んだ位置は画面に出ない。
+	 * 中身はボタンの下に入るので、読み込みが終わって中身が伸びても、ボタンの位置は変わらない。
+	 * ただ、メニューの終わり近くでは、読み込み中（「読み込み中…」の1行だけ）だとページの長さが足りず、行を上まで送れない。
+	 * 送れないまま読み込みが終わると、そこで行が上へ跳ぶ。そこで、読み込むあいだだけ中身に画面1つ分の高さを持たせておく。
+	 * 読み込みが終わったら高さを戻し、そのあいだに読む人がスクロールしていなければ、念のためもう一度合わせる
+	 */
+	async function goTo(from: HTMLElement, to: HTMLElement) {
+		const btn = to.querySelector<HTMLButtonElement>(':scope > .menu-drill');
+		const panel = to.querySelector<HTMLElement>(':scope > .menu-panel');
+		if (!btn || !panel) return;
+		const loaded = !!panel.querySelector('.menu-panel-foot');
+		if (!loaded) panel.style.minHeight = '100vh';
+		closeRow(from);
+		openRow(to);
+		alignTop(btn);
+		// キーボードで操作している人が、開いた行から続けて操作できるよう、行のボタンに移す（スクロールはさせない）
+		btn.focus({ preventScroll: true });
+		if (loaded) return;
+		const y = window.scrollY;
+		await loaders.get(to)?.();
+		panel.style.minHeight = '';
+		if (to.classList.contains('open') && window.scrollY === y) alignTop(btn);
+	}
+
+	/**
+	 * 「閉じる」: 行を閉じる。中身が縮んで行のボタンが画面の上へ隠れたときだけ、ボタンをヘッダーのすぐ下に戻す（見失わないように）。
+	 * ボタンが画面に見えたままなら動かさない（動かすと、かえってどこにいたか分からなくなるため）
+	 */
+	function closePanel(li: HTMLElement) {
+		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
+		closeRow(li);
+		if (!btn) return;
+		alignTop(btn, true);
+		btn.focus({ preventScroll: true });
 	}
 
 	/**
@@ -339,8 +445,7 @@ const tiles = categories
 		// 開いた行は .open で上に 0.5rem の余白が付くので、それも含めて開いたあとの位置で合わせる
 		openRow(li);
 		const after = btn.getBoundingClientRect().top;
-		const headerBottom = document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0;
-		const target = Math.max(before, headerBottom + 8);
+		const target = Math.max(before, topLine());
 		if (Math.abs(after - target) > 1) window.scrollBy({ top: after - target, behavior: 'instant' });
 	}
 
@@ -788,24 +893,49 @@ const tiles = categories
 	#menu-view .menu-panel {
 		padding: 0 0.75rem 0.5rem;
 	}
+	/*
+	 * 中身の一番下の欄（スクリプトの panelFoot）。上の段に「前のメニューへ」「次のメニューへ」（端では「閉じる」）、下の段にリンク。
+	 * ボタンは同じ幅で左右に分け、高さを 2.75rem 取る。体育館で、汗をかいた手で片手で押すため（docs/principles.md「読む場面と、見せる所」）
+	 */
 	#menu-view .menu-panel-foot {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
 		margin-top: 1rem;
-		padding-top: 0.5rem;
+		padding-top: 0.75rem;
 		border-top: 1px solid var(--sl-color-gray-5);
 	}
-	#menu-view .menu-close {
+	#menu-view .menu-nav {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+	}
+	/* ボタンが1つだけ（ドリルが1本だけで「閉じる」だけ）のときは、段の幅いっぱいにする */
+	#menu-view .menu-nav-btn:only-child {
+		grid-column: 1 / -1;
+	}
+	#menu-view .menu-nav-btn {
+		/* 本文の要素どうしの間に付く上の余白（Starlight）を消し、左右のボタンの高さをそろえる */
+		margin: 0;
+		min-height: 2.75rem;
+		padding: 0.4rem 0.6rem;
 		background: none;
-		border: 0;
-		padding: 0.4rem 0;
+		border: 1px solid var(--sl-color-gray-4);
+		border-radius: 0.5rem;
 		color: var(--sl-color-gray-2);
 		font: inherit;
 		font-size: var(--sl-text-sm);
+		line-height: 1.3;
 		cursor: pointer;
 	}
+	#menu-view .menu-nav-btn.prev {
+		text-align: left;
+	}
+	#menu-view .menu-nav-btn.next {
+		text-align: right;
+	}
 	#menu-view .menu-open-page {
+		display: block;
+		width: fit-content;
+		margin: 0.6rem 0 0 auto;
+		padding: 0.2rem 0;
 		font-size: var(--sl-text-xs);
 		color: var(--sl-color-gray-3);
 	}

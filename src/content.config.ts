@@ -21,6 +21,7 @@ import {
 	type Role,
 	type ShotType,
 	type ZoneName,
+	WAIST_FT,
 } from './config/court';
 
 const keysOf = <T extends string>(o: Record<T, unknown>) => Object.keys(o) as [T, ...T[]];
@@ -430,6 +431,21 @@ const diagram = z.object({
 		if ((s.type !== 'reset' && s.type !== 'resetTrap') || s.hit) continue;
 		const before = ordered.filter((t) => (t.n ?? 0) < (s.n ?? 0) && t.to === s.from).pop();
 		if (before && (before.type === 'speedup' || before.type === 'punch' || before.type === 'doubleBackhand')) s.hit = 'waist';
+	}
+	// 腰より上で打つリセットは、弾ませずに取る（書き手と決めた 2026-12-02。rst011）。横から見た図では、パドルの先を下へ向けず、横か少し上に向けて
+	// 取る形（config/court.ts の keyPoses の reset:high）で描く。この形は打つ高さだけで選ぶので、弾んだ球を腰より上で打つリセットを書くと、
+	// 弾んだ球をすくう形（先を下げる形）にならない。そのときはビルドを止めて、どちらの形にするかを決めてもらう
+	for (const s of ordered) {
+		if ((s.type !== 'reset' && s.type !== 'resetTrap') || !s.hit || heightLevels[s.hit].ft <= WAIST_FT) continue;
+		// この人に来る球（前の手。書いた手のままのラリーなら、最初の手は最後の手の球）
+		const toMe = ordered.filter((t) => t.to === s.from && t !== s);
+		const before = toMe.filter((t) => (t.n ?? 0) < (s.n ?? 0)).pop() ?? (d.rally === true ? toMe.filter((t) => (t.n ?? 0) > (s.n ?? 0)).pop() : undefined);
+		const bounced = (before !== undefined && (before.bounce === 'front' || Array.isArray(before.bounce) || ((before.type === 'serve' || before.type === 'return') && before.bounce !== false))) || (s.afterBounce && !s.feed && s.type === 'reset');
+		if (bounced)
+			ctx.addIssue({
+				code: 'custom',
+				message: `コート図: ${String(s.from)} のリセット（hit: ${s.hit}）は、弾んだ球を腰より上で打つ。腰より上のリセットは弾ませずに取る形（パドルの先は横か少し上）で描くので、弾んだ球なら腰より下の hit を書く`,
+			});
 	}
 	return {
 		...d,

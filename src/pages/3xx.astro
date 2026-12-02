@@ -1,0 +1,61 @@
+---
+/**
+ * 古いページの URL の移り先（astro.config.mjs の redirects）を案内するページ。Astro の experimental.redirectPage で、Astro の既定の案内ページの代わりに使う。
+ * 既定の案内ページは、開いた URL の ?variant= を捨てて移る。まとめたドリルの古いページを派生形付きで開いたとき（例: /drills/lob/lob007/?variant=bh）も、
+ * 練習メニューの古い URL と同じ読み替え（src/lib/menu.ts の renameDrill）で移り先を決めて移る。
+ * 読み替えの表に古い派生形があればその移り先へ、移り先に派生形がなければ古い派生形を付けて移り、どちらでもなければ redirects の移り先へ移る。
+ * JS が使えないときは、meta refresh で redirects の移り先へ移る
+ */
+import { RENAMED_IDS, renameDrill } from '../lib/menu';
+
+interface Props {
+	from?: string;
+	to?: string;
+	status?: number;
+	delay?: number;
+}
+// Astro はこのページを /3xx.html としても書き出す（移り先がない）。そのときはトップページへ移る
+const { from = '', to = import.meta.env.BASE_URL, delay = 0 } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+/** ドリルのページの URL（ID の頭の3文字がカテゴリのフォルダ） */
+const drillUrl = (id: string, variant: string | undefined) => `${base}/drills/${id.slice(0, 3)}/${id}/${variant ? `?variant=${variant}` : ''}`;
+const oldId = from.match(/([a-z0-9]{3}\d{3})\/?$/)?.[1];
+/** 古い派生形ごとの移り先（読み替えの表に「古いID.派生形」があるもの） */
+const byVariant = oldId
+	? Object.fromEntries(
+			Object.keys(RENAMED_IDS)
+				.filter((k) => k.startsWith(`${oldId}.`))
+				.map((k) => {
+					const v = k.slice(oldId.length + 1);
+					const r = renameDrill(oldId, v);
+					return [v, drillUrl(r.id, r.variant)];
+				}),
+		)
+	: {};
+/** 読み替え先に派生形がないとき（ID だけを付け替えたドリル）は、古い派生形をそのまま付けて移る */
+const renamed = oldId ? renameDrill(oldId, undefined) : undefined;
+const carry = renamed && !renamed.variant && renamed.id !== oldId ? drillUrl(renamed.id, undefined) : '';
+---
+
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<title>移動しました</title>
+		<meta name="robots" content="noindex" />
+		<script is:inline define:vars={{ byVariant, carry }}>
+			try {
+				const v = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
+				if (/^[a-z0-9]+$/.test(v)) {
+					const next = Object.hasOwn(byVariant, v) ? byVariant[v] : carry ? `${carry}?variant=${v}` : '';
+					if (next) location.replace(next + location.hash);
+				}
+			} catch {}
+		</script>
+		<meta http-equiv="refresh" content={`${delay};url=${to}`} />
+		<link rel="canonical" href={new URL(to, Astro.site).href} />
+	</head>
+	<body>
+		<p>このページは移動しました。<a href={to}>移動先を開く</a></p>
+	</body>
+</html>

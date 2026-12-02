@@ -7,6 +7,7 @@ import Court from './Court.astro';
 import { categories } from '../config/categories';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
 import { DRILL_VARIANT_ATTR } from '../scripts/variant-now';
+import { groupVariants, resolveVariants } from '../lib/drill-variants';
 
 interface Props {
 	drill: Drill;
@@ -21,10 +22,13 @@ interface Props {
 }
 const { drill, compact = false } = Astro.props;
 /**
- * 派生形ごとに図があるドリルは、一番上の図の上に派生形の切り替えボタンを出し、押すと図・「今回」の1行・球出しの文が切り替わる（書き手と決めた 2026-11-28）。
+ * 派生形ごとに図があるドリルは、一番上の図の上に派生形の切り替えボタンを出し、押すと図・「今回」の1行・人数・配置・球出し・やり方・練習のコツ・
+ * 想定する試合の場面・その場面でやりたいこと・練習の目的・もしもの場面が切り替わる（書き手と決めた 2026-11-28。2026-12-02 に図以外の項目も足した）。
  * 図のない派生形は、上の図（drill.diagram）を使う。図がある派生形が1つもないドリルでは出さない（押しても図が変わらないため）
  */
 const switchable = drill.diagram && drill.variants.some((v) => v.diagram);
+/** 派生形ごとの中身（「派生形 → 本体」の順に探したもの。src/lib/drill-variants.ts） */
+const resolved = resolveVariants(drill);
 const defaultKey = drill.variants.find((v) => v.default)?.key;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 /** カテゴリの印: メインのカテゴリ、サブカテゴリの順。押すとドリル一覧のそのカテゴリへ飛ぶ */
@@ -49,8 +53,10 @@ function hasContent(field: DrillField): boolean {
 			return !!drill[field];
 	}
 }
+/** どれかの派生形（または本体）に、もしもの場面があるか */
+const hasSituations = drill.situations.length > 0 || resolved.some((v) => v.situations.length > 0);
 // 場面ごとのコツ（もしもの場面）は「練習のコツ」の中に入れるので、箇条書きがなくても場面があれば「練習のコツ」を出す
-const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && drill.situations.length > 0));
+const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && hasSituations));
 const groups = detailGroups
 	.map((g) => ({ label: g.label, fields: g.fields.filter(hasContent), showWhenEmpty: g.showWhenEmpty }))
 	.filter((g) => g.fields.length > 0 || g.showWhenEmpty);
@@ -66,35 +72,36 @@ const defaultVariant = drill.variants.find((v) => v.default);
  * 最初に出すのは図で描いている派生形（default）の中身
  */
 const perVariant = compact && drill.variants.length > 0;
-const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') =>
-	JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v[k] ?? drill[k]])));
+const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') => JSON.stringify(Object.fromEntries(resolved.map((v) => [v.key, v[k]])));
+/** 練習メニューの開く中身で最初に出す文（図で描いている派生形の中身。派生形がなければ本体） */
+const first = resolved.find((v) => v.isDefault) ?? drill;
 /**
  * ドリルのページを ?variant=fh のように派生形付きで開いたときに、最初の描画からその派生形を出す（書き手の指摘 2026-12-02:
  * 一瞬だけ図で描いている派生形が出てから切り替わり、ちらついた。切り替えは本文のあとに動くスクリプトがしていたため）。
  * - 本文より前の短いスクリプト（下の is:inline）が URL を読み、このドリルにある派生形なら html に data-drill-variant を付ける。
  *   図で描いている派生形・ない名前・JS が使えないときは付けないので、今までどおり図で描いている派生形が出る。
- * - 見た目は CSS が決める（variantCss）。図・切り替えボタンの色・球出し・練習のコツ・「今回」の1行を、最初からその派生形のものにする。
+ * - 見た目は CSS が決める（variantCss）。図・切り替えボタンの色・派生形ごとに書いた文（人数・配置・球出し・やり方・練習のコツ・想定する試合の場面など）・
+ *   もしもの場面・「今回」の1行を、最初からその派生形のものにする。
  * - そのあとは、切り替えのスクリプト（variant-now.ts）が、ボタンで選んだ派生形に合わせて data-drill-variant を付け直す。
  * 練習メニューの開く中身（compact）では使わない（差し込んでから showVariant で選ぶ）
  */
 const earlyVariant = !compact && drill.variants.length > 0;
-/** 球出しと練習のコツを、派生形ごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ） */
+/**
+ * 人数・配置・球出し・やり方・練習のコツを、派生形ごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ）。
+ * 同じ中身どうしはまとめる（groupVariants。keys は空白で区切り、CSS の ~= で選ぶ）
+ */
 const textByVariant = switchable && !compact;
-/** 派生形ごとの中身を、同じ中身どうしでまとめる（同じ文を何度も書かないため）。keys は空白で区切る（CSS の ~= で選ぶ） */
-function groupByVariant<T>(pick: (v: Drill['variants'][number]) => T) {
-	const groups = new Map<string, { keys: string[]; value: T; isDefault: boolean }>();
-	for (const v of drill.variants) {
-		const value = pick(v);
-		const id = JSON.stringify(value);
-		const g = groups.get(id) ?? { keys: [], value, isDefault: false };
-		g.keys.push(v.key);
-		g.isDefault ||= !!v.default;
-		groups.set(id, g);
-	}
-	return [...groups.values()].map((g) => ({ ...g, keys: g.keys.join(' ') }));
-}
-const feedGroups = textByVariant ? groupByVariant((v) => v.feed || drill.feed) : [];
-const pointsGroups = textByVariant ? groupByVariant((v) => v.points ?? drill.points) : [];
+const feedGroups = textByVariant ? groupVariants(resolved, (v) => v.feed) : [];
+const pointsGroups = textByVariant ? groupVariants(resolved, (v) => v.points) : [];
+const setupGroups = textByVariant ? groupVariants(resolved, (v) => v.setup) : [];
+const stepsGroups = textByVariant ? groupVariants(resolved, (v) => v.steps) : [];
+/** 想定する試合の場面・その場面でやりたいこと・練習の目的・もしもの場面も、ドリルのページで派生形ごとに書いておく（派生形があるとき） */
+const sceneGroups = earlyVariant ? groupVariants(resolved, (v) => v.scene) : [];
+const purposeGroups = earlyVariant ? groupVariants(resolved, (v) => v.purpose) : [];
+const focusGroups = earlyVariant ? groupVariants(resolved, (v) => v.focus) : [];
+const situationGroups = earlyVariant ? groupVariants(resolved, (v) => v.situations) : [];
+/** 派生形ごとに書いたもの（data-vs）の出し分けが要るか。どの派生形でも同じ中身なら、今までどおり1つだけ書く */
+const varies = (gs: unknown[]) => gs.length > 1;
 /** 図のない派生形（「今回：○○」の1行だけ変わるもの）の、派生形ごとの1行。中身は variant-now.ts の showVariant と同じ文 */
 const nowLines =
 	earlyVariant && !switchable
@@ -113,7 +120,7 @@ const variantCss = earlyVariant
 			.map((v) => {
 				const on = `html[${DRILL_VARIANT_ATTR}="${v.key}"]`;
 				const rules = [
-					// 球出し・練習のコツ・「今回」の1行のうち、ほかの派生形の文を隠す
+					// 派生形ごとに書いた文・もしもの場面・「今回」の1行のうち、ほかの派生形のものを隠す
 					`${on} .drill:not(.compact) [data-vs]:not([data-vs~="${v.key}"]){display:none}`,
 				];
 				if (switchable) {
@@ -172,24 +179,24 @@ const serviceOf = (url: string) => {
 		sections.map(({ fields, label }) => {
 			// トグルの名前と同じ見出しは、中では繰り返さない
 			const showHeading = (field: DrillField) => field !== 'diagram' && !(fields.length === 1 && fieldLabels[field] === label);
+			/** 派生形ごとの1文（data-vs で出し分ける） */
+			const textByGroup = (gs: { keys: string; value: string; isDefault: boolean }[]) =>
+				gs.map((g) => (
+					<p data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+						{g.value}
+					</p>
+				));
 			const body = fields.map((field) => (
 				<section class="field">
 					{showHeading(field) && <h3>{fieldLabels[field]}</h3>}
-					{field === 'setup' && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{(compact && defaultVariant?.setup) || drill.setup}</p>}
-					{/* ドリルのページで切り替えボタンがあるときは、派生形ごとの球出しを先に書いておき、CSS で出し分ける（上の earlyVariant） */}
-					{field === 'feed' &&
-						textByVariant &&
-						feedGroups.map((g) => (
-							<p data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
-								{g.value}
-							</p>
-						))}
-					{field === 'feed' && !textByVariant && (
-						<p data-variant-feed={perVariant ? variantData('feed') : undefined}>{(compact && defaultVariant?.feed) || drill.feed}</p>
-					)}
-					{field === 'scene' && <p>{drill.scene}</p>}
-					{field === 'purpose' && <p>{drill.purpose}</p>}
-					{field === 'focus' && <p>{drill.focus}</p>}
+					{/* ドリルのページで切り替えボタンがあるときは、派生形ごとの人数・配置・球出しを先に書いておき、CSS で出し分ける（上の earlyVariant） */}
+					{field === 'setup' && varies(setupGroups) && textByGroup(setupGroups)}
+					{field === 'setup' && !varies(setupGroups) && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{compact ? first.setup : drill.setup}</p>}
+					{field === 'feed' && textByVariant && textByGroup(feedGroups)}
+					{field === 'feed' && !textByVariant && <p data-variant-feed={perVariant ? variantData('feed') : undefined}>{compact ? first.feed : drill.feed}</p>}
+					{field === 'scene' && (varies(sceneGroups) ? textByGroup(sceneGroups) : <p>{sceneGroups[0]?.value ?? drill.scene}</p>)}
+					{field === 'purpose' && (varies(purposeGroups) ? textByGroup(purposeGroups) : <p>{purposeGroups[0]?.value ?? drill.purpose}</p>)}
+					{field === 'focus' && (varies(focusGroups) ? textByGroup(focusGroups) : <p>{focusGroups[0]?.value ?? drill.focus}</p>)}
 					{field === 'notes' && <p>{drill.notes}</p>}
 					{field === 'diagram' && drill.diagram && !switchable && <Court diagram={drill.diagram} title={`${drill.id} の図`} />}
 					{field === 'diagram' && switchable && (
@@ -238,9 +245,18 @@ const serviceOf = (url: string) => {
 							</span>
 						</p>
 					)}
-					{field === 'steps' && (
+					{field === 'steps' &&
+						varies(stepsGroups) &&
+						stepsGroups.map((g) => (
+							<ol data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+								{g.value.map((s) => (
+									<li>{s}</li>
+								))}
+							</ol>
+						))}
+					{field === 'steps' && !varies(stepsGroups) && (
 						<ol data-variant-steps={perVariant ? variantData('steps') : undefined}>
-							{((compact && defaultVariant?.steps) || drill.steps).map((s) => (
+							{(compact ? first.steps : drill.steps).map((s) => (
 								<li>{s}</li>
 							))}
 						</ol>
@@ -269,25 +285,33 @@ const serviceOf = (url: string) => {
 						))}
 					{field === 'points' && drill.points.length > 0 && !textByVariant && (
 						<ul data-variant-points={perVariant ? variantData('points') : undefined}>
-							{((compact && defaultVariant?.points) || drill.points).map((s) => (
+							{(compact ? first.points : drill.points).map((s) => (
 								<li>{s}</li>
 							))}
 						</ul>
 					)}
-					{/* 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない。練習メニューの開く中身（compact）では出さない */}
-					{field === 'points' && !compact && drill.situations.length > 0 && (
-						<div class="situations-sec">
-							<h4>場面ごとのコツ</h4>
-							<div class="situations">
-								{drill.situations.map((s) => (
-									<div class="situation">
-										<p class="sit-head">{s.title}</p>
-										<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+					{/*
+					 * 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない。
+					 * 派生形ごとに書いたもしもの場面があれば、その派生形ではそれを出す（data-vs で出し分ける）。練習メニューの開く中身（compact）では出さない
+					 */}
+					{field === 'points' &&
+						!compact &&
+						(varies(situationGroups) ? situationGroups : [{ keys: undefined, value: situationGroups[0]?.value ?? drill.situations, isDefault: true }]).map(
+							(g) =>
+								g.value.length > 0 && (
+									<div class="situations-sec" data-vs={g.keys} data-vs-default={g.keys && g.isDefault ? '' : undefined}>
+										<h4>場面ごとのコツ</h4>
+										<div class="situations">
+											{g.value.map((s) => (
+												<div class="situation">
+													<p class="sit-head">{s.title}</p>
+													<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+												</div>
+											))}
+										</div>
 									</div>
-								))}
-							</div>
-						</div>
-					)}
+								),
+						)}
 					{field === 'variants' && (
 						<dl class="variants">
 							{drill.variants.map((v) => (
@@ -297,9 +321,10 @@ const serviceOf = (url: string) => {
 										{v.default && !switchable && <span class="diagram-tag">（図はこれ）</span>}
 									</dt>
 									<dd>
-										{v.setup && <p>人数・配置: {v.setup}</p>}
+										{/* 切り替えボタンがあるドリルでは、人数・配置・球出し・やり方・練習のコツはボタンで切り替わるので、ここには書かない */}
+										{v.setup && !switchable && <p>人数・配置: {v.setup}</p>}
 										{v.feed && !switchable && <p>球出し: {v.feed}</p>}
-										{v.steps && (
+										{v.steps && !switchable && (
 											<ol>
 												{v.steps.map((s) => (
 													<li>{s}</li>
@@ -513,8 +538,14 @@ const serviceOf = (url: string) => {
 		font-size: 0.85rem;
 		font-weight: 700;
 		padding: 0.4rem 0.3rem;
-		/* スマホの幅でも1行に収める（2行になると切り替えボタンの高さがそろわない） */
-		white-space: nowrap;
+		/*
+		 * ボタンは同じ幅に並べる。名前が長くて1行に収まらないときだけ、そのボタンの名前を文節で折り返す
+		 * （例: gam006「キッチンに着いてから得点」。前は1行のまま枠の外へはみ出し、スマホの幅でページが横に動いた）。
+		 * ボタンの高さは、並べた中でいちばん高いボタンにそろう（flex の stretch。文字はボタンの中で上下の真ん中）
+		 */
+		min-width: 0;
+		word-break: auto-phrase;
+		overflow-wrap: anywhere;
 		border-radius: 0.6rem;
 		border: 0;
 		background: transparent;
@@ -554,7 +585,7 @@ const serviceOf = (url: string) => {
 		position: relative;
 	}
 	/*
-	 * 派生形ごとに先に書いた球出し・練習のコツ・「今回」の1行（ドリルのページ。data-vs）は、
+	 * 派生形ごとに先に書いた文・もしもの場面・「今回」の1行（ドリルのページ。data-vs）は、
 	 * html に data-drill-variant（variant-now.ts の DRILL_VARIANT_ATTR）がないときは、図で描いている派生形のものだけ出す。
 	 * 付いているときは、上の variantCss がその派生形のものだけを出す
 	 */

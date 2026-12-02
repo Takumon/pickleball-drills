@@ -35,7 +35,12 @@ export default defineConfig({
 		// drp004・drp005 は drp003 の派生形（return・serve）にまとめた（書き手 2026-12-02）
 		'/drills/drp/drp004': '/pickleball-drills/drills/drp/drp003/?variant=return',
 		'/drills/drp/drp005': '/pickleball-drills/drills/drp/drp003/?variant=serve',
+		// lob007 は lob004 の派生形 cross（クロスにロブ）、gam011 は gam006 の派生形 smash（スマッシュのリセットから）にまとめた（書き手 2026-12-02）
+		'/drills/lob/lob007': '/pickleball-drills/drills/lob/lob004/?variant=cross',
+		'/drills/gam/gam011': '/pickleball-drills/drills/gam/gam006/?variant=smash',
 	},
+	// 古いページの移り先の案内を src/pages/3xx.astro で作る（古いページを ?variant= 付きで開いたときも、練習メニューと同じ読み替えで移るため）
+	experimental: { redirectPage: true },
 	vite: {
 		server: {
 			// エージェントの作業ツリー（.claude/worktrees/）は見張らない。そこでのビルドや設定の変更で、

@@ -76,9 +76,10 @@ const repo = 'https://github.com/Takumon/pickleball-drills/blob/main';
 		gap: 0.35em;
 		font-weight: 600;
 	}
+	/* 画像の幅（18px）と同じ幅で出す。rem で端数の幅にすると、1倍の画面で画像が少し引き伸ばされてぼやける */
 	.site-license :global(.owner-logo) {
-		width: 1.15rem;
-		height: 1.15rem;
+		width: 18px;
+		height: 18px;
 		border-radius: 50%;
 	}
 	.site-license a:hover {

@@ -214,7 +214,7 @@ const serviceOf = (url: string) => {
 							  * 派生形ごとの図は、図どうしでほとんど同じコマが並ぶので、派生形の図をまとめて小さく書き出す（FramePack。範囲は .vs-panels）。
 							  * 練習メニューの開く中身でいちばん重かった（drp007 の3つの図で 60万字）
 							  */}
-							<div class="vs-panels" data-frame-pack>
+							<div class="vs-panels" data-frame-pack data-court-defer="shown">
 								<FramePack>
 									{drill.variants.map((v) => (
 										<div class:list={['vs-panel', { off: !v.default }]} data-v={v.key}>
@@ -301,7 +301,7 @@ const serviceOf = (url: string) => {
 								g.value.length > 0 && (
 									<div class="situations-sec" data-vs={g.keys} data-vs-default={g.keys && g.isDefault ? '' : undefined}>
 										<h4>場面ごとのコツ</h4>
-										<div class="situations">
+										<div class="situations" data-court-defer="view">
 											{g.value.map((s) => (
 												<div class="situation">
 													<p class="sit-head">{s.title}</p>

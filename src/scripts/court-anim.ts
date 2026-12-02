@@ -264,7 +264,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	const armLen = { upper: d(upperArm), lower: d(forearm) };
 	const n0 = (el: SVGLineElement | null | undefined, k: string) => Number(el?.dataset[k]);
 	const armSide = bendSide(n0(upperArm, 'x1'), n0(upperArm, 'y1'), n0(upperArm, 'x2'), n0(upperArm, 'y2'), n0(forearm, 'x2'), n0(forearm, 'y2'));
-	const len = ball.getTotalLength();
+	const len = lengthOf(ball);
 	const a = ball.getPointAtLength(0);
 	const z = ball.getPointAtLength(Math.min(len, 3));
 	const n = Math.hypot(z.x - a.x, z.y - a.y) || 1;
@@ -490,7 +490,7 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= el.getAttribute(a) ?? '0';
 	// 最後に描いた形の、面の真ん中（素手なら手のひらに乗った球の真ん中）。横から見た図の座標（運ぶ球を手に乗せて描くのに使う）
 	let lastFig: SideFigure = contactFig;
-	const len = ball.getTotalLength();
+	const len = lengthOf(ball);
 	const a0 = ball.getPointAtLength(0);
 	const z = ball.getPointAtLength(Math.min(len, 3));
 	const n = Math.hypot(z.x - a0.x, z.y - a0.y) || 1;
@@ -627,6 +627,19 @@ const swingAt = (r: Rig, s: number) => {
 const REWIND_MS = 700;
 const BALL_FADE_MS = 300;
 
+/**
+ * 球の線（path[data-kind="ball"]）の長さ。線の形は動かしても変わらないので、1本につき1回だけ測って覚える。
+ * 長さを測るたびに、ブラウザは図を並べ直してから測る（動かしている途中で測ると、毎こま並べ直しが1回増える）。
+ * 0 は覚えない（見えていない図では 0 を返すブラウザがあるため。見えたときに測り直す）
+ */
+const pathLengths = new WeakMap<SVGPathElement, number>();
+function lengthOf(path: SVGPathElement): number {
+	const known = pathLengths.get(path);
+	if (known !== undefined) return known;
+	const len = path.getTotalLength();
+	if (len > 0) pathLengths.set(path, len);
+	return len;
+}
 /** 線の要素の点 (x, y) に、その要素の transform をかけた位置 */
 const transformed = (el: SVGGraphicsElement, x: number, y: number): [number, number] => {
 	const m = el.transform.baseVal.consolidate()?.matrix;
@@ -831,7 +844,7 @@ function setup(root: HTMLElement) {
 	/** 線 path の長さの割合 ratio の位置にあるボール（地面の位置と高さ ft） */
 	type BallPos = { x: number; y: number; h: number };
 	const ballAt = (path: SVGPathElement, ratio: number): BallPos => {
-		const p = path.getPointAtLength(path.getTotalLength() * ratio);
+		const p = path.getPointAtLength(lengthOf(path) * ratio);
 		// 高さ（data-h: 線に沿った高さ ft の列）を補間する
 		const hs = path.dataset.h?.split(',').map(Number);
 		let h = 0;
@@ -844,26 +857,39 @@ function setup(root: HTMLElement) {
 	};
 	/**
 	 * 手 i を始めるときにボールがある位置（= それより前で最後に打った手の終わり）。
-	 * 人が動くだけの手では、この位置にボールを置いておく。どの手から見ても同じになるよう、前もって決めておく
+	 * 人が動くだけの手では、この位置にボールを置いておく。どの手から見ても同じになるよう、手の並びだけで決める。
+	 * 使う手（球を打たない手）が来たときに初めて測り、覚えておく（図の準備の時間を縮める。前は準備のときに全部の手で測っていて、
+	 * そのとき全部の手が見えているので、ブラウザが全部の手を一度に並べ直していた。練習メニューで開くときの待ちの大半だった。2026-12-03）
 	 */
-	const startBall: (BallPos | undefined)[] = [];
-	{
+	const startBalls = new Map<number, BallPos | undefined>();
+	const startBall = (i: number): BallPos | undefined => {
+		if (startBalls.has(i)) return startBalls.get(i);
 		let last: BallPos | undefined;
-		frames.forEach((f, k) => {
-			startBall[k] = last;
-			const p = f.querySelector<SVGPathElement>('path[data-kind="ball"]');
-			if (p) {
-				// 隠れている図では長さを測れないので、一時的に見せて測る
-				const prev = f.style.display;
-				f.style.display = '';
-				last = ballAt(p, 1);
-				f.style.display = prev;
-			}
-		});
-	}
+		for (let k = i - 1; k >= 0; k--) {
+			const p = frames[k].querySelector<SVGPathElement>('path[data-kind="ball"]');
+			if (!p) continue;
+			// 隠れている図では長さを測れないので、一時的に見せて測る
+			const prev = frames[k].style.display;
+			frames[k].style.display = '';
+			last = ballAt(p, 1);
+			frames[k].style.display = prev;
+			break;
+		}
+		startBalls.set(i, last);
+		return last;
+	};
 
-	function show(i: number, animate: boolean, done?: () => void) {
+	/**
+	 * 動かす準備まで済ませて、まだ動かし始めていない手（show の hold）。動かし始めるときに呼ぶ（playFrom）。
+	 * 準備した形のまま待っている間だけ持つ（ほかの手を見せたら消す）。図を用意した直後に、見える所に入って動き出すとき、
+	 * 同じ準備（show）を2回しないため（練習メニューで開いてから図が動き出すまでの待ちを縮める。2026-12-03）
+	 */
+	let prepared: ((done?: () => void) => void) | undefined;
+
+	/** 手 i を見せる。animate なら動かす（hold なら、動かす準備をして形を見せるだけにし、動かし始めは prepared に任せる） */
+	function show(i: number, animate: boolean, done?: () => void, hold = false) {
 		stop();
+		prepared = undefined;
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
 		const prevSnap = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotSide(frames[current]) : undefined;
 		// 前の手（判定役がサインを出していたら、この手で構えへ戻す。signDown）
@@ -963,7 +989,11 @@ function setup(root: HTMLElement) {
 			const quick = quickMoves.has(`${i}:${m.dataset.i}`) ? Number(m.dataset.ms) || SHOT_MS : undefined;
 			return { g, sg, dx, dy, delay, quick, run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined, along: legs ? viaPath(legs, delay === 0) : undefined };
 		});
-		const lens = balls.map((b) => b.getTotalLength());
+		const lens = balls.map((b) => lengthOf(b));
+		// 球の線の上の位置は、図を描き換える前に読む（描き換えたあとに読むと、ブラウザが読むたびに図を並べ直す）。
+		// 線の始まり（打つ所）と終わり（手の終わりの位置）は変わらないので、ここで1回だけ読む。毎こま変わる位置はこまの初めに読む（tick）
+		const ballStarts = balls.map((b) => ballAt(b, 0));
+		const ballEnds = balls.map((b) => ballAt(b, 1));
 		// 線はマスク側の線（.reveal）を伸ばして見せる。本体の線は点線・破線のまま描ける
 		const reveals = balls.map((b) => frame.querySelector<SVGPathElement>(`path.reveal[data-i="${b.dataset.i}"]`));
 		// 伸びている途中は、線の先端をボールの位置にぴったり合わせる（端は丸めない）。
@@ -1020,7 +1050,7 @@ function setup(root: HTMLElement) {
 		const preOf = (k: number) => {
 			// 手で投げる球（data-carry）: 打つ瞬間まで、球は投げる人の手に乗って動く（ボールの位置は毎こま手のひらから決める。carryAt）
 			if (balls[k]?.dataset.carry !== undefined) {
-				const st = ballAt(balls[k], 0);
+				const st = ballStarts[k];
 				return { carry: true, fx: st.x, fy: st.y, x: st.x, y: st.y, h0: st.h, dropMs: CARRY_MS, pop: true, fall: () => st.h };
 			}
 			const p = balls[k]?.dataset.pre?.split(',').map(Number);
@@ -1038,7 +1068,7 @@ function setup(root: HTMLElement) {
 				h0: th ?? HAND_FT,
 				dropMs: th !== undefined ? TRAP_DROP_MS : PRE_DROP_MS,
 				pop,
-				fall: pop ? popTo(th, TRAP_POP_FT, ballAt(balls[k], 0).h) : th !== undefined ? popArc(th, TRAP_POP_FT) : (u: number) => HAND_FT * (1 - u * u),
+				fall: pop ? popTo(th, TRAP_POP_FT, ballStarts[k].h) : th !== undefined ? popArc(th, TRAP_POP_FT) : (u: number) => HAND_FT * (1 - u * u),
 				carry: false,
 			};
 		};
@@ -1080,10 +1110,10 @@ function setup(root: HTMLElement) {
 			frame.querySelectorAll('[data-side-player]').forEach(restoreBase);
 			// 打つ手なら打つ人のパドルから、人が動くだけの手なら前の手の終わりの位置にボールを置く
 			setPreRings(!animate && !!preOf(0));
-			if (!balls.length) drawBall(startBall[i]);
-			balls.forEach((b, k) => {
+			if (!balls.length) drawBall(startBall(i));
+			balls.forEach((_, k) => {
 				const pr = preOf(k);
-				drawBall(animate && pr ? { x: pr.fx, y: pr.fy, h: pr.h0 } : ballAt(b, animate ? 0 : 1), k);
+				drawBall(animate && pr ? { x: pr.fx, y: pr.fy, h: pr.h0 } : (animate ? ballStarts : ballEnds)[k], k);
 			});
 			drawTrace(animate ? 0 : 1);
 			syncHeld(frame);
@@ -1165,8 +1195,8 @@ function setup(root: HTMLElement) {
 			// to: 球が着く所（線の終わり）。ペアの人が打つ球を追わない人は、ネットを越えるまで、ここを指して待つ（決まり2）
 			const targets = balls.length
 				? balls.map((b, k) => {
-						const p = ballAt(b, 0);
-						const q = ballAt(b, 1);
+						const p = ballStarts[k];
+						const q = ballEnds[k];
 						return { el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver, from: [p.x, p.y] as Vec, to: [q.x, q.y] as Vec };
 					})
 				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined, from: undefined, to: undefined }];
@@ -1344,14 +1374,22 @@ function setup(root: HTMLElement) {
 		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでの長いほう（tick が手を終える時刻）
 		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0);
 		const fill = fills[i];
-		const t0 = performance.now();
+		let t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
+			// 球が飛ぶ間（打ったあと）の、この手の進みと球の位置（下の振り・球・人の動きで使う）
+			const inPre = preMs > 0 && elapsed < preMs;
+			const flight = Math.max(0, elapsed - hitAt);
+			const t = Math.min(1, flight / duration);
+			const eb = Math.sin((t * Math.PI) / 2); // ボール: 打った瞬間が速く、少しずつ減速する
+			// 失敗した球（data-span）: ほかの球と同じ速さで進むので、線が短いぶん早く端に着き、そこで止まる
+			const ballEs = inPre ? [] : balls.map((b) => Math.min(1, eb / (Number(b.dataset.span) || 1)));
+			const ballPos = ballEs.map((e, k) => ballAt(balls[k], e));
 			const fp = Math.min(1, elapsed / Math.max(1, stepMs));
 			fill?.style.setProperty('--p', String(fp));
 			// 横から見た人を止まった形に戻してから、打つ動きを描く（ホームポジションは最後に重ねる）
 			restoreSide();
-			if (preMs > 0 && elapsed < preMs) {
+			if (inPre) {
 				rigs.forEach((r) => {
 					// トラップする人: 球を受けた形から、振り始めまでに振りかぶる
 					if (r.trap && elapsed < swingStart) r.apply(AT_BALL, r.back, easeInOut(Math.min(1, elapsed / Math.max(1, swingStart))));
@@ -1364,7 +1402,7 @@ function setup(root: HTMLElement) {
 				setPreRings(elapsed >= dropMs && pres.some((pr) => pr && !pr.pop));
 				// 打つ前に弾ませる球（手から落とす・トラップ）は、球ごとに地面まで落ちて弾み、打点まで上がる
 				pres.forEach((pr, k) => {
-					const start = ballAt(balls[k], 0);
+					const start = ballStarts[k];
 					if (!pr) return drawBall(start, k);
 					// 手で投げる球: 手のひらに乗せて運ぶ
 					if (pr.carry) return drawBall(carryAt(k, start), k);
@@ -1397,8 +1435,6 @@ function setup(root: HTMLElement) {
 			// 振り: swingStart から振り、パドルが打つ所を通る瞬間（hitAt）にボールが飛び出す
 			const s = elapsed - swingStart;
 			rigs.forEach((r) => swingAt(r, s));
-			const flight = Math.max(0, elapsed - hitAt);
-			const t = Math.min(1, flight / duration);
 			// 次の手で打つ人は、この手の後半で振りかぶる
 			// ほかの球と同じ構えから打つ打ち方（setup）は、手の初めのうちに構えへ移る
 			preps.forEach((r) => {
@@ -1407,15 +1443,11 @@ function setup(root: HTMLElement) {
 				// 手で投げる球を受ける人（prepTo）は、振りかぶらずに、受ける形へ移る
 				if (t > from) r.apply(r.prepFrom, r.prepTo ?? r.back, easeInOut(Math.min(1, (t - from) / (to - from))));
 			});
-			const eb = Math.sin((t * Math.PI) / 2); // ボール: 打った瞬間が速く、少しずつ減速する
 			showMarks(eb);
 			drawTrace(eb);
-			balls.forEach((b, k) => {
-				// 失敗した球（data-span）: ほかの球と同じ速さで進むので、線が短いぶん早く端に着き、そこで止まる
-				const span = Number(b.dataset.span) || 1;
-				const e = Math.min(1, eb / span);
-				setReveal(k, e);
-				drawBall(ballAt(b, e), k);
+			balls.forEach((_, k) => {
+				setReveal(k, ballEs[k]);
+				drawBall(ballPos[k], k);
 			});
 			track?.(s, t);
 			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along }) => {
@@ -1450,7 +1482,7 @@ function setup(root: HTMLElement) {
 				showMarks(1);
 				drawTrace(1);
 				// ボールは消さずに、届いた位置に残す（次の手はそこから始まる）
-				balls.forEach((b, k) => drawBall(ballAt(b, 1), k));
+				balls.forEach((_, k) => drawBall(ballEnds[k], k));
 				preps.forEach((r) => r.apply(r.prepTo ?? r.back));
 				setScore(scoreOf(frame, 'scoreAfter'), false);
 				frame.querySelectorAll('[data-end], [data-win]').forEach((t) => t.classList.add('on'));
@@ -1461,7 +1493,16 @@ function setup(root: HTMLElement) {
 				done?.();
 			}
 		};
-		raf = nextFrame(tick);
+		if (!hold) raf = nextFrame(tick);
+		else
+			prepared = (d) => {
+				// 準備したときと同じに、今から動かし始める（上から見た人の向きを追う速さの上限も、今から数える）
+				prepared = undefined;
+				done = d;
+				t0 = performance.now();
+				trackT = t0;
+				raf = nextFrame(tick);
+			};
 		// 横から見た人: 切り替えた瞬間から、ホームポジションを重ねた形で見せる（前の手の終わりの形とつなぐ前に重ねる）
 		homeMix(-Infinity, 0);
 		// 横から見た人: 前の手の終わりの形から、この手の形へ BLEND_MS でつなぐ（打つ動きのあとに混ぜるので、tick より後に呼ぶ）
@@ -1538,7 +1579,7 @@ function setup(root: HTMLElement) {
 		});
 		// ボール: 最初の手の始まりが、最後の手の終わりと同じ所でなければ（新しい球を出す、別の人から始まる）、消してから出し直す
 		const lastP = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')][0];
-		const end = lastP ? ballAt(lastP, 1) : startBall[i];
+		const end = lastP ? ballAt(lastP, 1) : startBall(i);
 		const start = firstBallStart();
 		const fresh = !!first.querySelector('path[data-kind="ball"][data-fresh]');
 		// 位置が同じでも、高さが違えば（例: 肩の高さで受けた球を、膝の高さのディンクで打ち始める）つながらないので出し直す
@@ -1595,7 +1636,9 @@ function setup(root: HTMLElement) {
 	};
 
 	function playFrom(i: number) {
-		show(i, true, () => {
+		// 準備だけ済ませて待っている手なら、そこから動かし始める（同じ準備をし直さない）
+		const start = prepared && i === current ? prepared : (cb: () => void) => show(i, true, cb);
+		start(() => {
 			if (!playing) return;
 			const last = i === frames.length - 1;
 			if (!last) {
@@ -1766,10 +1809,7 @@ function setup(root: HTMLElement) {
 		if (reduce) return;
 		playing = true;
 		if (visible) playFrom(0);
-		else {
-			show(0, true);
-			stop();
-		}
+		else show(0, true, undefined, true);
 	});
 	root.addEventListener('court-anim:play', () => {
 		if (reduce || playing) return;
@@ -1789,20 +1829,83 @@ function setup(root: HTMLElement) {
 	if (reduce) {
 		show(0, false);
 	} else {
-		// 動かす前は、最初の手の始まりの形で見せる（終わりの形から始めると、再生が始まる瞬間に人やボールが跳ぶため）
-		show(0, true);
-		stop();
+		// 動かす前は、最初の手の始まりの形で見せる（終わりの形から始めると、再生が始まる瞬間に人やボールが跳ぶため）。
+		// 見える所に入ったら、この準備のまま動かし始める（playFrom）
+		show(0, true, undefined, true);
+	}
+}
+
+/**
+ * 準備を後に回した図（data-court-defer の中の図）を、いま準備する。準備を待つあいだに受けた合図は、準備のあとで送り直す。
+ * 止める合図（court-anim:pause）だけを受けていたら、準備のあとも止めておく
+ */
+const waking = new WeakMap<HTMLElement, (type?: string) => void>();
+/** 画面の近くに来た図を準備する（data-court-defer="view"）。画面に入る少し前に準備し、入ったときに最初の手から動き出せるようにする */
+let nearView: IntersectionObserver | undefined;
+
+/**
+ * 準備を後に回す図かどうか。図を含む要素の data-court-defer で決める（DrillDetail.astro）。
+ * - "shown": 派生形ごとの図。見えていない派生形の図（visibility: hidden）は、選ばれて動かす合図（court-anim:play・restart）を受けるまで準備しない。
+ *   練習メニューの開く中身では、選んだ派生形の図しか見せないので、ほかの派生形の図は準備しない
+ * - "view": もしもの場面の図。画面の近くに来るか、動かす合図を受けるまで準備しない
+ */
+function deferMode(el: HTMLElement): 'shown' | 'view' | undefined {
+	const mode = el.closest<HTMLElement>('[data-court-defer]')?.dataset.courtDefer;
+	if (mode === 'view') return 'view';
+	if (mode === 'shown' && getComputedStyle(el).visibility === 'hidden') return 'shown';
+	return undefined;
+}
+
+function deferSetup(el: HTMLElement, mode: 'shown' | 'view') {
+	el.dataset.courtWait = '';
+	let paused = false;
+	// 見えていない派生形の図は最初の手も並べない（見えないのに、ブラウザが図を並べる時間がかかるため）。準備するとき（setup の show）に、見せる手を決め直す
+	if (mode === 'shown') el.querySelectorAll<SVGSVGElement>('svg.frame').forEach((f) => (f.style.display = 'none'));
+	const types = ['court-anim:play', 'court-anim:restart', 'court-anim:pause'];
+	const wake = (type?: string) => {
+		types.forEach((t) => el.removeEventListener(t, onSignal));
+		waking.delete(el);
+		nearView?.unobserve(el);
+		delete el.dataset.courtWait;
+		el.dataset.courtReady = '';
+		setup(el);
+		if (type) el.dispatchEvent(new Event(type));
+		else if (paused) el.dispatchEvent(new Event('court-anim:pause'));
+	};
+	function onSignal(e: Event) {
+		if (e.type === 'court-anim:pause') {
+			paused = true;
+			return;
+		}
+		wake(e.type);
+	}
+	types.forEach((t) => el.addEventListener(t, onSignal));
+	waking.set(el, wake);
+	if (mode === 'view') {
+		nearView ??= new IntersectionObserver(
+			(entries) => {
+				for (const e of entries) if (e.isIntersecting) waking.get(e.target as HTMLElement)?.();
+			},
+			{ rootMargin: '50% 0px' },
+		);
+		nearView.observe(el);
 	}
 }
 
 /**
  * まだ動かしていないコート図のアニメーションを動かす。
  * ページを開いたときのほか、メニュー表示のように、あとからドリルの中身を差し込んだときにも呼ぶ。
+ * 見えていない派生形の図ともしもの場面の図は、準備を後に回す（deferMode。書き手の指摘 2026-12-03: 練習メニューで開くのが遅い。
+ * 図の準備はタップした直後に走るので、見せない図の準備を省くと、その分だけ早く開く）
  */
 export function setupCourtAnimations(root: ParentNode = document) {
-	root.querySelectorAll<HTMLElement>('[data-court-anim]:not([data-court-ready])').forEach((el) => {
+	const els = [...root.querySelectorAll<HTMLElement>('[data-court-anim]:not([data-court-ready]):not([data-court-wait])')];
+	// 見えているかは、図を準備する（描き換える）前にまとめて読む
+	const modes = els.map(deferMode);
+	els.forEach((el, k) => {
+		const mode = modes[k];
+		if (mode) return deferSetup(el, mode);
 		el.dataset.courtReady = '';
 		setup(el);
 	});
 }
-

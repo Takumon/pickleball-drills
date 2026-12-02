@@ -145,8 +145,6 @@ const tiles = categories
 	const view = document.getElementById('menu-view')!;
 	const base = view.dataset.base ?? '';
 	const menu = parseMenu(location.search);
-	// 見比べ用。決まったら外す（URL に ux=compare があるときだけ道具を出す。下の setupUxCompare）
-	const ux = menu ? setupUxCompare() : undefined;
 
 	if (menu) {
 		document.getElementById('top-page')!.hidden = true;
@@ -185,8 +183,7 @@ const tiles = categories
 			for (const it of b.items) sec.append(row(it, byId));
 			list.append(sec);
 		}
-		// 見比べ用。決まったら外す（案2の案内を、最初のドリルの行のすぐ下に置く）
-		ux?.placeHint();
+		placeHint();
 	}
 
 	function row(it: MenuItem, byId: Map<string, CatalogDrill>): HTMLElement {
@@ -209,7 +206,7 @@ const tiles = categories
 		btn.type = 'button';
 		btn.className = 'menu-drill';
 		btn.setAttribute('aria-expanded', 'false');
-		btn.innerHTML = `<span class="name"></span><span class="time"></span><span class="chev" aria-hidden="true">›</span>`;
+		btn.innerHTML = `<span class="name"></span><span class="time"></span><span class="chev" aria-hidden="true"></span>`;
 		btn.querySelector('.name')!.textContent = name;
 		btn.querySelector('.time')!.textContent = `${fmtMin(it.min)}×${it.sets}`;
 		li.append(btn);
@@ -226,8 +223,7 @@ const tiles = categories
 			panel.hidden = !open;
 			btn.setAttribute('aria-expanded', String(open));
 			li.classList.toggle('open', open);
-			// 見比べ用。決まったら外す（案2: 一度でも行を開いたら、案内を消して二度と出さない）
-			if (open) ux?.rowOpened();
+			if (open) dismissHint();
 			if (open && !panel.dataset.loaded) {
 				panel.dataset.loaded = '1';
 				panel.textContent = '読み込み中…';
@@ -265,131 +261,47 @@ const tiles = categories
 	}
 
 	/*
-	 * 見比べ用。決まったら外す。
-	 * 行をタップすると中身が開くことに気づきやすくする案を、ページの下の帯で切り替えて見比べる（書き手の希望 2026-12-02:
-	 * 気づきにくい UI ではないか。ただ目立たせすぎると、分かっている人にはうるさい）。
-	 * URL に ux=compare があるときだけ動く。ない人には何も変わらない。
-	 * - ux_case: now（今のまま）・1（案1）・2（案2）・12（案1＋案2）。html の data-ux-case に入れ、見た目は CSS で切り替える
-	 * - ux_hint: a・b・c（案2の案内の文）
-	 * 案1: 行の右端の印を下向きのシェブロンにし、開いたら上向きに回す（CSS だけ）。
-	 * 案2: 最初のドリルの行のすぐ下に、上向きの矢印でその行を指す小さな案内を出す（書き手が場所を決めた 2026-12-02: P2）。
-	 *   その端末で一度でも行を開いたら消し、二度と出さない（localStorage に覚える）。
-	 * 書き手は案1＋案2に決めた（2026-12-02）。案内の文を選び終えたら、この関数・帯・data-ux-case を外す。
-	 * 1つに決めたら、この関数・帯・data-ux-case を外し、決めた案の CSS（と案2なら案内）だけを残す
+	 * 行をタップすると中身が開くことの案内（書き手と決めた 2026-12-02: タップで開けると気づきにくい。
+	 * ただ目立たせすぎると、分かっている人には邪魔になる。そこで、行の右端の印を開く形（下向きのシェブロン。CSS の .chev）にし、
+	 * 案内は最初のドリルの行のすぐ下に、上向きの矢印でその行を指して小さく出し、一度でも行を開いたら消す）。
+	 * 案内はその端末で一度でも行を開いたら（どの行でも）二度と出さない。localStorage が使えないときは覚えられないので、毎回出す
 	 */
-	function setupUxCompare(): { rowOpened(): void; placeHint(): void } | undefined {
-		const params = new URLSearchParams(location.search);
-		if (params.get('ux') !== 'compare') return undefined;
-		const CASES: [string, string][] = [
-			['now', '今のまま'],
-			['1', '案1'],
-			['2', '案2'],
-			['12', '案1＋案2'],
-		];
-		const HINTS: Record<string, string> = {
-			// 文の頭の「↑」は文字にせず、印（.hint-arrow）で描く。文が2行になっても、2行目が文の頭にそろう
-			a: 'タップすると、図とやり方が開きます',
-			b: 'タップすると、図と説明が開きます',
-			c: 'ドリル名をタップすると、図とやり方が開きます',
-		};
-		const HINT_SEEN_KEY = 'pickleball-drills:menu-hint-seen';
-		const root = document.documentElement;
-		let uxCase = CASES.some(([k]) => k === params.get('ux_case')) ? params.get('ux_case')! : 'now';
-		let hintKey = Object.hasOwn(HINTS, params.get('ux_hint') ?? '') ? params.get('ux_hint')! : 'a';
-		const hasHint = () => uxCase === '2' || uxCase === '12';
+	const HINT_SEEN_KEY = 'pickleball-drills:menu-hint-seen';
+	let hint: HTMLElement | undefined;
 
-		// 案2の案内。localStorage が使えないときは、覚えられないので出したままにする
-		const seen = () => {
-			try {
-				return localStorage.getItem(HINT_SEEN_KEY) === '1';
-			} catch {
-				return false;
-			}
-		};
-		const hint = document.createElement('p');
+	/** 最初のドリルの行（見出し・休憩・自由記述と、見つからないドリルの押せない行は飛ばす）のボタンのすぐ下、行の区切りの線の上に案内を置く */
+	function placeHint() {
+		try {
+			if (localStorage.getItem(HINT_SEEN_KEY) === '1') return;
+		} catch {
+			// 読めないときは出す
+		}
+		const btn = view.querySelector<HTMLButtonElement>('button.menu-drill:not(:disabled)');
+		if (!btn) return;
+		hint = document.createElement('p');
 		hint.className = 'menu-hint';
-		hint.innerHTML = '<span class="hint-in"><span class="hint-arrow" aria-hidden="true">↑</span><span class="hint-text"></span></span>';
-		hint.hidden = seen();
-		// 置く場所は、行を描き終えてから決める（placeHint）
+		// 「↑」は文字に入れず印にする。文が2行になっても、2行目が文の頭にそろう
+		hint.innerHTML = '<span class="hint-in"><span class="hint-arrow" aria-hidden="true">↑</span><span>タップすると、図とやり方が開きます</span></span>';
+		btn.after(hint);
+	}
 
-		// 画面の下の帯
-		const bar = document.createElement('div');
-		bar.id = 'ux-compare';
-		bar.innerHTML = `
-			<div class="ux-row"><label><span>見比べ</span><select class="ux-case"></select></label></div>
-			<div class="ux-row ux-hint-row"><label><span>案内</span><select class="ux-hint"></select></label><button type="button" class="ux-reset">案内をもう一度出す</button></div>`;
-		const caseSel = bar.querySelector<HTMLSelectElement>('.ux-case')!;
-		const hintSel = bar.querySelector<HTMLSelectElement>('.ux-hint')!;
-		for (const [k, label] of CASES) caseSel.add(new Option(label, k));
-		for (const [k, text] of Object.entries(HINTS)) hintSel.add(new Option(`${k}：${text}`, k));
-		caseSel.value = uxCase;
-		hintSel.value = hintKey;
-		document.body.append(bar);
-		root.classList.add('ux-compare');
-
-		const apply = () => {
-			root.dataset.uxCase = uxCase;
-			hint.querySelector('.hint-text')!.textContent = HINTS[hintKey];
-			bar.querySelector<HTMLElement>('.ux-hint-row')!.hidden = !hasHint();
-		};
-		// 選んだ案を URL にも載せ、開き直しても同じ案で見えるようにする（履歴は増やさない）
-		const saveToUrl = () => {
-			const p = new URLSearchParams(location.search);
-			p.set('ux_case', uxCase);
-			p.set('ux_hint', hintKey);
-			// メニューの URL と同じく、カンマとコロンは読みやすいように戻す（src/lib/menu.ts の menuToQuery）
-			const q = p.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':');
-			history.replaceState(history.state, '', `${location.pathname}?${q}${location.hash}`);
-		};
-		caseSel.addEventListener('change', () => {
-			uxCase = caseSel.value;
-			apply();
-			saveToUrl();
-		});
-		hintSel.addEventListener('change', () => {
-			hintKey = hintSel.value;
-			apply();
-			saveToUrl();
-		});
-		bar.querySelector('.ux-reset')!.addEventListener('click', () => {
-			try {
-				localStorage.removeItem(HINT_SEEN_KEY);
-			} catch {
-				// 覚えられないときは、もともと出したまま
-			}
-			hint.classList.remove('leaving');
-			hint.hidden = false;
-		});
-		apply();
-
-		return {
-			// 最初のドリルの行（見出し・休憩・自由記述ではなく、開けるドリルの行）のボタンのすぐ下、行の区切りの線の上に置く。
-			// その行を開いたときは、案内は中身の上で今の消え方のまま消える
-			placeHint() {
-				const btn = view.querySelector<HTMLButtonElement>('button.menu-drill:not(:disabled)');
-				if (btn) btn.after(hint);
-			},
-			rowOpened() {
-				// 案内を出している案のときだけ覚える（案1で行を開いても、案2に切り替えたときに案内が見えるように）
-				if (!hasHint() || hint.hidden || hint.classList.contains('leaving')) return;
-				try {
-					localStorage.setItem(HINT_SEEN_KEY, '1');
-				} catch {
-					// 覚えられないときは、次に開いたときにまた出る（それでよい）
-				}
-				// 図の表示の消え方（court.css の .label-fx: 少し上へ浮きながら 0.2 秒で薄くなる）に合わせ、そのあと行の高さを縮める
-				if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-					hint.hidden = true;
-					return;
-				}
-				hint.classList.add('leaving');
-				setTimeout(() => {
-					if (!hint.classList.contains('leaving')) return;
-					hint.hidden = true;
-					hint.classList.remove('leaving');
-				}, 400);
-			},
-		};
+	/** 行を開いたら案内を消し、二度と出さないよう覚える */
+	function dismissHint() {
+		const h = hint;
+		if (!h) return;
+		hint = undefined;
+		try {
+			localStorage.setItem(HINT_SEEN_KEY, '1');
+		} catch {
+			// 覚えられないときは、次に開いたときにまた出る（それでよい）
+		}
+		// 図の表示の消え方（court.css の .label-fx: 少し上へ浮きながら 0.2 秒で薄くなる）に合わせ、そのあと高さを縮める
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			h.remove();
+			return;
+		}
+		h.classList.add('leaving');
+		setTimeout(() => h.remove(), 400);
 	}
 </script>
 
@@ -780,13 +692,6 @@ const tiles = categories
 		white-space: nowrap;
 		font-size: var(--sl-text-sm);
 	}
-	#menu-view .menu-drill .chev {
-		color: var(--sl-color-gray-3);
-		transition: transform 0.15s;
-	}
-	#menu-view .menu-drill[aria-expanded='true'] .chev {
-		transform: rotate(90deg);
-	}
 	#menu-view .menu-drill:disabled {
 		cursor: default;
 		opacity: 0.6;
@@ -828,35 +733,30 @@ const tiles = categories
 		color: var(--sl-color-gray-3);
 	}
 
-	/* ---- 見比べ用。決まったら外す（URL に ux=compare があるときだけ、スクリプトの setupUxCompare が html に data-ux-case を付ける） ---- */
-	/* 案1: 行の右端の印を、開く印として広く使われる下向きのシェブロンにし、開いたら上向きに回す。今の「›」より少しだけ濃く・大きく */
-	html[data-ux-case='1'] #menu-view .menu-drill .chev,
-	html[data-ux-case='12'] #menu-view .menu-drill .chev {
+	/*
+	 * 行の右端の印は、開く印として広く使われる下向きのシェブロンにし、開いたら上向きに回す（書き手と決めた 2026-12-02。
+	 * 前は「›」で、タップで開けると気づきにくかった）。前の「›」より少しだけ濃く・大きくする。色は文字の色（currentColor）なので、ライトでもダークでも見える
+	 */
+	#menu-view .menu-drill .chev {
 		flex: none;
 		width: 1.125rem;
 		height: 1.125rem;
-		font-size: 0;
 		color: var(--sl-color-gray-2);
 		background: currentColor;
 		-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
 		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
 		transition: transform 0.2s;
 	}
-	html[data-ux-case='1'] #menu-view .menu-drill[aria-expanded='true'] .chev,
-	html[data-ux-case='12'] #menu-view .menu-drill[aria-expanded='true'] .chev {
+	#menu-view .menu-drill[aria-expanded='true'] .chev {
 		transform: rotate(180deg);
 	}
 	/*
-	 * 案2: 最初のドリルの行のすぐ下（行の区切りの線の上）の、小さな灰色の案内。上向きの矢印で、その行のドリル名を指す。
-	 * 矢印の左は、ドリル名の頭（行の左の余白 0.25rem）にそろえる。幅 400px で、いちばん長い文（c、22文字）も1行に収まる（約 325px）。
+	 * 最初のドリルの行のすぐ下（行の区切りの線の上）の、小さな灰色の案内。上向きの矢印で、その行のドリル名を指す（スクリプトの placeHint）。
+	 * 矢印の左は、ドリル名の頭（行の左の余白 0.25rem）にそろえる。幅 400px で1行に収まる（約 270px）。
 	 * 狭くて2行になっても、2行目は矢印の右の文の頭にそろう。
-	 * 一度でも行を開いたら、上へ浮きながら薄くなり（0.2秒）、そのあと高さを縮めて消える
+	 * 行を開いたら、上へ浮きながら薄くなり（0.2秒）、そのあと高さを縮めて消える
 	 */
 	#menu-view .menu-hint {
-		display: none;
-	}
-	html[data-ux-case='2'] #menu-view .menu-hint:not([hidden]),
-	html[data-ux-case='12'] #menu-view .menu-hint:not([hidden]) {
 		display: grid;
 		grid-template-rows: 1fr;
 		/* ボタンの下の余白（0.7rem）に食い込ませ、ドリル名のすぐ下に寄せる */
@@ -870,101 +770,33 @@ const tiles = categories
 			margin-top 0.2s ease 0.2s,
 			padding-bottom 0.2s ease 0.2s;
 	}
-	#menu-view .menu-hint > span {
+	#menu-view .menu-hint .hint-in {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3em;
 		min-height: 0;
 		transition:
 			opacity 0.2s ease-in,
 			transform 0.2s ease-in;
 	}
-	#menu-view .menu-hint .hint-in {
-		display: flex;
-		align-items: baseline;
-		gap: 0.3em;
-	}
 	#menu-view .menu-hint .hint-arrow {
 		flex: none;
 		font-weight: 700;
 	}
-	html[data-ux-case] #menu-view .menu-hint.leaving {
+	#menu-view .menu-hint.leaving {
 		grid-template-rows: 0fr;
 		margin-top: 0;
 		padding-bottom: 0;
 	}
-	#menu-view .menu-hint.leaving > span {
+	#menu-view .menu-hint.leaving .hint-in {
 		opacity: 0;
 		transform: translateY(-4px);
 	}
-	/* 画面の下に固定した帯。スマホで指で押しやすい大きさにし、Astro の開発ツールのバーと重ならないよう下から少し上げる */
-	html.ux-compare main {
-		padding-bottom: 10rem;
-	}
-	#ux-compare {
-		position: fixed;
-		z-index: 100;
-		left: 0.5rem;
-		right: 0.5rem;
-		bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
-		max-width: 30rem;
-		margin-inline: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		padding: 0.5rem;
-		border: 1px solid var(--sl-color-gray-4);
-		border-radius: 0.75rem;
-		background: var(--sl-color-bg-nav);
-		box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
-		font-size: var(--sl-text-sm);
-	}
-	#ux-compare .ux-row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	#ux-compare .ux-row[hidden] {
-		display: none;
-	}
-	#ux-compare label {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex: 1;
-		min-width: 0;
-		font-weight: 600;
-		color: var(--sl-color-gray-2);
-	}
-	#ux-compare label > span {
-		flex: none;
-	}
-	/* iPhone は 16px 未満の入力欄を押すと画面を拡大するので、16px にする */
-	#ux-compare select {
-		flex: 1;
-		min-width: 0;
-		min-height: 2.5rem;
-		padding: 0 0.5rem;
-		border: 1px solid var(--sl-color-gray-4);
-		border-radius: 0.5rem;
-		background: var(--sl-color-bg);
-		color: var(--sl-color-white);
-		font-size: 16px;
-	}
-	#ux-compare button {
-		flex: none;
-		min-height: 2.5rem;
-		padding: 0 0.75rem;
-		border: 1px solid var(--sl-color-gray-4);
-		border-radius: 0.5rem;
-		background: var(--sl-color-gray-6);
-		color: var(--sl-color-white);
-		font: inherit;
-		font-size: var(--sl-text-sm);
-		cursor: pointer;
-	}
 	@media (prefers-reduced-motion: reduce) {
+		#menu-view .menu-drill .chev,
 		#menu-view .menu-hint,
-		#menu-view .menu-hint > span,
-		html[data-ux-case] #menu-view .menu-drill .chev {
-			transition: none !important;
+		#menu-view .menu-hint .hint-in {
+			transition: none;
 		}
 	}
 </style>

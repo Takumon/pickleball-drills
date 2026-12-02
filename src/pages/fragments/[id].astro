@@ -1,7 +1,7 @@
 ---
 /**
  * メニュー表示に差し込むための、ドリルの中身だけのページ（ページの枠やサイドバーは付けない）。
- * メニュー表示で行をタップしたときに読み込む。
+ * メニュー表示で行をタップしたときに読み込む。体育館で数秒だけ見る人向けに、図・「人数・配置」・「球出し」・「やり方」・「練習のコツ」だけを出す（DrillDetail の compact）。
  */
 import { getCollection } from 'astro:content';
 import DrillDetail from '../../components/DrillDetail.astro';
@@ -13,4 +13,4 @@ export async function getStaticPaths() {
 const { drill } = Astro.props;
 ---
 
-<DrillDetail drill={drill} />
+<DrillDetail drill={drill} compact />

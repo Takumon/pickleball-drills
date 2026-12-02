@@ -102,8 +102,10 @@ const tiles = categories
 	</div>
 
 	{/*
-	  トップページと練習メニューの両方の一番下に出す: 運営しているサークルとシェア（書き手と決めた）。
-	  練習メニューの URL はサークルの外に転送されることもあるので、そこからもサークルを知ってもらう。
+	  トップページの一番下に、運営しているサークルとシェアを出す。練習メニューではシェアだけを出し、サークルの紹介は出さない
+	  （書き手と決めた 2026-12-02。一番下の紋章と名前で、このサイトを練馬ピックルが作っていると伝わる。外の人も、その名前からテニスベアのページへ行ける）。
+	  練習メニューの見出しの横に、サークルの名前（透かし）は出さない。書き手がほかのサークルの練習のメニューを組んで共有することもあり、
+	  名前があると、その日の練習が練馬ピックルの練習だと勘違いされるため（書き手の指摘 2026-12-02）。
 	  シェアは、見ているページの URL（練習メニューならそのメニューの URL）を渡す。「練習メニューを作る」はトップページだけ
 	*/}
 	<div class="site-foot">
@@ -149,7 +151,9 @@ const tiles = categories
 		view.hidden = false;
 		document.title = `${menu.theme ? `${menu.theme} | ` : ''}練習メニュー | ピックルボール ドリル集`;
 		const h1 = document.querySelector('main h1');
-		if (h1) h1.textContent = '練習メニュー';
+		if (h1) {
+			h1.textContent = '練習メニュー';
+		}
 		// メニューを描き終えるまで下の欄（サークル・シェア）を隠しておき、描き終えたら出す。
 		// 先に出すと、メニューが後から入ってきて下の欄が下へずれ落ちて見える（書き手の指摘）
 		render(menu)
@@ -179,6 +183,7 @@ const tiles = categories
 			for (const it of b.items) sec.append(row(it, byId));
 			list.append(sec);
 		}
+		placeHint();
 	}
 
 	function row(it: MenuItem, byId: Map<string, CatalogDrill>): HTMLElement {
@@ -201,7 +206,7 @@ const tiles = categories
 		btn.type = 'button';
 		btn.className = 'menu-drill';
 		btn.setAttribute('aria-expanded', 'false');
-		btn.innerHTML = `<span class="name"></span><span class="time"></span><span class="chev" aria-hidden="true">›</span>`;
+		btn.innerHTML = `<span class="name"></span><span class="time"></span><span class="chev" aria-hidden="true"></span>`;
 		btn.querySelector('.name')!.textContent = name;
 		btn.querySelector('.time')!.textContent = `${fmtMin(it.min)}×${it.sets}`;
 		li.append(btn);
@@ -215,9 +220,13 @@ const tiles = categories
 		li.append(panel);
 		btn.addEventListener('click', async () => {
 			const open = panel.hidden;
-			panel.hidden = !open;
-			btn.setAttribute('aria-expanded', String(open));
-			li.classList.toggle('open', open);
+			if (open) {
+				closeOthers(li, btn);
+				openRow(li);
+				dismissHint();
+			} else {
+				closeRow(li);
+			}
 			if (open && !panel.dataset.loaded) {
 				panel.dataset.loaded = '1';
 				panel.textContent = '読み込み中…';
@@ -236,15 +245,14 @@ const tiles = categories
 					a.href = variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url;
 					a.textContent = 'ページで見る ↗';
 					foot.querySelector('button')!.addEventListener('click', () => {
-						panel.hidden = true;
-						btn.setAttribute('aria-expanded', 'false');
-						li.classList.remove('open');
+						closeRow(li);
 						// 閉じたら、その行が見える位置に戻す
 						btn.scrollIntoView({ block: 'nearest' });
 					});
 					panel.append(foot);
 					setupCourtAnimations(panel);
 					showVariant(panel, variant?.key);
+					applyVariantText(panel, variant?.key);
 				} catch {
 					panel.textContent = '読み込めませんでした。';
 					delete panel.dataset.loaded;
@@ -252,6 +260,119 @@ const tiles = categories
 			}
 		});
 		return li;
+	}
+
+	/**
+	 * 開いた中身（DrillDetail の compact）の「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ派生形のものにする。
+	 * 開いた中身には派生形の切り替えボタンも派生形の欄も出さないので、図は showVariant が選び、文はここで合わせる。
+	 * 派生形ごとの文は data-variant-setup・feed・steps・points にある（書いていない項目は本体の文が入っている）。
+	 * 図で描いている派生形（key なし）なら、最初から出ている文のままにする
+	 */
+	function applyVariantText(panel: HTMLElement, key: string | undefined) {
+		if (!key) return;
+		const k = key.toLowerCase();
+		const pick = (el: HTMLElement, name: string): unknown => JSON.parse(el.getAttribute(`data-variant-${name}`) ?? '{}')[k];
+		for (const name of ['setup', 'feed']) {
+			const el = panel.querySelector<HTMLElement>(`[data-variant-${name}]`);
+			const text = el && pick(el, name);
+			if (el && typeof text === 'string' && text) el.textContent = text;
+		}
+		for (const name of ['steps', 'points']) {
+			const el = panel.querySelector<HTMLElement>(`[data-variant-${name}]`);
+			const items = el && pick(el, name);
+			if (!el || !Array.isArray(items)) continue;
+			// DrillDetail の中だけに効く書式（箇条書きの項目の間隔など）が新しい項目にも付くよう、箇条書き（ul・ol）の data-astro-cid-* を項目にも付ける
+			const cids = [...el.attributes].filter((a) => a.name.startsWith('data-astro-cid'));
+			el.replaceChildren(
+				...items.map((t) => {
+					const li = document.createElement('li');
+					cids.forEach((a) => li.setAttribute(a.name, a.value));
+					li.textContent = t;
+					return li;
+				}),
+			);
+		}
+	}
+
+	/** 行を開く（中身の読み込みは呼んだ側でする） */
+	function openRow(li: HTMLElement) {
+		const panel = li.querySelector<HTMLElement>(':scope > .menu-panel');
+		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
+		if (!panel || !btn) return;
+		panel.hidden = false;
+		btn.setAttribute('aria-expanded', 'true');
+		li.classList.add('open');
+	}
+
+	/**
+	 * 行を閉じる。中身を隠すだけで、読み込んだ中身は残す（開き直しても読み込み直さない）。
+	 * 中のコート図のアニメーションは、見えなくなると court-anim.ts の IntersectionObserver が止める
+	 */
+	function closeRow(li: HTMLElement) {
+		const panel = li.querySelector<HTMLElement>(':scope > .menu-panel');
+		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
+		if (!panel || !btn) return;
+		panel.hidden = true;
+		btn.setAttribute('aria-expanded', 'false');
+		li.classList.remove('open');
+	}
+
+	/**
+	 * 開くドリルは1つだけにする（書き手の希望 2026-12-02: 開くドリルは一つに制限してほしい）。
+	 * ある行を開くときは、ほかに開いている行を先に閉じる。
+	 * 上の行が閉じて縮むと、タップした行が上へずれて画面の外へ出てしまう。そこで、閉じる前の画面の上での位置を覚えておき、
+	 * 閉じたあとも同じ位置に見えるようスクロールを戻す（指の下に行が残り、目で追い直さなくてよい）。
+	 * ただし、上に固定しているヘッダーの下に隠れるときは、ヘッダーのすぐ下に合わせる。
+	 * スクロールは一瞬で戻す（なめらかに動かすと、ページ全体が流れて見えるため）
+	 */
+	function closeOthers(li: HTMLElement, btn: HTMLElement) {
+		const others = [...view.querySelectorAll<HTMLElement>('.menu-item.open')].filter((o) => o !== li);
+		if (others.length === 0) return;
+		const before = btn.getBoundingClientRect().top;
+		for (const o of others) closeRow(o);
+		// 開いた行は .open で上に 0.5rem の余白が付くので、それも含めて開いたあとの位置で合わせる
+		openRow(li);
+		const after = btn.getBoundingClientRect().top;
+		const headerBottom = document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0;
+		const target = Math.max(before, headerBottom + 8);
+		if (Math.abs(after - target) > 1) window.scrollBy({ top: after - target, behavior: 'instant' });
+	}
+
+	/*
+	 * 行をタップすると中身が開くことの案内（書き手と決めた 2026-12-02: タップで開けると気づきにくい。
+	 * ただ目立たせすぎると、分かっている人には邪魔になる。そこで、行の右端の印を開く形（下向きのシェブロン。CSS の .chev）にし、
+	 * 案内は最初のドリルの行のすぐ下に、上向きの矢印でその行を指して小さく出し、行を開いたら消す）。
+	 * 案内は、ページを開くたびに出す（書き手の希望 2026-12-02: 毎回でるようにしてほしい）。
+	 * 前は、その端末で一度でも行を開いたら二度と出さないよう localStorage（pickleball-drills:menu-hint-seen）に覚えていたが、やめた。
+	 * 古い値が端末に残っていても、もう読まないので無視される。
+	 * そのページでどれかの行を開いたら消し、閉じて開き直しても、ページを読み込み直すまでは出さない（毎回の操作のたびに出るとうるさいため）
+	 */
+	let hint: HTMLElement | undefined;
+
+	/** 最初のドリルの行（見出し・休憩・自由記述と、見つからないドリルの押せない行は飛ばす）のボタンのすぐ下、行の区切りの線の上に案内を置く */
+	function placeHint() {
+		const btn = view.querySelector<HTMLButtonElement>('button.menu-drill:not(:disabled)');
+		if (!btn) return;
+		hint = document.createElement('p');
+		hint.className = 'menu-hint';
+		// 「↑」は文字に入れず印にする。文が2行になっても、2行目が文の頭にそろう
+		// 札（.hint-tag）は .hint-in の中に入れる。消えるときに .hint-in の高さを 0 へ縮めても、札の上下の余白が残らないように
+		hint.innerHTML = '<span class="hint-in"><span class="hint-tag"><span class="hint-arrow" aria-hidden="true">↑</span><span>タップすると、図とやり方が開きます</span></span></span>';
+		btn.after(hint);
+	}
+
+	/** 行を開いたら案内を消す。消したら hint を空にするので、そのページでは二度と出ない */
+	function dismissHint() {
+		const h = hint;
+		if (!h) return;
+		hint = undefined;
+		// 図の表示の消え方（court.css の .label-fx: 少し上へ浮きながら 0.2 秒で薄くなる）に合わせ、そのあと高さを縮める
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			h.remove();
+			return;
+		}
+		h.classList.add('leaving');
+		setTimeout(() => h.remove(), 400);
 	}
 </script>
 
@@ -292,6 +413,10 @@ const tiles = categories
 	:global(html.menu-mode main) .site-foot h2 {
 		font-size: var(--sl-text-base);
 		color: var(--sl-color-gray-2);
+	}
+	/* 練習メニューではサークルの紹介を出さない（一番下の紋章と名前で足りる。書き手と決めた 2026-12-02） */
+	:global(html.menu-mode main) .site-foot .circle {
+		display: none;
 	}
 	:global(html.menu-mode main) .builder-link {
 		display: none;
@@ -638,13 +763,6 @@ const tiles = categories
 		white-space: nowrap;
 		font-size: var(--sl-text-sm);
 	}
-	#menu-view .menu-drill .chev {
-		color: var(--sl-color-gray-3);
-		transition: transform 0.15s;
-	}
-	#menu-view .menu-drill[aria-expanded='true'] .chev {
-		transform: rotate(90deg);
-	}
 	#menu-view .menu-drill:disabled {
 		cursor: default;
 		opacity: 0.6;
@@ -684,5 +802,101 @@ const tiles = categories
 	#menu-view .menu-open-page {
 		font-size: var(--sl-text-xs);
 		color: var(--sl-color-gray-3);
+	}
+
+	/*
+	 * 行の右端の印は、開く印として広く使われる下向きのシェブロンにし、開いたら上向きに回す（書き手と決めた 2026-12-02。
+	 * 前は「›」で、タップで開けると気づきにくかった）。前の「›」より少しだけ濃く・大きくする。色は文字の色（currentColor）なので、ライトでもダークでも見える
+	 */
+	#menu-view .menu-drill .chev {
+		flex: none;
+		width: 1.125rem;
+		height: 1.125rem;
+		color: var(--sl-color-gray-2);
+		background: currentColor;
+		-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+		transition: transform 0.2s;
+	}
+	#menu-view .menu-drill[aria-expanded='true'] .chev {
+		transform: rotate(180deg);
+	}
+	/*
+	 * 最初のドリルの行のすぐ下（行の区切りの線の上）の案内。上向きの矢印で、その行のドリル名を指す（スクリプトの placeHint）。
+	 * 見た目（書き手の希望 2026-12-02: もうちょい目立つようにしてほしい）: 前は小さな灰色の1行で、見落としやすかった。
+	 * サイトのアクセントの色の、薄い背景の小さな札（角の丸い帯）にし、文字と「↑」もアクセントの色にする。
+	 * 背景は --sl-color-accent-low、文字は Starlight がリンクに使う --sl-color-text-accent（ライトは深い緑 #23663f を薄いライムの地 #dfeac0 に、
+	 * ダークは淡いライム #e2f0a2 を深い緑の地 #1b4a2f に）。どちらも文字と地の差が十分にある。
+	 * ただ、メニューの文字より目立たないよう、字はメニューより小さく（--sl-text-sm）、太字にしない（矢印だけ太くする）。
+	 * 札の左は、ドリル名の頭（行の左の余白 0.25rem）にそろえる。幅 400px で1行に収まる（札の幅は約 270px）。
+	 * 狭くて2行になっても、2行目は矢印の右の文の頭にそろう。
+	 * 出るときは、図の「得点」の出方（court.css の label-rise）に合わせて、少し下からふわっと上がる（0.3秒）。はねは付けない（控えめにする）。
+	 * 行を開いたら、上へ浮きながら薄くなり（0.2秒）、そのあと高さを縮めて消える
+	 */
+	#menu-view .menu-hint {
+		display: grid;
+		grid-template-rows: 1fr;
+		/* ボタンの下の余白（0.7rem）に食い込ませ、ドリル名のすぐ下に寄せる */
+		margin: -0.3rem 0 0;
+		padding: 0 0.25rem 0.6rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.4;
+		transition:
+			grid-template-rows 0.2s ease 0.2s,
+			margin-top 0.2s ease 0.2s,
+			padding-bottom 0.2s ease 0.2s;
+	}
+	#menu-view .menu-hint .hint-in {
+		display: flex;
+		align-items: flex-start;
+		min-height: 0;
+		transition:
+			opacity 0.2s ease-in,
+			transform 0.2s ease-in;
+	}
+	#menu-view .menu-hint .hint-tag {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.3em;
+		padding: 0.15rem 0.65rem 0.15rem 0.5rem;
+		border-radius: 0.85rem;
+		background: var(--sl-color-accent-low);
+		color: var(--sl-color-text-accent);
+		animation: menu-hint-rise 0.3s ease-out both;
+	}
+	#menu-view .menu-hint .hint-arrow {
+		flex: none;
+		font-weight: 700;
+	}
+	#menu-view .menu-hint.leaving {
+		grid-template-rows: 0fr;
+		margin-top: 0;
+		padding-bottom: 0;
+	}
+	#menu-view .menu-hint.leaving .hint-in {
+		/* 高さを縮めるとき、札の上下の余白がはみ出さないよう切る */
+		overflow: hidden;
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	@keyframes menu-hint-rise {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		#menu-view .menu-drill .chev,
+		#menu-view .menu-hint,
+		#menu-view .menu-hint .hint-in {
+			transition: none;
+		}
+		#menu-view .menu-hint .hint-tag {
+			animation: none;
+		}
 	}
 </style>

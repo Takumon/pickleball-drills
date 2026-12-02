@@ -7,8 +7,16 @@ import { drillPeople, peopleLabel } from '../lib/drill-people';
 
 interface Props {
 	drill: Drill;
+	/**
+	 * 練習メニューの開く中身（src/pages/fragments/[id].astro）だけ true にする（書き手と決めた 2026-12-02）。
+	 * 開く中身は体育館でこれから練習する人が、立ったまま片手で数秒〜十数秒だけ見るもの。
+	 * そこで、図（と図の下の一文）・「人数・配置」・「球出し」・「やり方」・「練習のコツ」の5つだけを、この順に出す。
+	 * 印・派生形の切り替えボタン・もしもの場面・想定する試合の場面・その場面でやりたいこと・練習の目的は出さない
+	 * （どれも開く中身の一番下の「ページで見る」から見られる）。ドリルのページは今のまま（compact を渡さない）
+	 */
+	compact?: boolean;
 }
-const { drill } = Astro.props;
+const { drill, compact = false } = Astro.props;
 /**
  * 派生形ごとに図があるドリルは、一番上の図の上に派生形の切り替えボタンを出し、押すと図・「今回」の1行・球出しの文が切り替わる（書き手と決めた 2026-11-28）。
  * 図のない派生形は、上の図（drill.diagram）を使う。図がある派生形が1つもないドリルでは出さない（押しても図が変わらないため）
@@ -43,6 +51,20 @@ const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && dr
 const groups = detailGroups
 	.map((g) => ({ label: g.label, fields: g.fields.filter(hasContent), showWhenEmpty: g.showWhenEmpty }))
 	.filter((g) => g.fields.length > 0 || g.showWhenEmpty);
+/** 練習メニューの開く中身（compact）に出す項目と順番。折りたたむまとまりは作らない */
+const compactFields: DrillField[] = ['diagram', 'setup', 'feed', 'steps', 'points'];
+const sections: { fields: DrillField[]; label: string | undefined }[] = compact
+	? [{ fields: compactFields.filter(hasContent), label: undefined }]
+	: [{ fields: shown, label: undefined }, ...groups];
+const defaultVariant = drill.variants.find((v) => v.default);
+/**
+ * compact では派生形の欄を出さないので、「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ派生形のものに差し替える。
+ * 派生形ごとの中身（派生形に書いていなければ本体の中身）を data-variant-* に持たせ、練習メニューの画面（index.astro の applyVariantText）が入れ替える。
+ * 最初に出すのは図で描いている派生形（default）の中身
+ */
+const perVariant = compact && drill.variants.length > 0;
+const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') =>
+	JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v[k] ?? drill[k]])));
 /** リンク先のサービス名（URL のホストから決める） */
 const SERVICES: [RegExp, string][] = [
 	[/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube'],
@@ -54,25 +76,27 @@ const serviceOf = (url: string) => {
 };
 ---
 
-<div class="drill">
-	<p class="tags">
-		{catTags.map((c) => <a class="cat-tag" data-main={c.main ? 'yes' : 'no'} href={`${base}/drills/#${c.code}`}>{c.label}</a>)}
-		{people && <span class="people-tag">{peopleLabel(people)}</span>}
-		{drill.diagram && <span class="rally-tag" data-rally={drill.diagram.rally === false ? 'no' : 'yes'}>{rallyLabel(drill.diagram.rally)}</span>}
-	</p>
+<div class:list={['drill', { compact }]}>
 	{
-		[{ fields: shown, label: undefined }, ...groups].map(({ fields, label }) => {
+		!compact && (
+			<p class="tags">
+				{catTags.map((c) => <a class="cat-tag" data-main={c.main ? 'yes' : 'no'} href={`${base}/drills/#${c.code}`}>{c.label}</a>)}
+				{people && <span class="people-tag">{peopleLabel(people)}</span>}
+				{drill.diagram && <span class="rally-tag" data-rally={drill.diagram.rally === false ? 'no' : 'yes'}>{rallyLabel(drill.diagram.rally)}</span>}
+			</p>
+		)
+	}
+	{
+		sections.map(({ fields, label }) => {
 			// トグルの名前と同じ見出しは、中では繰り返さない
 			const showHeading = (field: DrillField) => field !== 'diagram' && !(fields.length === 1 && fieldLabels[field] === label);
 			const body = fields.map((field) => (
 				<section class="field">
 					{showHeading(field) && <h3>{fieldLabels[field]}</h3>}
-					{field === 'setup' && <p>{drill.setup}</p>}
+					{field === 'setup' && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{(compact && defaultVariant?.setup) || drill.setup}</p>}
 					{field === 'feed' && (
-						<p
-							data-variant-feed={switchable ? JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v.feed ?? drill.feed]))) : undefined}
-						>
-							{(switchable && drill.variants.find((v) => v.default)?.feed) || drill.feed}
+						<p data-variant-feed={switchable || perVariant ? variantData('feed') : undefined}>
+							{((switchable || compact) && defaultVariant?.feed) || drill.feed}
 						</p>
 					)}
 					{field === 'scene' && <p>{drill.scene}</p>}
@@ -112,8 +136,8 @@ const serviceOf = (url: string) => {
 						</p>
 					)}
 					{field === 'steps' && (
-						<ol>
-							{drill.steps.map((s) => (
+						<ol data-variant-steps={perVariant ? variantData('steps') : undefined}>
+							{((compact && defaultVariant?.steps) || drill.steps).map((s) => (
 								<li>{s}</li>
 							))}
 						</ol>
@@ -131,16 +155,14 @@ const serviceOf = (url: string) => {
 						</ul>
 					)}
 					{field === 'points' && drill.points.length > 0 && (
-						<ul
-							data-variant-points={switchable ? JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v.points ?? drill.points]))) : undefined}
-						>
-							{((switchable && drill.variants.find((v) => v.default)?.points) || drill.points).map((s) => (
+						<ul data-variant-points={switchable || perVariant ? variantData('points') : undefined}>
+							{(((switchable || compact) && defaultVariant?.points) || drill.points).map((s) => (
 								<li>{s}</li>
 							))}
 						</ul>
 					)}
-					{/* 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない */}
-					{field === 'points' && drill.situations.length > 0 && (
+					{/* 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない。練習メニューの開く中身（compact）では出さない */}
+					{field === 'points' && !compact && drill.situations.length > 0 && (
 						<div class="situations-sec">
 							<h4>場面ごとのコツ</h4>
 							<div class="situations">
@@ -416,6 +438,22 @@ const serviceOf = (url: string) => {
 		inset: 0 0 auto 0;
 		visibility: hidden;
 		pointer-events: none;
+	}
+	/*
+	 * ---- 練習メニューの開く中身（compact）----
+	 * 派生形の切り替えボタンは出さず、メニューで組んだ派生形の図だけを見せる。
+	 * ボタンは showVariant（src/scripts/variant-now.ts）が派生形を選ぶのに使うので、消さずに隠す
+	 */
+	.compact .vs-tabs {
+		display: none;
+	}
+	/* 上の印を出さない分、行の区切りの線と図のあいだに、印があったときと同じくらいの余白を空ける */
+	.drill.compact {
+		padding-top: 0.6rem;
+	}
+	/* 見出しの上の余白を少しだけ詰める（大きさはドリルのページと同じ） */
+	.compact .field h3 {
+		margin-top: 1rem;
 	}
 </style>
 

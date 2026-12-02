@@ -1,0 +1,26 @@
+---
+/**
+ * Starlight の Head を差し替え、元の中身のあとに、サイドバーを閉じておくかを決める短いスクリプトを足す。
+ * head の中で、本文を描く前に html に data-sidebar-closed を付けるので、ページを開いた瞬間に
+ * 開いた形から閉じた形へ跳ねて見えない（Starlight のテーマの切り替えと同じやり方）。
+ * サイドバーのないページ（トップページ・練習メニュー・ビルダーなど）では足さない。
+ */
+import Default from '@astrojs/starlight/components/Head.astro';
+import { SIDEBAR_CLOSED_ATTR, SIDEBAR_KEY, SIDEBAR_OPEN_QUERY } from '../scripts/sidebar-state';
+
+const { hasSidebar } = Astro.locals.starlightRoute;
+---
+
+<Default />
+{
+	hasSidebar && (
+		<script is:inline define:vars={{ key: SIDEBAR_KEY, openQuery: SIDEBAR_OPEN_QUERY, attr: SIDEBAR_CLOSED_ATTR }}>
+			let saved = null;
+			try {
+				saved = localStorage.getItem(key);
+			} catch {}
+			const closed = saved === 'closed' || (saved !== 'open' && !matchMedia(openQuery).matches);
+			if (closed) document.documentElement.setAttribute(attr, '');
+		</script>
+	)
+}

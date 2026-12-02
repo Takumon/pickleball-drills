@@ -185,6 +185,8 @@ const tiles = categories
 			for (const it of b.items) sec.append(row(it, byId));
 			list.append(sec);
 		}
+		// 見比べ用。決まったら外す（案2の案内を、最初のドリルの行のすぐ下に置く）
+		ux?.placeHint();
 	}
 
 	function row(it: MenuItem, byId: Map<string, CatalogDrill>): HTMLElement {
@@ -270,10 +272,12 @@ const tiles = categories
 	 * - ux_case: now（今のまま）・1（案1）・2（案2）・12（案1＋案2）。html の data-ux-case に入れ、見た目は CSS で切り替える
 	 * - ux_hint: a・b・c（案2の案内の文）
 	 * 案1: 行の右端の印を下向きのシェブロンにし、開いたら上向きに回す（CSS だけ）。
-	 * 案2: 合計の行の下に小さな案内を出す。その端末で一度でも行を開いたら消し、二度と出さない（localStorage に覚える）。
+	 * 案2: 最初のドリルの行のすぐ下に、上向きの矢印でその行を指す小さな案内を出す（書き手が場所を決めた 2026-12-02: P2）。
+	 *   その端末で一度でも行を開いたら消し、二度と出さない（localStorage に覚える）。
+	 * 書き手は案1＋案2に決めた（2026-12-02）。案内の文を選び終えたら、この関数・帯・data-ux-case を外す。
 	 * 1つに決めたら、この関数・帯・data-ux-case を外し、決めた案の CSS（と案2なら案内）だけを残す
 	 */
-	function setupUxCompare(): { rowOpened(): void } | undefined {
+	function setupUxCompare(): { rowOpened(): void; placeHint(): void } | undefined {
 		const params = new URLSearchParams(location.search);
 		if (params.get('ux') !== 'compare') return undefined;
 		const CASES: [string, string][] = [
@@ -283,9 +287,10 @@ const tiles = categories
 			['12', '案1＋案2'],
 		];
 		const HINTS: Record<string, string> = {
-			a: 'タップすると、図と説明が開きます',
-			b: 'ドリル名をタップすると、図とやり方が開きます',
-			c: 'ドリルをタップして、中身を見られます',
+			// 文の頭の「↑」は文字にせず、印（.hint-arrow）で描く。文が2行になっても、2行目が文の頭にそろう
+			a: 'タップすると、図とやり方が開きます',
+			b: 'タップすると、図と説明が開きます',
+			c: 'ドリル名をタップすると、図とやり方が開きます',
 		};
 		const HINT_SEEN_KEY = 'pickleball-drills:menu-hint-seen';
 		const root = document.documentElement;
@@ -303,9 +308,9 @@ const tiles = categories
 		};
 		const hint = document.createElement('p');
 		hint.className = 'menu-hint';
-		hint.innerHTML = '<span></span>';
+		hint.innerHTML = '<span class="hint-in"><span class="hint-arrow" aria-hidden="true">↑</span><span class="hint-text"></span></span>';
 		hint.hidden = seen();
-		view.querySelector('.menu-summary')!.after(hint);
+		// 置く場所は、行を描き終えてから決める（placeHint）
 
 		// 画面の下の帯
 		const bar = document.createElement('div');
@@ -324,7 +329,7 @@ const tiles = categories
 
 		const apply = () => {
 			root.dataset.uxCase = uxCase;
-			hint.firstElementChild!.textContent = HINTS[hintKey];
+			hint.querySelector('.hint-text')!.textContent = HINTS[hintKey];
 			bar.querySelector<HTMLElement>('.ux-hint-row')!.hidden = !hasHint();
 		};
 		// 選んだ案を URL にも載せ、開き直しても同じ案で見えるようにする（履歴は増やさない）
@@ -358,6 +363,12 @@ const tiles = categories
 		apply();
 
 		return {
+			// 最初のドリルの行（見出し・休憩・自由記述ではなく、開けるドリルの行）のボタンのすぐ下、行の区切りの線の上に置く。
+			// その行を開いたときは、案内は中身の上で今の消え方のまま消える
+			placeHint() {
+				const btn = view.querySelector<HTMLButtonElement>('button.menu-drill:not(:disabled)');
+				if (btn) btn.after(hint);
+			},
 			rowOpened() {
 				// 案内を出している案のときだけ覚える（案1で行を開いても、案2に切り替えたときに案内が見えるように）
 				if (!hasHint() || hint.hidden || hint.classList.contains('leaving')) return;
@@ -835,7 +846,12 @@ const tiles = categories
 	html[data-ux-case='12'] #menu-view .menu-drill[aria-expanded='true'] .chev {
 		transform: rotate(180deg);
 	}
-	/* 案2: 合計の行の下の、小さな灰色の1行の案内。一度でも行を開いたら、上へ浮きながら薄くなり（0.2秒）、そのあと行の高さを縮めて消える */
+	/*
+	 * 案2: 最初のドリルの行のすぐ下（行の区切りの線の上）の、小さな灰色の案内。上向きの矢印で、その行のドリル名を指す。
+	 * 矢印の左は、ドリル名の頭（行の左の余白 0.25rem）にそろえる。幅 400px で、いちばん長い文（c、22文字）も1行に収まる（約 325px）。
+	 * 狭くて2行になっても、2行目は矢印の右の文の頭にそろう。
+	 * 一度でも行を開いたら、上へ浮きながら薄くなり（0.2秒）、そのあと高さを縮めて消える
+	 */
 	#menu-view .menu-hint {
 		display: none;
 	}
@@ -843,12 +859,16 @@ const tiles = categories
 	html[data-ux-case='12'] #menu-view .menu-hint:not([hidden]) {
 		display: grid;
 		grid-template-rows: 1fr;
-		margin: 0.25rem 0 0;
+		/* ボタンの下の余白（0.7rem）に食い込ませ、ドリル名のすぐ下に寄せる */
+		margin: -0.35rem 0 0;
+		padding: 0 0.25rem 0.55rem;
 		font-size: var(--sl-text-sm);
+		line-height: 1.4;
 		color: var(--sl-color-gray-3);
 		transition:
 			grid-template-rows 0.2s ease 0.2s,
-			margin-top 0.2s ease 0.2s;
+			margin-top 0.2s ease 0.2s,
+			padding-bottom 0.2s ease 0.2s;
 	}
 	#menu-view .menu-hint > span {
 		min-height: 0;
@@ -856,9 +876,19 @@ const tiles = categories
 			opacity 0.2s ease-in,
 			transform 0.2s ease-in;
 	}
+	#menu-view .menu-hint .hint-in {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3em;
+	}
+	#menu-view .menu-hint .hint-arrow {
+		flex: none;
+		font-weight: 700;
+	}
 	html[data-ux-case] #menu-view .menu-hint.leaving {
 		grid-template-rows: 0fr;
 		margin-top: 0;
+		padding-bottom: 0;
 	}
 	#menu-view .menu-hint.leaving > span {
 		opacity: 0;

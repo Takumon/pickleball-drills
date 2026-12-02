@@ -18,6 +18,7 @@ import {
 	TRAP_NO_BOUNCE,
 	SOFT_ARC,
 	KITCHEN_VOLLEY_ARC,
+	TOSS_ARC,
 	baseShot,
 	BACKHAND_SHOTS,
 	BACKHAND_FORM,
@@ -308,7 +309,7 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const prePop = TRAP_NO_BOUNCE.has(s.type) && preFromH !== undefined;
 	// 人の動きで、体の中心がどれだけ動くか。線は丸と重ならないよう両端を縮めて描くので、線の長さとは違う
 	const shift: Point | undefined = s.type === 'move' ? [b.pt[0] - a.pt[0], b.pt[1] - a.pt[1]] : undefined;
-	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt, hitter?.y, receiver?.y), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
+	return { ...s, d, mid, labelCands, labelOn, label, ys: [y1, y2, curve ? cy : y1], bounces, heights: heightsOf(s, bounces, netAt, hitter?.y, receiver?.y, Math.hypot(x2 - x1, y2 - y1)), ms, pre: TRAP_NO_BOUNCE.has(s.type) && !prePop ? undefined : pre, preFromH, prePop, shift };
 }
 
 /**
@@ -387,13 +388,14 @@ function trapFromHeight(s: Shot): number | undefined {
 	}
 	return undefined;
 }
-function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number) {
-	const height = heightFn(s, bounces, netAt, hitterY, receiverY);
+function heightsOf(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number, len?: number) {
+	const height = heightFn(s, bounces, netAt, hitterY, receiverY, len);
 	return height && Array.from({ length: 41 }, (_, i) => height(i / 40).toFixed(2)).join(',');
 }
 
 /** 線に沿った高さ（ft）を返す関数。t は線の長さに対する割合 */
-function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number): ((t: number) => number) | undefined {
+/** len: 上から見た線の長さ（ft。手で投げる球の山を距離で抑える TOSS_ARC に使う） */
+function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: number, receiverY?: number, len?: number): ((t: number) => number) | undefined {
 	if (s.type === 'move') return undefined;
 	const h0 = ft(s.hit ?? shotHeights[s.type].hit);
 	// キッチンライン付近同士で続けるボレー（config/court.ts の KITCHEN_VOLLEY_ARC）は、山を少し高くする（書き手の指摘 2026-12-02）
@@ -404,7 +406,10 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 		receiverY !== undefined &&
 		nearKitchen(hitterY) &&
 		nearKitchen(receiverY);
-	const peak = ft(s.peak ?? shotHeights[s.type].peak) + (kitchenVolley ? KITCHEN_VOLLEY_ARC.extraFt : 0);
+	const peak0 = ft(s.peak ?? shotHeights[s.type].peak) + (kitchenVolley ? KITCHEN_VOLLEY_ARC.extraFt : 0);
+	// 手前で弾ませる手投げ（toss）は、手から弾む所までが短いほど、山を低くする（config/court.ts の TOSS_ARC。書き手の指摘 2026-12-02。drv002）
+	const tossRun = s.type === 'toss' && s.peak === undefined && len !== undefined && bounces[0] !== undefined ? len * bounces[0].at : undefined;
+	const peak = tossRun !== undefined ? Math.min(peak0, h0 + TOSS_ARC.risePerFt * tossRun) : peak0;
 	const recv = receiveHeight(s);
 	// 高さの放物線（2次ベジェ）。山が両端より低ければ、そのままつなぐ。
 	// netU（この区間の中でネットを越える位置、0〜1）があれば、ネットの白帯より NET_CLEAR_FT 上を必ず通るように山を上げる
@@ -497,9 +502,13 @@ const DRIVE_CLEAR_FT = 0.8;
  * 「受ける人の手前で弾む」球のバウンド位置: 受ける人（のパドル）から何 ft 手前で弾むか。
  * ベースラインの後ろで受ける球（サーブ・リターン・深い球出し）は深く弾み、キッチンやトランで受ける球は少し手前で弾む。
  */
-const BOUNCE_BEFORE = { baseline: 4.3, other: 2.1, shortHop: 0.9 } as const;
-/** 受ける人の手前で弾む距離の上限（線の長さに対する割合）。短い線で、打つ人の手元で弾まないように */
+const BOUNCE_BEFORE = { baseline: 4.3, other: 2.1, shortHop: 0.9, toss: 2.5 } as const;
+/**
+ * 受ける人の手前で弾む距離の上限（線の長さに対する割合）。短い線で、打つ人の手元で弾まないように。
+ * 手で投げる球（toss）は線の 35% まで（手から近い所で弾むと、横から見た図で手から急に落ちて見える。書き手の指摘 2026-12-02。drv002）
+ */
 const BOUNCE_FRONT_MAX = 0.5;
+const BOUNCE_FRONT_MAX_TOSS = 0.35;
 
 /**
  * バウンドの印の位置。at は線の長さに対する割合（アニメーションで、ボールがそこを通ったときに印を出す）。
@@ -517,10 +526,13 @@ function bouncesOf(s: Shot, toAnchor: 'paddle' | 'body' | 'point', pointAt: (t: 
 	const front = () => {
 		const behindBaseline = receiverY !== undefined && (receiverY < 0 || receiverY > COURT.length);
 		// 受けた人が次にショートホップで打つ球は、受ける人のすぐ手前で弾む（弾んだ直後を取るため）
-		const d0 = behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
+		// 手で投げて弾ませる球（toss）は、受ける人がベースラインの後ろにいても、受ける人の少し手前（toss）で弾む。ふわっと投げた球は
+		// 弾んでからあまり伸びないので、深く弾ませると受ける人に届く前に低くなる。手から近い所で弾むと、横から見た図で手から急に落ちて見える
+		// （書き手の指摘 2026-12-02。drv002: ベースラインの少し前で弾ませる手投げ）
+		const d0 = s.type === 'toss' ? BOUNCE_BEFORE.toss : behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
 		// 線が短く、決まった距離だと打つ人の手元（線の始まり）で弾んでしまうときは、線の長さの BOUNCE_FRONT_MAX までにする
 		// （2026-12-02。drv002 のバック側への手投げは線が約60cm しかなく、手から離れた球が1こまで地面へ跳んでいた。anim-check）
-		const d = Math.min(d0, total * BOUNCE_FRONT_MAX);
+		const d = Math.min(d0, total * (s.type === 'toss' ? BOUNCE_FRONT_MAX_TOSS : BOUNCE_FRONT_MAX));
 		return [at(Math.max(0, cum.findIndex((c) => c >= total - d)))];
 	};
 	if (s.bounce === 'front') return front();

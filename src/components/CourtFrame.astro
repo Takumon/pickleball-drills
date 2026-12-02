@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
+import { CONE, COURT, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, lineMarkerPieces, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
 import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure, sideToNet } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, judgeFigure, launchOf, sideKeyPose } from '../lib/side-render';
@@ -194,6 +194,8 @@ const coneK = coneScale(cones.map((c) => c.pt), playerR);
  * 頂点から各辺の CONE.tipRound の割合の所で辺を切り、頂点を制御点にした曲線でつなぐ。下の2つの角は縁の線の丸い角（stroke-linejoin）だけ
  */
 const r2 = (v: number) => Math.round(v * 100) / 100;
+/** ラインマーカーを約40cm ずつに分けたもの（上から見た図の点線） */
+const markerPieces = lineMarkers.flatMap((m) => lineMarkerPieces(m));
 const coneGeom = (pt: Point) => {
 	const { w, top, right, left } = coneTriangle(pt, coneK);
 	const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -441,10 +443,15 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		 */
 		lineMarkers.length > 0 && (
 			<g class="line-marker">
-				{lineMarkers.map(([a, b]) => (
-					<line class="line-marker-edge" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke-width={LINE_MARKER.band + LINE_MARKER.edge * 2} />
-				))}
-				{lineMarkers.map(([a, b]) => (
+				{/* 約40cm の物を間をあけて並べるので、短い線を並べた点線で描く（config/court.ts の lineMarkerPieces。書き手の指摘 2026-12-02）。
+				    縁は1本ずつの両端にも付ける（線の向きに edge だけ伸ばす） */}
+				{markerPieces.map(([a, b]) => {
+					const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+					const ex = ((b[0] - a[0]) / len) * LINE_MARKER.edge;
+					const ey = ((b[1] - a[1]) / len) * LINE_MARKER.edge;
+					return <line class="line-marker-edge" x1={r2(a[0] - ex)} y1={r2(a[1] - ey)} x2={r2(b[0] + ex)} y2={r2(b[1] + ey)} stroke-width={LINE_MARKER.band + LINE_MARKER.edge * 2} />;
+				})}
+				{markerPieces.map(([a, b]) => (
 					<line class="line-marker-fill" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke-width={LINE_MARKER.band} />
 				))}
 			</g>
@@ -742,8 +749,9 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						<line class="side-ground side-mark" x1={side.x0} y1={y - GROUND_MARK / 2} x2={side.x0} y2={y + GROUND_MARK / 2} />
 					))}
 				{/* ラインマーカー: 地面の線の上の小さなライムの印（上から見た図の線と同じ色）。ネットと直角のものは、置いた長さの帯 */}
-				{lineMarkers.map(([a, b]) => (
-					<line class="side-line-marker" x1={side.x0} y1={Math.min(a[1], b[1]) - 0.45} x2={side.x0} y2={Math.max(a[1], b[1]) + 0.45} />
+				{/* 太さはコートの線（.side-ground）と同じ（書き手の指摘 2026-12-02）。ネットと直角のものは、上から見た図と同じく約40cm ずつ並べた点線 */}
+				{lineMarkers.flatMap((m) => (m[0][1] === m[1][1] ? [[[m[0][0], m[0][1] - 0.45], [m[0][0], m[0][1] + 0.45]] as [Point, Point]] : lineMarkerPieces(m))).map(([a, b]) => (
+					<line class="side-line-marker" x1={side.x0} y1={Math.min(a[1], b[1])} x2={side.x0} y2={Math.max(a[1], b[1])} />
 				))}
 				<line class="side-net" x1={side.x0} y1={COURT.net} x2={side.x0 + NET_FT * side.k} y2={COURT.net} />
 				{figures.map((p) => {

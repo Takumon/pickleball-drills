@@ -101,8 +101,8 @@ const objects: { uid: string; name: string; viewBox: string; fences?: [[number, 
 	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
 	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残り、光の筋が出た形（.cone.on）で描かれる
 	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `1.5 ${kitchenY - 0.3} 7 5`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
-	// ラインマーカー（書き手 2026-12-02。rtn002）: ベースラインと平行に置く、ライムの平たい線
-	{ uid: 'lgobj-marker', name: 'ラインマーカー（ベースラインと平行）', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
+	// ラインマーカー（書き手 2026-12-02。rtn002）: ベースラインと平行に置く、ライムの平たい線。約40cm の物を並べるので点線（CourtFrame.astro）
+	{ uid: 'lgobj-marker', name: 'ラインマーカー（1本約40cm を間をあけて並べる。ベースラインと平行）', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
 	// ネットと直角に、キッチンラインからネットの手前まで置くラインマーカー（書き手 2026-12-02。gam012）。上がネット、下がキッチンライン。
 	// 線分は config/court.ts の lineMarkerGeometry（near-left-kitchen と同じ長さ）から取る
 	{ uid: 'lgobj-marker-across', name: 'ラインマーカー（ネットと直角）', viewBox: `2 ${COURT.net - 0.4} 6 ${COURT.kitchen + 1}`, lineMarkers: [lineMarkerGeometry('near-left-kitchen')!.segment] },

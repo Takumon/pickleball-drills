@@ -492,10 +492,10 @@
 	stroke: var(--line-marker);
 	stroke-linecap: butt;
 }
-/* 横から見た図のラインマーカー: 地面の線の上の小さな印 */
+/* 横から見た図のラインマーカー: 地面の線の上の小さな印。太さはコートの線（.side-ground）と同じ（書き手の指摘 2026-12-02） */
 .court .side-line-marker {
 	stroke: var(--side-line-marker);
-	stroke-width: 0.3;
+	stroke-width: 0.14;
 	stroke-linecap: round;
 }
 /* 横から見た判定役の人差し指（アウトのサイン）。腕と同じ肌の色 */

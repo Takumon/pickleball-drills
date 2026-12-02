@@ -11,25 +11,25 @@
 - 書き手の注文は規則にする。今ある規則（コード、スキル、`docs/`）に当てはまらない注文は、作業の前に「どういう規則か」を案を添えて聞き、決まった規則をコードかスキルに書く。この場だけの例外にするのは、書き手がそう決めたときだけにする（`add-drill` スキルの「書き手の指摘は規則にする」）。
 - Node 24 を使う（`.nvmrc`）。シェルごとに `nvm use` する。
 
-## Development
+## 開発サーバー
 
-When starting the dev server, use background mode:
+開発サーバーはバックグラウンドで起動する。
 
 ```
 npx astro dev --background   # 同じネットワークの別の端末から見るときは --host を付ける
 ```
 
-Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
+止めるときは `astro dev stop`、動いているかを見るときは `astro dev status`、記録を見るときは `astro dev logs` を使う。
 
-## Documentation
+## Astro の資料
 
-Full documentation: https://docs.astro.build
+資料の全体: https://docs.astro.build
 
-Consult these guides before working on related tasks:
+次の作業をする前に、それぞれの資料を読む。
 
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+- [ページ、動的なルート、ミドルウェアを足す](https://docs.astro.build/en/guides/routing/)
+- [Astro のコンポーネントを扱う](https://docs.astro.build/en/basics/astro-components/)
+- [React・Vue・Svelte などのコンポーネントを使う](https://docs.astro.build/en/guides/framework-components/)
+- [コンテンツを足す・管理する](https://docs.astro.build/en/guides/content-collections/)
+- [スタイルを足す、Tailwind を使う](https://docs.astro.build/en/guides/styling/)
+- [複数の言語に対応する](https://docs.astro.build/en/guides/internationalization/)

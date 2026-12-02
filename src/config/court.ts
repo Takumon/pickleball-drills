@@ -328,9 +328,11 @@ const FENCE_SPEC = /^(near|far)-(left|right)$/;
  * そのベースラインの上に端から端まで柵を並べ（FENCE.railAlongKitchen の長さの横木を3つ）、両方のサイドラインのベースラインに近い所にも
  * 1つずつ置く（サイドラインの上、ベースラインからネットの側へ横木1本分）。長すぎてベースラインを越えた球は、弾む前に柵に当たる（アウト）。
  * 打球の行き先に `to: fence.<レーン>`（例: fence.left。レーンは LANES）と書くと、球はそのレーンの所で奥の柵に当たって止まる（弾まない）。
- * 止まる高さは FENCE_BACK.hitFt、柵の手前で止める距離は FENCE_BACK.stop
+ * 止まる高さは FENCE_BACK.hitFt、柵の手前で止める距離は FENCE_BACK.stop。
+ * 球が落ちる半面だけを使うドリル（rtn002・rtn003）は、`fence: far-back-left` のように「手前/奥-back-左/右」で書くと、その半面のベースラインの上と、
+ * 外側のサイドラインのベースラインに近い所だけに置く（コの字の半分。センターライン側には置かない。書き手の指摘 2026-12-02: 片面だけの説明なので、片面だけに）
  */
-const FENCE_BACK_SPEC = /^(near|far)-back$/;
+const FENCE_BACK_SPEC = /^(near|far)-back(?:-(left|right))?$/;
 /** コの字の柵: 柵に当たった球が止まる高さ（ft。膝の高さ。横から見た図には柵を描かない）と、奥の横木の手前で止める距離（ft。ボールが横木に重ならないように） */
 export const FENCE_BACK = { hitFt: 1.3, stop: 0.75 } as const;
 
@@ -345,16 +347,21 @@ export function fenceGeometry(spec: string): {
 		const far = back[1] === 'far';
 		const y0 = far ? 0 : COURT.length;
 		const toNet = far ? 1 : -1;
-		const w = COURT.width / 3;
+		// 柵を置く幅（全面か、半面）。横木は railAlongKitchen くらいの長さで、幅を等しく分ける（全面は3本、半面は2本）
+		const half = back[2] as 'left' | 'right' | undefined;
+		const [xa, xb] = half === 'left' ? [0, COURT.width / 2] : half === 'right' ? [COURT.width / 2, COURT.width] : [0, COURT.width];
+		const n = Math.ceil((xb - xa) / FENCE.railAlongKitchen - 0.05);
+		const w = (xb - xa) / n;
+		// 横の柵は外側のサイドラインの上だけ（全面なら両方）
+		const sides = half === 'left' ? [0] : half === 'right' ? [COURT.width] : [0, COURT.width];
 		const segments: [[number, number], [number, number]][] = [
-			...[0, 1, 2].map((i) => [[round(i * w), y0], [round((i + 1) * w), y0]] as [[number, number], [number, number]]),
-			[[0, y0], [0, round(y0 + toNet * FENCE.railAlongKitchen)]],
-			[[COURT.width, y0], [COURT.width, round(y0 + toNet * FENCE.railAlongKitchen)]],
+			...Array.from({ length: n }, (_, i) => [[round(xa + i * w), y0], [round(xa + (i + 1) * w), y0]] as [[number, number], [number, number]]),
+			...sides.map((x) => [[x, y0], [x, round(y0 + toNet * FENCE.railAlongKitchen)]] as [[number, number], [number, number]]),
 		];
 		return { segments, lane: (x) => [x, round(y0 + toNet * FENCE_BACK.stop)] };
 	}
 	const m = spec.match(FENCE_SPEC);
-	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」か、far-back のように「手前/奥-back」（コの字）で書く（"${spec}"）`);
+	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」か、far-back のように「手前/奥-back」（コの字）、far-back-left のように「手前/奥-back-左/右」（半面だけのコの字）で書く（"${spec}"）`);
 	const far = m[1] === 'far';
 	const left = m[2] === 'left';
 	const kitchenLine = far ? COURT.net - COURT.kitchen : COURT.net + COURT.kitchen;
@@ -380,6 +387,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * 置く向きは名前の形で決まる:
  * - 「手前/奥-深さ」（例: far-deep）: ベースラインと平行に、コートの幅いっぱいに置く（深さは人の立ち位置の DEPTHS か、物を置く PLACE_DEPTHS。
  *   far-deep はベースラインから約90cm 内側）
+ * - 「手前/奥-左/右-深さ」（例: far-left-deep）: ベースラインと平行に、その半面の幅だけに置く（書き手の指摘 2026-12-02。rtn002: 球が落ちる半面だけを使う
+ *   ドリルは、柵とラインマーカーをその半面だけに置く）。深さが kitchen のものは、下のネットと直角のラインマーカーになる
  * - 「手前/奥-レーン-kitchen」（例: far-left-kitchen）: ネットと直角に、そのレーン（LANES か PLACE_LANES）の所に、キッチンラインから
  *   ネットの手前（stopBeforeNet）まで置く（書き手 2026-12-02。gam012: キッチンの中の半面の真ん中あたりに縦に並べ、外側で弾んだらアウト）。
  *   深さは kitchen だけ（キッチンの奥行きいっぱい）
@@ -411,6 +420,7 @@ export function lineMarkerPieces([a, b]: [[number, number], [number, number]]): 
 }
 const MARKER_SPEC = /^(near|far)-(\w+)$/;
 const MARKER_ACROSS_SPEC = /^(near|far)-(\w+)-kitchen$/;
+const MARKER_HALF_SPEC = /^(near|far)-(left|right)-(\w+)$/;
 /**
  * ラインマーカーの線分。across: ネットと直角に置いたか。ベースラインと平行なものは、位置（y）と、そのラインマーカーの側のベースラインの y も返す。
  * 名前でなければ undefined
@@ -426,12 +436,15 @@ export function lineMarkerGeometry(
 		const kitchenLine = COURT.net - toNet * COURT.kitchen;
 		return { across: true, segment: [[x, kitchenLine], [x, round(COURT.net - toNet * LINE_MARKER.stopBeforeNet)]] };
 	}
-	const m = spec.match(MARKER_SPEC);
+	const h = spec.match(MARKER_HALF_SPEC);
+	const m = h ? ([h[0], h[1], h[3]] as const) : spec.match(MARKER_SPEC);
 	if (!m) return undefined;
 	const side = m[1] as Side;
 	const y = m[2] in DEPTHS[side] ? DEPTHS[side][m[2] as Depth] : m[2] in PLACE_DEPTHS[side] ? PLACE_DEPTHS[side][m[2] as PlaceDepth] : undefined;
 	if (y === undefined || y < 0 || y > COURT.length) return undefined;
-	return { across: false, y, baseline: side === 'far' ? 0 : COURT.length, segment: [[0, y], [COURT.width, y]] };
+	// 半面だけに置くときは、その半面の幅（左は 0〜10、右は 10〜20）
+	const [xa, xb] = h?.[2] === 'left' ? [0, COURT.width / 2] : h?.[2] === 'right' ? [COURT.width / 2, COURT.width] : [0, COURT.width];
+	return { across: false, y, baseline: side === 'far' ? 0 : COURT.length, segment: [[xa, y], [xb, y]] };
 }
 /** ラインマーカーを越えた所（beyond）・手前（short）の着地点の y */
 export function markerTargetY(g: { y: number; baseline: number }, where: 'beyond' | 'short'): number {
@@ -445,7 +458,7 @@ export function markerTargetY(g: { y: number; baseline: number }, where: 'beyond
  * - good: ラインマーカーを越えて入った（ラインマーカーとベースラインの間で弾んだ）→ 両腕で頭の上に丸
  * - out: 柵に先に当たった → 片腕を上へまっすぐ伸ばし、人差し指を立てる
  * - short: ラインマーカーより手前で弾んだ → 両腕を胸の前で交差（バツ）
- * 上から見た図では、判定役の横に文字（JUDGE_CALL_TEXT）を出す（「得点」「×」と同じ出方）。横から見た図では腕の形で見せる。
+ * 上から見た図では、判定役の右に文字（JUDGE_CALL_LABEL）を出す（「得点」「×」と同じ出方）。横から見た図では腕の形で見せる。
  * arm は手前の腕、arm2 は奥の腕（横から見ると体の奥に隠れる）の関節の角度（lib/side-figure.ts の PoseAngles。素手なので paddle は手のひらの向き）。
  * finger: 人差し指を立てて見せるか（1 = 見せる）。ひざと上体は4つとも同じにして、腕だけを動かす。
  * 角度は /dev/joints/ の範囲（lib/joint-range.ts。肩 -45〜170、ひじ 0〜140）に入れてある
@@ -465,17 +478,24 @@ export const JUDGE_POSES: Record<'ready' | JudgeCall, JudgePose> = {
 	// 横から見ると、2本の前腕が胸の前（高さ約1.2m、体の約30cm 前）で約65°に交わる
 	short: { arm: { ...JUDGE_BODY, shoulder: 60, elbow: 135, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 10, elbow: 120, paddle: 0 }, finger: 0 },
 };
-/** 判定役のサインの文字（上から見た図）。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤（styles/court.css の .call-label） */
-export const JUDGE_CALL_TEXT: Record<JudgeCall, string> = { good: '○', out: 'アウト', short: '×' };
 /**
- * 判定役のサインの文字の大きさ（ft。styles/court.css の .call-label と合わせる。○・× は mark、アウトは word）と、文字の箱の半分の幅。
+ * 判定役のサインの文字（上から見た図）。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤（styles/court.css の .call-label）。
+ * 丸とバツは記号の右に言葉を並べ（「○ 深い」「× 短すぎる」）、アウトは「アウト」の文字だけ（書き手の指摘 2026-12-02。rtn002）
+ */
+export const JUDGE_CALL_LABEL: Record<JudgeCall, { mark?: string; word: string }> = { good: { mark: '○', word: '深い' }, out: { word: 'アウト' }, short: { mark: '×', word: '短すぎる' } };
+/** 判定役のサインの文字を1つの文字列にしたもの（読み上げや説明の文に使う） */
+export const JUDGE_CALL_TEXT: Record<JudgeCall, string> = Object.fromEntries(
+	(Object.keys(JUDGE_CALL_LABEL) as JudgeCall[]).map((c) => [c, [JUDGE_CALL_LABEL[c].mark, JUDGE_CALL_LABEL[c].word].filter(Boolean).join(' ')]),
+) as Record<JudgeCall, string>;
+/**
+ * 判定役のサインの文字の大きさ（ft。styles/court.css の .call-mark・.call-word と合わせる。○・× は mark、言葉は word。gap は記号と言葉の間）と、文字の箱の半分の幅。
  * 文字は図（凡例のカードも）の枠の中に収める（書き手の指摘 2026-12-02: 凡例のカードで「アウト」の右端が切れていた）。置く所を決めるときは、
  * この半分の幅で枠からはみ出さないように寄せる（Court.astro の callOf、DiagramLegend.astro の判定役のカード）
  */
-export const JUDGE_CALL_FS = { mark: 2.6, word: 1.8 } as const;
+export const JUDGE_CALL_FS = { mark: 2.6, word: 1.8, gap: 0.4 } as const;
 export const judgeCallHalf = (c: JudgeCall) => {
-	const t = JUDGE_CALL_TEXT[c];
-	return ([...t].length * (t.length > 1 ? JUDGE_CALL_FS.word : JUDGE_CALL_FS.mark)) / 2;
+	const { mark, word } = JUDGE_CALL_LABEL[c];
+	return ((mark ? [...mark].length * JUDGE_CALL_FS.mark + JUDGE_CALL_FS.gap : 0) + [...word].length * JUDGE_CALL_FS.word) / 2;
 };
 /** 横から見た図の人差し指の長さと太さ（ft。手の丸の中心から。実物より少し太く長く描く） */
 export const JUDGE_FINGER = { len: 0.38, width: 0.09 } as const;

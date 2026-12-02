@@ -521,20 +521,39 @@ const diagram = z.object({
 });
 export type Diagram = z.infer<typeof diagram>;
 
+/** もしもの場面: 基本の図とは別に、「もし〜が来たら、こうする」を短い図で見せる */
+const situation = z.object({
+	/** 見出し（決まった形はない。「もし〜 → 〜」でも、ふつうの文でもよい。書き手と決めた 2026-11-28） */
+	title: z.string(),
+	diagram,
+});
+
+/**
+ * 派生形: 同じドリルの、そのまま練習できる形の1つ（1段だけ。ボタン1つ＝1つの形。書き手と決めた 2026-12-02）。
+ * 書いた項目だけ本体の内容を上書きする（探す順は「派生形 → 本体」。src/lib/drill-variants.ts）
+ */
 const variant = z.object({
 	/** URLで使う派生形キー（例: rst003.ankle の ankle） */
 	key: z.string().regex(/^[a-z0-9]+$/),
 	name: z.string(),
 	/** 図（アニメーション）はこの派生形で描いている。派生形があるドリルでは、ちょうど1つに付ける */
 	default: z.boolean().default(false),
-	/** 指定した項目だけ本体の内容を上書きする */
+	/** 想定する試合の場面・その場面でやりたいこと・練習の目的も、派生形ごとに上書きできる（始め方が違う 7/11 など、場面が変わる派生形のため） */
+	scene: z.string().optional(),
+	purpose: z.string().optional(),
+	focus: z.string().optional(),
 	setup: z.string().optional(),
 	feed: z.string().optional(),
 	steps: z.array(z.string()).optional(),
 	points: z.array(z.string()).max(5).optional(),
 	diagram: diagram.optional(),
+	/** もしもの場面。書いたら、この派生形では本体のもしもの場面の代わりにこれを出す */
+	situations: z.array(situation).optional(),
 	note: z.string().optional(),
 });
+
+/** 派生形の数の上限（切り替えのボタンが、スマホの幅の1行に収まる数。書き手と決めた 2026-12-02） */
+const MAX_VARIANTS = 4;
 
 const drill = z.object({
 	/** ドリルID: カテゴリ3文字 + 3桁（例: dnk001） */
@@ -566,16 +585,11 @@ const drill = z.object({
 	 * もしもの場面: 基本の図（ラリーを続ける形）とは別に、「もし〜が来たら、こうする」を短い図で見せる。
 	 * 基本の図に混ぜると、ラリーの続きなのか別の場面なのかが分かりにくいため、切り離して図の下に出す（書き手と決めた 2026-11-28）
 	 */
-	situations: z
-		.array(
-			z.object({
-				/** 見出し（決まった形はない。「もし〜 → 〜」でも、ふつうの文でもよい。書き手と決めた 2026-11-28） */
-				title: z.string(),
-				diagram,
-			}),
-		)
+	situations: z.array(situation).default([]),
+	variants: z
+		.array(variant)
+		.max(MAX_VARIANTS, { message: `派生形は ${MAX_VARIANTS} つまで（超えるときは別のドリルにする。add-drill の「ドリルの分け方」）` })
 		.default([]),
-	variants: z.array(variant).default([]),
 	/** ビルダーでこのドリルを足したときの初期値（何分×何セット）。その日の実際の時間はメニューの URL が持つ。ドリルのページには出さない */
 	builderDefault: z.object({ min: z.number(), sets: z.number().int() }).optional(),
 	notes: z.string().optional(),

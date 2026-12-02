@@ -49,9 +49,43 @@ const trim = (n: number) => String(Math.round(n * 10) / 10);
  * vdk001 は、カテゴリ vdk をなくしてディンクに入れたので dnk013 になった（書き手 2026-12-01）。
  * rst005・rst006 は rst004「トランでリセット」の派生形（low・smash）にまとめた（書き手 2026-12-01）。
  * lob006 は lob001「スマッシュ」の派生形 cross、rst007 は rst003「トランでリセットラリー」の派生形 side、spd005 は spd003「2人でファイヤーファイト」の派生形 speedup、vly006 は vly003「8の字ボレー」の派生形 tran、drp004・drp005 は drp003「クロスドロップ」の派生形 return・serve にまとめた（書き手 2026-12-02）。
- * 値は「ID」か「ID.派生形」。メニューの URL に派生形がないときだけ、読み替えた派生形を使う
+ * lob007「クロスロブ → 下がってドロップ」は lob004 の派生形 cross（クロスにロブ）、gam011「7/11 スマッシュのリセットから」は gam006 の派生形 smash にまとめた。
+ * lob004・lob007 にあったフォア・バックの派生形（図のない、文だけのもの）はやめた（書き手と決めた 2026-12-02: 派生形は1段だけ）。
+ *
+ * 名前は「ID」か「ID.派生形」、値は「ID」か「ID.派生形」。読み替えの決まりは renameDrill
  */
-export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013', rst005: 'rst004.low', rst006: 'rst004.smash', lob006: 'lob001.cross', rst007: 'rst003.side', spd005: 'spd003.speedup', vly006: 'vly003.tran', drp004: 'drp003.return', drp005: 'drp003.serve' };
+export const RENAMED_IDS: Record<string, string> = {
+	vdk001: 'dnk013',
+	rst005: 'rst004.low',
+	rst006: 'rst004.smash',
+	lob006: 'lob001.cross',
+	rst007: 'rst003.side',
+	spd005: 'spd003.speedup',
+	vly006: 'vly003.tran',
+	drp004: 'drp003.return',
+	drp005: 'drp003.serve',
+	lob007: 'lob004.cross',
+	'lob007.fh': 'lob004.cross',
+	'lob007.bh': 'lob004.cross',
+	// やめた派生形は、図の派生形（ストレートにロブ）で読む
+	'lob004.fh': 'lob004',
+	'lob004.bh': 'lob004',
+	gam011: 'gam006.smash',
+};
+
+/**
+ * 付け替えたドリルの ID と派生形を読み替える（練習メニューの URL と、古いドリルのページの ?variant= の両方で使う。src/pages/3xx.astro）。
+ * 1. 「ID.派生形」の読み替えがあれば、それを使う（lob007.bh → lob004.cross）。
+ * 2. なければ「ID」の読み替えを使う。読み替え先に派生形があればそれを使い、なければ元の派生形をそのまま使う（vdk001.fh → dnk013.fh）。
+ * 3. どちらもなければ、そのまま
+ */
+export function renameDrill(id: string, variant: string | undefined): { id: string; variant: string | undefined } {
+	const exact = variant ? RENAMED_IDS[`${id}.${variant}`] : undefined;
+	const to = exact ?? RENAMED_IDS[id];
+	if (!to) return { id, variant };
+	const [newId, newVariant] = to.split('.');
+	return { id: newId, variant: exact ? newVariant : (newVariant ?? variant) };
+}
 
 function tokenToItem(token: string): MenuItem | undefined {
 	const t = token.trim();
@@ -62,8 +96,8 @@ function tokenToItem(token: string): MenuItem | undefined {
 	if ((m = t.match(/^x(\d+(?:\.\d+)?)?:(.*)$/is))) return { kind: 'note', text: m[2], min: m[1] ? Number(m[1]) : undefined };
 	if ((m = t.match(/^([a-z0-9]{3}\d{3})(?:\.([a-z0-9]+))?:(\d+(?:\.\d+)?)x(\d+)$/i)))
 	{
-		const [id, renamedVariant] = (RENAMED_IDS[m[1].toLowerCase()] ?? m[1].toLowerCase()).split('.');
-		return { kind: 'drill', id, variant: m[2]?.toLowerCase() ?? renamedVariant, min: Number(m[3]), sets: Number(m[4]) };
+		const { id, variant } = renameDrill(m[1].toLowerCase(), m[2]?.toLowerCase());
+		return { kind: 'drill', id, variant, min: Number(m[3]), sets: Number(m[4]) };
 	}
 	return undefined;
 }

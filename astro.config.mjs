@@ -31,6 +31,9 @@ export default defineConfig({
 		'/drills/spd/spd005': '/pickleball-drills/drills/spd/spd003/?variant=speedup',
 		// vly006 は vly003 の派生形（tran）にまとめた（書き手 2026-12-02）
 		'/drills/vly/vly006': '/pickleball-drills/drills/vly/vly003/?variant=tran',
+		// drp004・drp005 は drp003 の派生形（return・serve）にまとめた（書き手 2026-12-02）
+		'/drills/drp/drp004': '/pickleball-drills/drills/drp/drp003/?variant=return',
+		'/drills/drp/drp005': '/pickleball-drills/drills/drp/drp003/?variant=serve',
 	},
 	vite: {
 		server: {

@@ -1137,7 +1137,7 @@ const coneBoxes = diagram.cones.map((pt) => {
 	return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
 });
 /**
- * 線の名前は、柵にも重ねない（コーンと同じ扱い。書き手と決めた 2026-11-30: しましまの柵にして目立つようになり、drp004 の「リターン」が横木の端にかかっていた）。
+ * 線の名前は、柵にも重ねない（コーンと同じ扱い。書き手と決めた 2026-11-30: しましまの柵にして目立つようになり、drp003 の派生形 return の「リターン」が横木の端にかかっていた）。
  * 柵の線分ごとに、線分の箱を、描く太さの半分（両端と角の丸い頭の半径と縁。CourtFrame.astro の FENCE_LOOK、約 0.4）と
  * 名前の縁取りの分（CONE_LABEL_GAP）だけ広げた箱で見る。コーンと柵の重なりは同じ面積として足し合わせ、人・ネットより後に守る
  */

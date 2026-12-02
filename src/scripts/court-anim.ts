@@ -6,6 +6,7 @@ import { fitPoses, kitchenSwingPoses, mixJudge, mixPose, renderJudge, renderSide
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
 import { COURT, SWING_TIMING, TOP_BALL_R, type JudgePose } from '../config/court';
+import { unpackScope } from '../lib/frame-pack';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -723,6 +724,8 @@ function decorateLabels(frame: SVGSVGElement) {
 }
 
 function setup(root: HTMLElement) {
+	// 書き出しで前のコマと同じ要素を印にしたもの（lib/frame-pack.ts）を、元の要素の写しに戻す。コマを読むどの処理よりも先に行う
+	unpackScope(root);
 	const frames = [...root.querySelectorAll<SVGSVGElement>('svg.frame')];
 	// ワンバウンドさせるために下がる人のすばやい1歩（Court.astro の quickStep）: 「手の番号:線の番号（data-i）」の組
 	const quickMoves = new Set((root.dataset.quickMoves ?? '').split(',').filter(Boolean));

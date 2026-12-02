@@ -1,6 +1,8 @@
 ---
 import type { Drill } from '../content.config';
 import { fieldLabels, rallyLabel, visibleFields, detailGroups, type DrillField } from '../config/drill-display';
+// FramePack は Court より前に読む（後に置くと、Astro が決める CSS の並びの番号がずれ、このコンポーネントの CSS と court.css の順が入れ替わる）
+import FramePack from './FramePack.astro';
 import Court from './Court.astro';
 import { categories } from '../config/categories';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
@@ -201,12 +203,18 @@ const serviceOf = (url: string) => {
 									</button>
 								))}
 							</div>
-							<div class="vs-panels">
-								{drill.variants.map((v) => (
-									<div class:list={['vs-panel', { off: !v.default }]} data-v={v.key}>
-										<Court diagram={v.diagram ?? drill.diagram!} title={`${drill.id}.${v.key} の図`} />
-									</div>
-								))}
+							{/*
+							  * 派生形ごとの図は、図どうしでほとんど同じコマが並ぶので、派生形の図をまとめて小さく書き出す（FramePack。範囲は .vs-panels）。
+							  * 練習メニューの開く中身でいちばん重かった（drp007 の3つの図で 60万字）
+							  */}
+							<div class="vs-panels" data-frame-pack>
+								<FramePack>
+									{drill.variants.map((v) => (
+										<div class:list={['vs-panel', { off: !v.default }]} data-v={v.key}>
+											<Court diagram={v.diagram ?? drill.diagram!} title={`${drill.id}.${v.key} の図`} packed />
+										</div>
+									))}
+								</FramePack>
 							</div>
 						</div>
 					)}

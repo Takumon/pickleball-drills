@@ -1,0 +1,18 @@
+---
+/**
+ * 中に書いた図のアニメーションの手（CourtFrame の svg.frame）を、見た目と動きを変えずに小さく書き出す（lib/frame-pack.ts）。
+ * 包む範囲の外側の要素に data-frame-pack を付ける（court-anim.ts が、その範囲ごとに元に戻す）。
+ * - Court.astro: 図1つのコマを包む（.anim に data-frame-pack）。
+ * - DrillDetail.astro: 派生形ごとの図をまとめて包む（.vs-panels に data-frame-pack。中の Court には packed を渡して、図ごとには包まない）。
+ * off: 包まずにそのまま書き出す
+ */
+import { packFrames } from '../lib/frame-pack';
+
+interface Props {
+	off?: boolean;
+}
+const { off = false } = Astro.props;
+const html = await Astro.slots.render('default');
+---
+
+<Fragment set:html={off ? html : packFrames(html)} />

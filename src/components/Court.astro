@@ -42,14 +42,21 @@ import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
 import { holdsShotStance, sideToNet } from '../lib/side-figure';
 import '../styles/court.css';
+// court.css より後に読む（前に置くと、Astro が決める CSS の並びの番号がずれ、共有の画像 og/site で court.css とページの style の順が入れ替わった）
+import FramePack from './FramePack.astro';
 
 interface Props {
 	diagram: Diagram;
 	title?: string;
 	/** すべての手を1枚の止まった図に重ねて描く（共有のプレビュー画像用）。線の名前に①②を付ける */
 	still?: boolean;
+	/**
+	 * アニメーションの手を、外側でほかの図とまとめて小さく書き出す（DrillDetail.astro の派生形ごとの図。FramePack.astro）。
+	 * true なら、この図ではコマを小さくしない（外側の FramePack がする）
+	 */
+	packed?: boolean;
 }
-const { diagram, title = 'コート図', still = false } = Astro.props;
+const { diagram, title = 'コート図', still = false, packed = false } = Astro.props;
 
 /**
  * 人・腕・パドルは見やすさ優先で、コートの縮尺より大きく描く（単位はフィート相当）。
@@ -1310,6 +1317,7 @@ if (stillPanel) {
 			<div
 				class="anim"
 				data-court-anim
+				data-frame-pack={packed ? undefined : ''}
 				data-quick-moves={panels.flatMap((pn, i) => pn.lines.flatMap((l, k) => (l.type === 'move' && l.quick ? [`${i}:${k}`] : []))).join(',') || undefined}
 			>
 				{/*
@@ -1321,30 +1329,37 @@ if (stillPanel) {
 				  * キーボードでも ← → で移れるよう、図にフォーカスを置けるようにする
 				  */}
 				<div class="anim-stage" tabindex="0" role="group" aria-label={`${title}のアニメーション。右半分を押すと次の手、左半分を押すと前の手へ移ります。左右の矢印キーでも移れます`}>
-					{panels.map((pn, i) => (
-						<CourtFrame
-							figures={pn.figures}
-							lines={pn.lines}
-							viewBox={viewBox}
-							zones={diagram.zones}
-							fences={diagram.fences}
-							lineMarkers={diagram.lineMarkers}
-							cones={pn.cones}
-							uid={`${uid}a${i}`}
-							playerR={PLAYER_R}
-							title={`${title}（アニメーション ${i + 1}）`}
-							animated
-							side={side}
-							step={i}
-							score={scores?.[i]}
-							banner={diagram.failAt !== undefined && ballsLeft[i].after <= diagram.failAt && ballsLeft[i].before > diagram.failAt
-								? `失敗\n${ballsLeft[0].before}つから出し直し`
-								: undefined}
-							win={diagram.score && scores && Math.abs(scores[i].after) >= diagram.score.to && Math.abs(scores[i].before) < diagram.score.to
-								? (scores[i].after > 0 ? diagram.score.plus : diagram.score.minus)
-								: pn.win}
-						/>
-					))}
+					{/*
+					  * コマは手ごとに図を丸ごと描くので、同じものが何度も出る。FramePack（lib/frame-pack.ts）で、見た目と動きを変えずに小さく書き出す
+					  * （つやなどの定義は図に1回、前のコマと同じ要素は印にして、court-anim.ts が動かす前に戻す）。範囲は .anim（data-frame-pack）。
+					  * packed なら、外側の FramePack がほかの図とまとめて小さくする
+					  */}
+					<FramePack off={packed}>
+						{panels.map((pn, i) => (
+							<CourtFrame
+								figures={pn.figures}
+								lines={pn.lines}
+								viewBox={viewBox}
+								zones={diagram.zones}
+								fences={diagram.fences}
+								lineMarkers={diagram.lineMarkers}
+								cones={pn.cones}
+								uid={`${uid}a${i}`}
+								playerR={PLAYER_R}
+								title={`${title}（アニメーション ${i + 1}）`}
+								animated
+								side={side}
+								step={i}
+								score={scores?.[i]}
+								banner={diagram.failAt !== undefined && ballsLeft[i].after <= diagram.failAt && ballsLeft[i].before > diagram.failAt
+									? `失敗\n${ballsLeft[0].before}つから出し直し`
+									: undefined}
+								win={diagram.score && scores && Math.abs(scores[i].after) >= diagram.score.to && Math.abs(scores[i].before) < diagram.score.to
+									? (scores[i].after > 0 ? diagram.score.plus : diagram.score.minus)
+									: pn.win}
+							/>
+						))}
+					</FramePack>
 				</div>
 				{
 					diagram.score && (

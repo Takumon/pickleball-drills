@@ -97,6 +97,12 @@ const tiles = categories
 	<div id="menu-view" hidden data-base={base}>
 		<p class="menu-summary"><span class="menu-theme"></span><span class="menu-total"></span></p>
 		<div class="menu-list"></div>
+		{/* 右上の透かし「紋章＋サークル名」。表示のあと、script が見出し「練習メニュー」の右端へ移す。リンクにしない（透かしなので）。
+		    隣に名前があるので alt は空 */}
+		<span class="menu-mark" aria-hidden="true">
+			<Image src={circleLogo} alt="" width={20} height={20} densities={[1, 2, 3]} quality={90} class="menu-mark-logo" />
+			<span>{circle.name}</span>
+		</span>
 		{/* 「このメニューを編集」は出さない。練習を受ける人には意味が分からないノイズになるため（書き手の指摘）。
 		    書き手は、ビルダー（/builder/）が前に作ったメニューを覚えているので、そこから直す。URL を /builder/?… にしても開ける */}
 	</div>
@@ -149,7 +155,12 @@ const tiles = categories
 		view.hidden = false;
 		document.title = `${menu.theme ? `${menu.theme} | ` : ''}練習メニュー | ピックルボール ドリル集`;
 		const h1 = document.querySelector('main h1');
-		if (h1) h1.textContent = '練習メニュー';
+		if (h1) {
+			h1.textContent = '練習メニュー';
+			// 透かしを見出しの右端へ（textContent で子が消えるので、そのあとに足す）
+			const mark = document.querySelector('.menu-mark');
+			if (mark) h1.append(mark);
+		}
 		// メニューを描き終えるまで下の欄（サークル・シェア）を隠しておき、描き終えたら出す。
 		// 先に出すと、メニューが後から入ってきて下の欄が下へずれ落ちて見える（書き手の指摘）
 		render(menu)
@@ -564,6 +575,39 @@ const tiles = categories
 		}
 	}
 	/* メニューの行は JavaScript で作るので、スコープなしのスタイルを #menu-view の中に限って当てる */
+	/* 透かし: 見出し「練習メニュー」と同じ行の右端に、薄く小さく置く。見出しは常に「練習メニュー」だけ（テーマ名は下の行）なので、長いテーマ名でも崩れない */
+	#menu-view .menu-mark {
+		display: none;
+	}
+	html.menu-mode main h1#_top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+	}
+	html.menu-mode main h1#_top .menu-mark {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		flex: none;
+		margin-left: auto;
+		font-size: 0.7rem;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		line-height: 1;
+		white-space: nowrap;
+		color: var(--sl-color-gray-3);
+		opacity: 0.55;
+		pointer-events: none;
+		user-select: none;
+	}
+	html.menu-mode main h1#_top .menu-mark-logo {
+		width: 1.15rem;
+		height: 1.15rem;
+		border-radius: 50%;
+		flex: none;
+	}
 	#menu-view .menu-summary {
 		display: flex;
 		flex-wrap: wrap;

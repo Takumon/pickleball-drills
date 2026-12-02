@@ -46,7 +46,7 @@ const PLACE_NEAR = 2;
  *   （ぎりぎりをねらうとアウトしやすいため。2026-12-01。4th007）。レーンの sideLineNearLeft・centerLineNearLeft（サイドライン・センターラインから
  *   約60cm）と組み合わせると、半面の奥の左右の角から少し内側になる（例: far-sideLineNearLeft-deep・far-centerLineNearLeft-deep）
  * 物を置く所には、人の立ち位置の深さ（DEPTHS の tran・kitchen など）とレーン（LANES）も使える（PLACE_SPOT）。
- * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst007）
+ * 例: トランの深さで半面の両端に置くコーンは near-leftSideLine-tran・near-centerLineLeft-tran（2026-12-01。rst003 の派生形 side）
  */
 const DEEP_INSET = 3;
 export const PLACE_DEPTHS = {

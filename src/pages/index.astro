@@ -252,6 +252,7 @@ const tiles = categories
 					panel.append(foot);
 					setupCourtAnimations(panel);
 					showVariant(panel, variant?.key);
+					applyVariantText(panel, variant?.key);
 				} catch {
 					panel.textContent = '読み込めませんでした。';
 					delete panel.dataset.loaded;
@@ -259,6 +260,38 @@ const tiles = categories
 			}
 		});
 		return li;
+	}
+
+	/**
+	 * 開いた中身（DrillDetail の compact）の「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ派生形のものにする。
+	 * 開いた中身には派生形の切り替えボタンも派生形の欄も出さないので、図は showVariant が選び、文はここで合わせる。
+	 * 派生形ごとの文は data-variant-setup・feed・steps・points にある（書いていない項目は本体の文が入っている）。
+	 * 図で描いている派生形（key なし）なら、最初から出ている文のままにする
+	 */
+	function applyVariantText(panel: HTMLElement, key: string | undefined) {
+		if (!key) return;
+		const k = key.toLowerCase();
+		const pick = (el: HTMLElement, name: string): unknown => JSON.parse(el.getAttribute(`data-variant-${name}`) ?? '{}')[k];
+		for (const name of ['setup', 'feed']) {
+			const el = panel.querySelector<HTMLElement>(`[data-variant-${name}]`);
+			const text = el && pick(el, name);
+			if (el && typeof text === 'string' && text) el.textContent = text;
+		}
+		for (const name of ['steps', 'points']) {
+			const el = panel.querySelector<HTMLElement>(`[data-variant-${name}]`);
+			const items = el && pick(el, name);
+			if (!el || !Array.isArray(items)) continue;
+			// DrillDetail の中だけに効く書式（箇条書きの項目の間隔など）が新しい項目にも付くよう、箇条書き（ul・ol）の data-astro-cid-* を項目にも付ける
+			const cids = [...el.attributes].filter((a) => a.name.startsWith('data-astro-cid'));
+			el.replaceChildren(
+				...items.map((t) => {
+					const li = document.createElement('li');
+					cids.forEach((a) => li.setAttribute(a.name, a.value));
+					li.textContent = t;
+					return li;
+				}),
+			);
+		}
 	}
 
 	/** 行を開く（中身の読み込みは呼んだ側でする） */

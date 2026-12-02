@@ -143,7 +143,7 @@ const tiles = categories
 </StarlightPage>
 
 <script>
-	import { blocks, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
+	import { blocks, chosenVariant, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
 	import { setupCourtAnimations } from '../scripts/court-anim';
 	import { showVariant } from '../scripts/variant-now';
 
@@ -204,6 +204,8 @@ const tiles = categories
 		}
 		if (it.kind !== 'drill') return li;
 		const d = byId.get(it.id);
+		// 開いた中身の図・文と「試合で活かすコツを見る」のリンクに使う。図と違う派生形を選んだときだけ入る
+		const variant = chosenVariant(it, d);
 		const name = drillName(it, byId);
 		const btn = document.createElement('button');
 		btn.type = 'button';

@@ -201,7 +201,8 @@ const tiles = categories
 		const d = byId.get(it.id);
 		// 図と違う派生形を選んだときだけ、派生形を書く（図で描いている派生形なら書かない）
 		const variant = chosenVariant(it, d);
-		const name = d ? `${d.title}${variant ? `（${variant.name}）` : ''}` : `見つからないドリル（${it.id}）`;
+		// 「制限なし」は何も決めない形なので、括弧を付けずドリル名だけにする（書き手と決めた 2026-12-02）
+		const name = d ? `${d.title}${variant && variant.name !== '制限なし' ? `（${variant.name}）` : ''}` : `見つからないドリル（${it.id}）`;
 		const btn = document.createElement('button');
 		btn.type = 'button';
 		btn.className = 'menu-drill';

@@ -129,6 +129,8 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 	const groups: { g: HTMLElement; ty: number; mover: boolean; dur: number }[] = [];
 	for (const g of frame.querySelectorAll<HTMLElement>('[data-side-player]')) {
 		const old = from.get(g.dataset.sidePlayer ?? '');
+		// 判定役（data-judge）は混ぜない。サインの形から構えへは、関節の角度で戻す（court-anim.ts の signDown。形の数を混ぜると腕が縮んで見える）
+		if (g.dataset.judge !== undefined) continue;
 		// 立つ位置が変わる人（動く手）は混ぜない。動く手では、人ごと動く（data-shift）ので、形を混ぜると位置が二重にずれる
 		if (!old || Math.abs(Number(old.get('y')) - baseY(g)) > 0.01) continue;
 		const ty = Number(old.get('ty')) - moved(g);

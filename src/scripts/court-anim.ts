@@ -786,11 +786,39 @@ function setup(root: HTMLElement) {
 			...(JSON.parse(g.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose }),
 		}));
 		if (judges.length === 0) return;
-		if (instant) return judges.forEach((j) => renderJudge(j.g, j.input, j.sign));
+		// signU: サインの形へどこまで動かしたか（0〜1）。次の手へ移るときに、そこから構えへ戻す（signDown）
+		if (instant) return judges.forEach((j) => (renderJudge(j.g, j.input, j.sign), (j.g.dataset.signU = '1')));
 		const t0 = performance.now();
 		const step = (now: number) => {
 			const u = Math.min(1, (now - t0) / SIGN_MS);
-			judges.forEach((j) => renderJudge(j.g, j.input, mixJudge(j.ready, j.sign, easeInOut(u))));
+			judges.forEach((j) => {
+				renderJudge(j.g, j.input, mixJudge(j.ready, j.sign, easeInOut(u)));
+				j.g.dataset.signU = String(u);
+			});
+			if (u < 1) signRaf = requestAnimationFrame(step);
+		};
+		signRaf = requestAnimationFrame(step);
+	};
+	/**
+	 * サインの形から構えへ戻す（出すときと同じ SIGN_MS、関節の角度で）。前の手 from でサインを出していた判定役を、今の手 frame で構えへ動かす。
+	 * 毎こま、止まった形に戻す処理（tick の restoreSide）のあとに描く（tick より後に予約する）
+	 */
+	const signDown = (from: Element, frame: Element) => {
+		const judges = [...from.querySelectorAll<SVGGElement>('[data-judge-poses][data-sign-u]')].flatMap((g0) => {
+			const u0 = Number(g0.dataset.signU);
+			delete g0.dataset.signU;
+			const g = frame.querySelector<SVGGElement>(`[data-judge][data-side-player="${g0.dataset.sidePlayer}"]`);
+			if (!g || !(u0 > 0)) return [];
+			const { ready, sign } = JSON.parse(g0.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose };
+			return [{ g, input: JSON.parse(g.dataset.poseInput!) as SideFigureInput, ready, start: mixJudge(ready, sign, easeInOut(Math.min(1, u0))) }];
+		});
+		if (judges.length === 0) return;
+		const draw = (u: number) => judges.forEach((j) => renderJudge(j.g, j.input, mixJudge(j.start, j.ready, easeInOut(u))));
+		draw(0);
+		const t0 = performance.now();
+		const step = (now: number) => {
+			const u = Math.min(1, (now - t0) / SIGN_MS);
+			draw(u);
 			if (u < 1) signRaf = requestAnimationFrame(step);
 		};
 		signRaf = requestAnimationFrame(step);
@@ -835,6 +863,8 @@ function setup(root: HTMLElement) {
 		stop();
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
 		const prevSnap = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotSide(frames[current]) : undefined;
+		// 前の手（判定役がサインを出していたら、この手で構えへ戻す。signDown）
+		const fromFrame = animate && current !== i ? frames[current] : undefined;
 		const prevTop = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotTop(frames[current]) : undefined;
 		// 前の手の終わりのボールの位置（トラップは、球が届いた所から始める。線の先はパドルの少し手前で終わるため）
 		const prevBall = (() => {
@@ -1425,6 +1455,8 @@ function setup(root: HTMLElement) {
 		// 横から見た人: 切り替えた瞬間から、ホームポジションを重ねた形で見せる（前の手の終わりの形とつなぐ前に重ねる）
 		homeMix(-Infinity, 0);
 		// 横から見た人: 前の手の終わりの形から、この手の形へ BLEND_MS でつなぐ（打つ動きのあとに混ぜるので、tick より後に呼ぶ）
+		// 判定役: 前の手のサインの形から、構えへ戻す（tick より後に予約するので、止まった形に戻したあとに描ける）
+		if (fromFrame) signDown(fromFrame, frame);
 		if (prevSnap) {
 			// この手で打つ人は、打つ瞬間（hitAt）の 8 割までに混ぜ終える
 			const quick = new Map(balls.flatMap((b) => (b.dataset.hitter ? [[b.dataset.hitter, hitAt * 0.8] as [string, number]] : [])));

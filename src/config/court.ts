@@ -429,6 +429,16 @@ export const JUDGE_POSES: Record<'ready' | JudgeCall, JudgePose> = {
 };
 /** 判定役のサインの文字（上から見た図）。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤（styles/court.css の .call-label） */
 export const JUDGE_CALL_TEXT: Record<JudgeCall, string> = { good: '○', out: 'アウト', short: '×' };
+/**
+ * 判定役のサインの文字の大きさ（ft。styles/court.css の .call-label と合わせる。○・× は mark、アウトは word）と、文字の箱の半分の幅。
+ * 文字は図（凡例のカードも）の枠の中に収める（書き手の指摘 2026-12-02: 凡例のカードで「アウト」の右端が切れていた）。置く所を決めるときは、
+ * この半分の幅で枠からはみ出さないように寄せる（Court.astro の callOf、DiagramLegend.astro の判定役のカード）
+ */
+export const JUDGE_CALL_FS = { mark: 2.6, word: 1.8 } as const;
+export const judgeCallHalf = (c: JudgeCall) => {
+	const t = JUDGE_CALL_TEXT[c];
+	return ([...t].length * (t.length > 1 ? JUDGE_CALL_FS.word : JUDGE_CALL_FS.mark)) / 2;
+};
 /** 横から見た図の人差し指の長さと太さ（ft。手の丸の中心から。実物より少し太く長く描く） */
 export const JUDGE_FINGER = { len: 0.38, width: 0.09 } as const;
 

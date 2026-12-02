@@ -34,7 +34,7 @@ import {
 	spotPoint,
 	isFastShot,
 	FENCE_BACK,
-	JUDGE_CALL_TEXT,
+	judgeCallHalf,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -149,8 +149,6 @@ function figureOf(p: Player, pos: Point) {
 }
 type Figure = ReturnType<typeof figureOf>;
 
-/** 判定役のサインの文字の大きさ（styles/court.css の .call-label。○・× は mark、アウトは word） */
-const CALL_FS = { mark: 2.6, word: 1.8 } as const;
 /** 端を縮める量（体の円・パドルの太線と重ならないように） */
 const inset = { body: PLAYER_R + 0.3, paddle: 0.45 * FIG, point: 0 } as const;
 
@@ -500,6 +498,8 @@ const DRIVE_CLEAR_FT = 0.8;
  * ベースラインの後ろで受ける球（サーブ・リターン・深い球出し）は深く弾み、キッチンやトランで受ける球は少し手前で弾む。
  */
 const BOUNCE_BEFORE = { baseline: 4.3, other: 2.1, shortHop: 0.9 } as const;
+/** 受ける人の手前で弾む距離の上限（線の長さに対する割合）。短い線で、打つ人の手元で弾まないように */
+const BOUNCE_FRONT_MAX = 0.5;
 
 /**
  * バウンドの印の位置。at は線の長さに対する割合（アニメーションで、ボールがそこを通ったときに印を出す）。
@@ -517,7 +517,10 @@ function bouncesOf(s: Shot, toAnchor: 'paddle' | 'body' | 'point', pointAt: (t: 
 	const front = () => {
 		const behindBaseline = receiverY !== undefined && (receiverY < 0 || receiverY > COURT.length);
 		// 受けた人が次にショートホップで打つ球は、受ける人のすぐ手前で弾む（弾んだ直後を取るため）
-		const d = behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
+		const d0 = behindBaseline ? BOUNCE_BEFORE.baseline : nextIsShortHop(s) ? BOUNCE_BEFORE.shortHop : BOUNCE_BEFORE.other;
+		// 線が短く、決まった距離だと打つ人の手元（線の始まり）で弾んでしまうときは、線の長さの BOUNCE_FRONT_MAX までにする
+		// （2026-12-02。drv002 のバック側への手投げは線が約60cm しかなく、手から離れた球が1こまで地面へ跳んでいた。anim-check）
+		const d = Math.min(d0, total * BOUNCE_FRONT_MAX);
 		return [at(Math.max(0, cum.findIndex((c) => c >= total - d)))];
 	};
 	if (s.bounce === 'front') return front();
@@ -838,11 +841,12 @@ const panels = groups.map((g) => {
 		const end: Point = [n[n.length - 2], n[n.length - 1]];
 		const judge = figures.find((f) => f.role === 'judge' && f.y < COURT.net === end[1] < COURT.net) ?? figures.find((f) => f.role === 'judge');
 		if (!judge || !s.call) return undefined;
-		const text = JUDGE_CALL_TEXT[s.call];
-		const half = ([...text].length * (text.length > 1 ? CALL_FS.word : CALL_FS.mark)) / 2;
+		const half = judgeCallHalf(s.call);
 		const off = PLAYER_R + 0.5 + half;
 		const sides = end[0] < judge.x ? [1, -1] : [-1, 1];
-		const x = sides.map((k) => judge.x + k * off).find((v) => v - half >= -1 && v + half <= COURT.width + 1) ?? judge.x + sides[0] * off;
+		// 図の左右の端（コートの外 1ft まで。どの図の表示範囲 padX よりも内側）からはみ出さない側に置く。どちらもはみ出すときは、内側へ寄せる
+		const [lo, hi] = [-1 + half, COURT.width + 1 - half];
+		const x = sides.map((k) => judge.x + k * off).find((v) => v >= lo && v <= hi) ?? Math.min(hi, Math.max(lo, judge.x + sides[0] * off));
 		return [Math.round(x * 100) / 100, judge.y];
 	};
 	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる

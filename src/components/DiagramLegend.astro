@@ -2,7 +2,7 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, keyPoseOf, lineMarkerGeometry, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, judgeCallHalf, keyPoseOf, lineMarkerGeometry, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { BALL_PATTERN, fitPoses, judgeFigure, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
@@ -112,6 +112,8 @@ const objects: { uid: string; name: string; viewBox: string; fences?: [[number, 
  * 横から見た形を描く。カードでは、構えからサインの形へ動かして見せる（下の script）。形を直すときは、このカードで確かめる
  */
 const JUDGE_FINGER_W = JUDGE_FINGER.width;
+/** 判定役のカードの図の右の端（viewBox の右端 3.6 から少し内側）。サインの文字はこの内側に収める */
+const JUDGE_CARD_RIGHT = 3.4;
 const judgeInput = { x0: 0, k: 1, y: 0, toNet: 1, hitH: 3, faceY: 1.4, bodyBack: 0, bare: true };
 const judgeCards = (['good', 'out', 'short'] as JudgeCall[]).map((c) => ({
 	call: c,
@@ -497,7 +499,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							<circle class="side-hand" cx={j.fig.hand.cx} cy={j.fig.hand.cy} r={j.fig.hand.r} />
 							<line class="side-finger" x1={j.finger[0]} y1={j.finger[1]} x2={j.finger[2]} y2={j.finger[3]} stroke-width={JUDGE_FINGER_W} opacity={j.fingerOn} />
 						</g>
-						<text class:list={['end-label', 'call-label', `call-${call}`, 'on']} x="1.9" y="-8.6">{JUDGE_CALL_TEXT[call]}</text>
+						<text class:list={['end-label', 'call-label', `call-${call}`, 'on']} x={Math.min(1.9, JUDGE_CARD_RIGHT - judgeCallHalf(call))} y="-8.6">{JUDGE_CALL_TEXT[call]}</text>
 					</svg>
 					<figcaption>
 						<b>{name}</b>

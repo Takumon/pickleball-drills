@@ -20,9 +20,15 @@ export function judgeFigure(input: SideFigureInput, pose: JudgePose) {
 	const finger: [number, number, number, number] = [hx, hy, hx + ((hx - ex) / l) * len, hy + ((hy - ey) / l) * len];
 	return { fig, arm2: { upperArm: fig2.upperArm, forearm: fig2.forearm, hand: fig2.hand }, finger, fingerOn: pose.finger };
 }
-/** 判定役の2つの形を混ぜる（腕は向きを近い回り方で混ぜる。人差し指は終わりのほうで出す） */
+/**
+ * 判定役の2つの形を混ぜる。腕は関節の角度（肩・ひじ）をそのまま混ぜる（人差し指は終わりのほうで出し、始めのほうで消す）。
+ * 向きを近い回り方で混ぜる mixPose は使わない: 構え（前腕の向き 26°）から丸（230°）へは、前腕の向きの差が半回りを越えるので、前腕だけ後ろへ回り、
+ * ひじの角度が途中で範囲の外（負）へ出て、1こまで手が約2ft 跳んだ（2026-12-02。anim-check の rtn002・rtn003）。角度のまま混ぜると、
+ * 腕は体の前を通って上がり、ひじも範囲の中で曲がっていく
+ */
 export function mixJudge(a: JudgePose, b: JudgePose, t: number): JudgePose {
-	return { arm: mixPose(a.arm, b.arm, t), arm2: mixPose(a.arm2, b.arm2, t), finger: a.finger + (b.finger - a.finger) * t * t };
+	const f = b.finger >= a.finger ? t * t : 1 - (1 - t) * (1 - t);
+	return { arm: mixAngles(a.arm, b.arm, t), arm2: mixAngles(a.arm2, b.arm2, t), finger: a.finger + (b.finger - a.finger) * f };
 }
 /** 判定役を、形 pose で描き直す（手前の腕は renderSide、奥の腕と人差し指はここで） */
 export function renderJudge(g: Element, input: SideFigureInput, pose: JudgePose) {

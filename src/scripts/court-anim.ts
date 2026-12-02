@@ -2,10 +2,10 @@ import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
 import { BLEND_MS, baseValue, blendGroup, forgetHome, keepBase, restoreBase, sideBlender, snapshotGroup, snapshotSide, towardHome } from '../lib/side-blend';
 import { holdsShotStance, homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from '../lib/side-figure';
-import { fitPoses, kitchenSwingPoses, mixPose, renderSide } from '../lib/side-render';
+import { fitPoses, kitchenSwingPoses, mixJudge, mixPose, renderJudge, renderSide } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
-import { COURT, SWING_TIMING, TOP_BALL_R } from '../config/court';
+import { COURT, SWING_TIMING, TOP_BALL_R, type JudgePose } from '../config/court';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -60,6 +60,12 @@ const HIT_HOLD_MS = 900;
  */
 const POINT_HOLD = { in: 350, read: 450, out: 250 } as const;
 const POINT_HOLD_MS = POINT_HOLD.in + POINT_HOLD.read + POINT_HOLD.out;
+/**
+ * 判定役のサイン（config/court.ts の JUDGE_POSES。書き手 2026-12-02。rtn002）: 手が終わって「○」「アウト」「×」が出るのと同時に、横から見た判定役の腕を
+ * 構えからサインの形へ SIGN_MS かけて動かす（文字が出きる POINT_HOLD.in より少し短く）。文字は「得点」と同じく POINT_HOLD のあいだ見せ、
+ * 次の手へ移るときに、腕は手の切り替わりの混ぜ（lib/side-blend.ts）で構えへ戻る
+ */
+const SIGN_MS = 300;
 /**
  * 打つ動き（config/court.ts の shotSwing。data-swing = 振りかぶり[上,前],振り抜き[上,前]）:
  * 相手の球が飛んでくる手の後半（PREP_FROM から）に振りかぶり、打つ手で振りかぶり → 打つ所 → 振り抜きと SWING_MS で振り、
@@ -666,7 +672,10 @@ const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
 };
 /** 表示の文字の種類（出方を分ける） */
 const labelKindOf = (t: SVGTextElement) =>
-	t.classList.contains('point-label') ? 'point'
+	// 判定役のサイン: 丸は「得点」と同じ（ふわっと上がって、光の筋）、アウトとバツは「×」と同じ（ぐらっと揺れる）
+	t.classList.contains('call-good') ? 'point'
+	: t.classList.contains('call-label') ? 'x'
+	: t.classList.contains('point-label') ? 'point'
 	: t.classList.contains('banner') ? 'fail'
 	: t.classList.contains('win-label') ? 'win'
 	: t.classList.contains('miss-x') ? 'x'
@@ -690,7 +699,7 @@ const raysAround = (cls: string, cx: number, cy: number, rx: number, ry: number,
 function decorateLabels(frame: SVGSVGElement) {
 	if (frame.dataset.labelFx !== undefined) return;
 	frame.dataset.labelFx = '';
-	frame.querySelectorAll<SVGTextElement>('.point-label, .win-label, .miss-x, .end-label.miss, .trap-label').forEach((t) => {
+	frame.querySelectorAll<SVGTextElement>('.point-label, .win-label, .miss-x, .end-label.miss, .trap-label, .call-label').forEach((t) => {
 		const kind = labelKindOf(t);
 		const wrap = svgEl('g', { class: `label-fx label-${kind}` });
 		t.before(wrap);
@@ -748,6 +757,7 @@ function setup(root: HTMLElement) {
 	let raf = 0;
 	let blendRaf = 0;
 	let topRaf = 0;
+	let signRaf = 0;
 	/** 次の描画で cb を呼び、そのあとで手に持った球を手に合わせる（syncHeld。どの動かし方のあとでも手から離れないように） */
 	const nextFrame = (cb: FrameRequestCallback) =>
 		requestAnimationFrame((now) => {
@@ -765,7 +775,25 @@ function setup(root: HTMLElement) {
 		cancelAnimationFrame(raf);
 		cancelAnimationFrame(blendRaf);
 		cancelAnimationFrame(topRaf);
+		cancelAnimationFrame(signRaf);
 		clearTimeout(timer);
+	};
+	/** 判定役（data-judge-poses）を、構えからサインの形へ動かす（instant: すぐにサインの形にする。止まった図） */
+	const signUp = (frame: Element, instant: boolean) => {
+		const judges = [...frame.querySelectorAll<SVGGElement>('[data-judge-poses]')].map((g) => ({
+			g,
+			input: JSON.parse(g.dataset.poseInput!) as SideFigureInput,
+			...(JSON.parse(g.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose }),
+		}));
+		if (judges.length === 0) return;
+		if (instant) return judges.forEach((j) => renderJudge(j.g, j.input, j.sign));
+		const t0 = performance.now();
+		const step = (now: number) => {
+			const u = Math.min(1, (now - t0) / SIGN_MS);
+			judges.forEach((j) => renderJudge(j.g, j.input, mixJudge(j.ready, j.sign, easeInOut(u))));
+			if (u < 1) signRaf = requestAnimationFrame(step);
+		};
+		signRaf = requestAnimationFrame(step);
 	};
 
 	/** 場面 i を表示し、その手を動かす。終わったら done を呼ぶ */
@@ -1033,6 +1061,7 @@ function setup(root: HTMLElement) {
 				g?.setAttribute('transform', `translate(${dx} ${dy})`);
 				sg?.setAttribute('transform', `translate(0 ${dy})`);
 			});
+			signUp(frame, true);
 			return;
 		}
 		// 打球の種類ごとの時間（data-ms）。1つの場面に複数あるときは一番長いものに合わせる
@@ -1080,7 +1109,9 @@ function setup(root: HTMLElement) {
 		const stanceIds = new Set(
 			[...frame.querySelectorAll<SVGGElement>('[data-side-player]')].filter((g) => g.dataset.poseInput && holdsShotStance(JSON.parse(g.dataset.poseInput))).map((g) => g.dataset.sidePlayer ?? ''),
 		);
-		const weightOf = (id: string, s: number, t: number) => (stanceIds.has(id) ? 0 : trackWeight(hitterIds.has(id), prepIds.has(id), s, t));
+		// 判定役（data-judge）は、ホームポジションへ移らない（打たないので、構えとサインの形だけで描く）
+		const judgeIds = new Set([...frame.querySelectorAll<HTMLElement>('[data-judge]')].map((g) => g.dataset.sidePlayer ?? ''));
+		const weightOf = (id: string, s: number, t: number) => (stanceIds.has(id) || judgeIds.has(id) ? 0 : trackWeight(hitterIds.has(id), prepIds.has(id), s, t));
 		// 上から見た人をボールへ向ける（全部の図に共通。書き手と決めた 2026-11-29）: 打っていない人は、上体を体の中心を軸にボールへ向け
 		// （前から左右 TRACK_TORSO_MAX_DEG まで）、残りは腕とパドルを肩を軸に回して、パドルの先でボールを指す。
 		// この手で打つ人は振り終わってから向け始め、次の手で打つ人は、この手の後半で元の構えへ戻す（次の手の始まりとつながる）。
@@ -1385,6 +1416,8 @@ function setup(root: HTMLElement) {
 				frame.querySelectorAll('[data-end], [data-win]').forEach((t) => t.classList.add('on'));
 				// 「〇 の勝ち」を出すときは、線の名前を薄くして重ならないようにする
 				frame.classList.toggle('won', !!frame.querySelector('[data-win]'));
+				// 判定役は、文字と同時にサインを出す
+				signUp(frame, false);
 				done?.();
 			}
 		};
@@ -1501,7 +1534,8 @@ function setup(root: HTMLElement) {
 	}
 
 	/** 手 i が、次の手へ移る前に「得点」を消す手か（「得点」があり、勝ちが決まった手ではない） */
-	const pointFades = (i: number) => !!frames[i]?.querySelector('.point-label') && !frames[i].querySelector('[data-win]');
+	// 判定役のサイン（.call-label）も、「得点」と同じく読める間見せてから消す
+	const pointFades = (i: number) => !!frames[i]?.querySelector('.point-label, .call-label') && !frames[i].querySelector('[data-win]');
 
 	/**
 	 * 手 i の前の間。ふつうは PAUSE_MS（1手ずつ区切ると、誰が何を打ったかを読み取りやすい）。

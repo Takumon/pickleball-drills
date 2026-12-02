@@ -33,6 +33,8 @@ import {
 	nearKitchen,
 	spotPoint,
 	isFastShot,
+	FENCE_BACK,
+	JUDGE_CALL_TEXT,
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
@@ -147,6 +149,8 @@ function figureOf(p: Player, pos: Point) {
 }
 type Figure = ReturnType<typeof figureOf>;
 
+/** 判定役のサインの文字の大きさ（styles/court.css の .call-label。○・× は mark、アウトは word） */
+const CALL_FS = { mark: 2.6, word: 1.8 } as const;
 /** 端を縮める量（体の円・パドルの太線と重ならないように） */
 const inset = { body: PLAYER_R + 0.3, paddle: 0.45 * FIG, point: 0 } as const;
 
@@ -353,6 +357,8 @@ function receiveHeight(s: Shot) {
 	// ネットにかかる球は、白帯より少し下でネットに当たって止まる
 	if (s.miss === 'net') return ft('underTape');
 	if (s.miss === 'out') return 0;
+	// コの字の柵に当たる球（content.config.ts の fenceHit）は、膝の高さで柵に当たって止まる
+	if (s.fenceHit) return FENCE_BACK.hitFt;
 	if (typeof s.to !== 'string') return ft(defaultReceiveHeight);
 	const rest = diagram.shots.slice(diagram.shots.indexOf(s) + 1);
 	const next = rest.find((n) => n.type !== 'move' && n.from === s.to) ?? loopNextShot(s.to);
@@ -557,6 +563,8 @@ const freshShots = new Set<Shot>();
 	hits.forEach((s, k) => {
 		const prev = hits[(k - 1 + hits.length) % hits.length];
 		if (hits.length > 1 && prev.point) freshShots.add(s);
+		// サーブは毎回新しいボールで打つ（書き手 2026-12-02。rtn002 のサーブ打ちっぱなし: 前の手の球を拾わずに次のサーブを打つ）
+		if (s.type === 'serve') freshShots.add(s);
 	});
 }
 // 失敗の決まり（failAt）: 各手のあとに残っている球の数。最初の手の球の数から、ミス（miss）のたびに1つ減る
@@ -821,6 +829,22 @@ const panels = groups.map((g) => {
 		const x = sides.find((v) => v >= half && v <= COURT.width - half) ?? f.x;
 		return [Math.round(x * 100) / 100, y] as Point;
 	};
+	/**
+	 * 判定役のサイン（○・アウト・×）の文字を出す所（書き手 2026-12-02。rtn002）: 判定役（ネットの、球が落ちる側にいる判定役）の丸の真横。
+	 * 球が落ちた所（線の終わり）と反対の側に置き、球と弾む輪に重ねない。コートの左右から大きくはみ出すときは反対の側にする
+	 */
+	const callOf = (s: Shot, d: string): Point | undefined => {
+		const n = d.match(/-?[\d.]+/g)!.map(Number);
+		const end: Point = [n[n.length - 2], n[n.length - 1]];
+		const judge = figures.find((f) => f.role === 'judge' && f.y < COURT.net === end[1] < COURT.net) ?? figures.find((f) => f.role === 'judge');
+		if (!judge || !s.call) return undefined;
+		const text = JUDGE_CALL_TEXT[s.call];
+		const half = ([...text].length * (text.length > 1 ? CALL_FS.word : CALL_FS.mark)) / 2;
+		const off = PLAYER_R + 0.5 + half;
+		const sides = end[0] < judge.x ? [1, -1] : [-1, 1];
+		const x = sides.map((k) => judge.x + k * off).find((v) => v - half >= -1 && v + half <= COURT.width + 1) ?? judge.x + sides[0] * off;
+		return [Math.round(x * 100) / 100, judge.y];
+	};
 	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる
 	let left = ballsLeft[groups.indexOf(g)].before;
 	const missOf = (s: Shot) => {
@@ -898,6 +922,9 @@ const panels = groups.map((g) => {
 		run: s.type === 'move' && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
 		// ワンバウンドさせるために下がる人は、反応の遅れのあと、自分の速さですばやく1歩引いて待つ（quickStep）
 		quick: quickStep(s),
+		// 判定役のサイン（content.config.ts の call）と、文字を出す所（callOf）
+		call: s.call,
+		callAt: s.call ? callOf(s, line.d) : undefined,
 	};
 	}).map((l) => {
 		if (l.type === 'move' || !l.label) return l;
@@ -1100,7 +1127,7 @@ const coneBoxes = diagram.cones.map((pt) => {
  * 名前の縁取りの分（CONE_LABEL_GAP）だけ広げた箱で見る。コーンと柵の重なりは同じ面積として足し合わせ、人・ネットより後に守る
  */
 const FENCE_LABEL_HALF = 0.4;
-const fenceBoxes = diagram.fences.map(([a, b]) => {
+const fenceBoxes = [...diagram.fences, ...diagram.lineMarkers].map(([a, b]) => {
 	const pad = FENCE_LABEL_HALF + CONE_LABEL_GAP;
 	return { x0: Math.min(a[0], b[0]) - pad, x1: Math.max(a[0], b[0]) + pad, y0: Math.min(a[1], b[1]) - pad, y1: Math.max(a[1], b[1]) + pad };
 });
@@ -1281,6 +1308,7 @@ if (stillPanel) {
 							viewBox={viewBox}
 							zones={diagram.zones}
 							fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 							cones={pn.cones}
 							uid={`${uid}a${i}`}
 							playerR={PLAYER_R}
@@ -1340,6 +1368,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 						fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 						cones={stillPanel.cones}
 						uid={`${uid}s`}
 						playerR={PLAYER_R}
@@ -1361,6 +1390,7 @@ if (stillPanel) {
 						viewBox={viewBox}
 						zones={diagram.zones}
 							fences={diagram.fences}
+							lineMarkers={diagram.lineMarkers}
 							cones={pn.cones}
 						uid={`${uid}p${i}`}
 						playerR={PLAYER_R}

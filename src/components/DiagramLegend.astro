@@ -2,9 +2,9 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, keyPoseOf, metric, roleLabels, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, keyPoseOf, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
-import { BALL_PATTERN, fitPoses, mixPose } from '../lib/side-render';
+import { BALL_PATTERN, fitPoses, judgeFigure, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import LegendExample from './LegendExample.astro';
@@ -80,6 +80,8 @@ const personBox = `1 ${COURT.net + 9} 8 7`;
 const personSample = (role: Role) => {
 	const [x, y] = [5, COURT.net + 13.6];
 	const at = (dr: number, df: number): [number, number] => [x + dr, y - df];
+	// 判定役はパドルを持たない（素手の人と同じ形）
+	if (role === 'judge') return { ...bareSample, role };
 	return { id: 'A', role, x, y, shoulder: at(0.9, 0.5), hand: at(1.55, 1.15), tip: at(2.05, 1.6) };
 };
 /** パドルを持たない人（素手。paddle: none）の見本。腕と手の位置は Court.astro の figureOf の none と同じ */
@@ -94,12 +96,26 @@ const bareSample = (() => {
  * playerR はページの図の人の大きさ（Court.astro の PLAYER_R、1.3）。コーンの大きさ（coneScale）がページの図と同じになる
  */
 const kitchenY = COURT.net + 2;
-const objects: { uid: string; name: string; viewBox: string; fences?: [[number, number], [number, number]][]; cones?: { pt: [number, number]; hitAt?: number }[] }[] = [
+const objects: { uid: string; name: string; viewBox: string; fences?: [[number, number], [number, number]][]; lineMarkers?: [[number, number], [number, number]][]; cones?: { pt: [number, number]; hitAt?: number }[] }[] = [
 	{ uid: 'lgobj-fence', name: '柵', viewBox: `2 ${kitchenY} 14 4`, fences: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
 	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
 	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残り、光の筋が出た形（.cone.on）で描かれる
 	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `1.5 ${kitchenY - 0.3} 7 5`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
+	// ラインマーカー（書き手 2026-12-02。rtn002）: ベースラインと平行に置く、ライムの平たい線
+	{ uid: 'lgobj-marker', name: 'ラインマーカー', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
 ];
+/**
+ * 判定役の手のサイン（config/court.ts の JUDGE_POSES。書き手 2026-12-02。rtn002）。実際の図と同じ組み立て（lib/side-render.ts の judgeFigure）で、
+ * 横から見た形を描く。カードでは、構えからサインの形へ動かして見せる（下の script）。形を直すときは、このカードで確かめる
+ */
+const JUDGE_FINGER_W = JUDGE_FINGER.width;
+const judgeInput = { x0: 0, k: 1, y: 0, toNet: 1, hitH: 3, faceY: 1.4, bodyBack: 0, bare: true };
+const judgeCards = (['good', 'out', 'short'] as JudgeCall[]).map((c) => ({
+	call: c,
+	name: { good: 'ラインマーカーを越えて入った', out: 'アウト（柵に先に当たった）', short: 'ラインマーカーより手前で弾んだ' }[c],
+	how: { good: '両腕で頭の上に丸', out: '人差し指を上に立てる', short: '両腕を胸の前で交差' }[c],
+	j: judgeFigure(judgeInput, JUDGE_POSES[c]),
+}));
 /** 見本の線（上から見た図の線はまっすぐ） */
 const samplePath = (_t: ShotType) => `M1.2 2 L12.4 2`;
 /** 速さの目安（実際の球速。アニメーションは同じ比のままゆっくり再生する） */
@@ -348,8 +364,8 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 				objects.map((o) => (
 					<tr>
 						<td>
-							<span class:list={['object-sample', { wide: !!o.fences }]}>
-								<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={o.viewBox} fences={o.fences} cones={o.cones} uid={o.uid} playerR={1.3} title={`見本: ${o.name}`} />
+							<span class:list={['object-sample', { wide: !!o.fences || !!o.lineMarkers }]}>
+								<CourtFrame figures={[]} lines={[]} zones={[]} viewBox={o.viewBox} fences={o.fences} lineMarkers={o.lineMarkers} cones={o.cones} uid={o.uid} playerR={1.3} title={`見本: ${o.name}`} />
 							</span>
 						</td>
 						<td>{o.name}</td>
@@ -439,6 +455,50 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 						<span>{range ?? level}</span>
 						{/* 打ち方の説明（shotSwing の note）はページに出さない。読む人はみな打ち方を知っているため（書き手の指示 2026-11-28）。
 						    note は、形を作り直すときの手がかりとして config/court.ts に残す */}
+					</figcaption>
+				</figure>
+			))
+		}
+	</div>
+
+	<h2>判定役の手のサイン</h2>
+	<p>深さをねらう練習では、柵の後ろに立つ判定役が、球が弾んだ（柵に当たった）直後に手でサインを出します。コートの図では判定役の横に「○」「アウト」「×」が出て、横から見た図では判定役が腕でサインを作ります。</p>
+	<div class="stroke-grid">
+		{
+			judgeCards.map(({ call, name, how, j }) => (
+				<figure class="stroke-card" data-judge-card={call} data-judge-poses={JSON.stringify({ ready: JUDGE_POSES.ready, sign: JUDGE_POSES[call] })} data-pose-input={JSON.stringify(judgeInput)}>
+					<svg class="court-svg stroke" viewBox="-2.9 -10 6.5 10.6" aria-hidden="true">
+						<line class="side-ground" x1="-1.4" y1="0" x2="3.6" y2="0" />
+						<g class="side-person bare" transform="matrix(0,-1,1,0,0,0)">
+							<polygon class="side-shoe2" points={j.fig.shoe2} />
+							<path class="side-lower2" d={j.fig.lowerBody2} />
+							<polygon class="side-shoe" points={j.fig.shoe} />
+							<path class="side-lower" d={j.fig.lowerBody} />
+							<g class="side-judge-arm2">
+								<path class="side-upperarm2-shape" data-w1={j.fig.widths.arm.shoulder} data-w2={j.fig.widths.arm.elbowUpper} d={taper(...(j.arm2.upperArm as [number, number, number, number]), j.fig.widths.arm.shoulder, j.fig.widths.arm.elbowUpper)} />
+								<path class="side-forearm2-shape" data-w1={j.fig.widths.arm.elbowFore} data-w2={j.fig.widths.arm.wrist} d={taper(...(j.arm2.forearm as [number, number, number, number]), j.fig.widths.arm.elbowFore, j.fig.widths.arm.wrist)} />
+								<circle class="side-elbow2" cx={j.arm2.upperArm[2]} cy={j.arm2.upperArm[3]} r={j.fig.widths.arm.elbowFore / 2} />
+								<circle class="side-hand2" cx={j.arm2.hand.cx} cy={j.arm2.hand.cy} r={j.fig.hand.r} />
+							</g>
+							<path class="side-torso" d={j.fig.torso} />
+							<path class="side-neck-shape" d={j.fig.neckShape} />
+							<path class="side-head" d={j.fig.headShape} />
+							<path class="side-hair" d={j.fig.hair} />
+							<line class="side-upperarm" x1={j.fig.upperArm[0]} y1={j.fig.upperArm[1]} x2={j.fig.upperArm[2]} y2={j.fig.upperArm[3]} />
+							<line class="side-arm" x1={j.fig.forearm[0]} y1={j.fig.forearm[1]} x2={j.fig.forearm[2]} y2={j.fig.forearm[3]} />
+							<path class="side-upperarm-shape" data-w1={j.fig.widths.arm.shoulder} data-w2={j.fig.widths.arm.elbowUpper} d={taper(j.fig.upperArm[0], j.fig.upperArm[1], j.fig.upperArm[2], j.fig.upperArm[3], j.fig.widths.arm.shoulder, j.fig.widths.arm.elbowUpper)} />
+							<path class="side-forearm-shape" data-w1={j.fig.widths.arm.elbowFore} data-w2={j.fig.widths.arm.wrist} d={taper(j.fig.forearm[0], j.fig.forearm[1], j.fig.forearm[2], j.fig.forearm[3], j.fig.widths.arm.elbowFore, j.fig.widths.arm.wrist)} />
+							<circle class="side-elbow" cx={j.fig.upperArm[2]} cy={j.fig.upperArm[3]} r={j.fig.widths.arm.elbowFore / 2} />
+							<line class="side-grip" x1={j.fig.grip[0]} y1={j.fig.grip[1]} x2={j.fig.grip[2]} y2={j.fig.grip[3]} />
+							<line class="side-paddle" x1={j.fig.face[0]} y1={j.fig.face[1]} x2={j.fig.face[2]} y2={j.fig.face[3]} />
+							<circle class="side-hand" cx={j.fig.hand.cx} cy={j.fig.hand.cy} r={j.fig.hand.r} />
+							<line class="side-finger" x1={j.finger[0]} y1={j.finger[1]} x2={j.finger[2]} y2={j.finger[3]} stroke-width={JUDGE_FINGER_W} opacity={j.fingerOn} />
+						</g>
+						<text class:list={['end-label', 'call-label', `call-${call}`, 'on']} x="1.9" y="-8.6">{JUDGE_CALL_TEXT[call]}</text>
+					</svg>
+					<figcaption>
+						<b>{name}</b>
+						<span>{how}</span>
 					</figcaption>
 				</figure>
 			))
@@ -723,6 +783,38 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 			requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
+	}
+</script>
+
+<script>
+	import { mixJudge, renderJudge } from '../lib/side-render';
+	import type { JudgePose } from '../config/court';
+	import type { SideFigureInput } from '../lib/side-figure';
+	/**
+	 * 判定役の手のサインのカード: 構え → サインの形（0.3秒）→ そのまま見せる → 構えへ戻す、を繰り返す（実際の図と同じ lib/side-render.ts の renderJudge）。
+	 * 「視差効果を減らす」設定と ?still では動かさず、サインの形のまま見せる
+	 */
+	if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !new URLSearchParams(location.search).has('still')) {
+		const cards = [...document.querySelectorAll<HTMLElement>('[data-judge-card]')].map((c) => ({
+			g: c.querySelector('.side-person')!,
+			label: c.querySelector('.call-label'),
+			input: JSON.parse(c.dataset.poseInput!) as SideFigureInput,
+			...(JSON.parse(c.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose }),
+		}));
+		const PERIOD = 2400;
+		const UP = 300;
+		const HOLD = 1300;
+		const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+		const tick = (now: number) => {
+			const t = now % PERIOD;
+			const u = t < UP ? t / UP : t < UP + HOLD ? 1 : t < UP * 2 + HOLD ? 1 - (t - UP - HOLD) / UP : 0;
+			for (const c of cards) {
+				renderJudge(c.g, c.input, mixJudge(c.ready, c.sign, ease(u)));
+				c.label?.classList.toggle('on', u >= 1);
+			}
+			requestAnimationFrame(tick);
+		};
+		if (cards.length) requestAnimationFrame(tick);
 	}
 </script>
 

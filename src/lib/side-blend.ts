@@ -26,6 +26,8 @@ const PARTS: [string, string[]][] = [
 	['.side-forearm2-shape', ['d']],
 	['.side-elbow2', ['cx', 'cy']],
 	['.side-hand2', ['cx', 'cy', 'opacity']],
+	// 判定役の奥の腕（上の .side-upperarm2-shape などを使う。.side-judge-arm2 の中）と人差し指（lib/side-render.ts の renderJudge）。サインの形から次の手の構えへ混ぜて戻す
+	['.side-finger', ['x1', 'y1', 'x2', 'y2', 'opacity']],
 ];
 export const BLEND_MS = 260;
 

@@ -323,11 +323,38 @@ export const FENCE = {
 	insideInset: 2.2,
 } as const;
 const FENCE_SPEC = /^(near|far)-(left|right)$/;
+/**
+ * 深さをねらう練習の柵（コの字。書き手 2026-12-02。rtn002 のサーブ打ちっぱなし）: `fence: far-back` のように「手前/奥-back」で書くと、
+ * そのベースラインの上に端から端まで柵を並べ（FENCE.railAlongKitchen の長さの横木を3つ）、両方のサイドラインのベースラインに近い所にも
+ * 1つずつ置く（サイドラインの上、ベースラインからネットの側へ横木1本分）。長すぎてベースラインを越えた球は、弾む前に柵に当たる（アウト）。
+ * 打球の行き先に `to: fence.<レーン>`（例: fence.left。レーンは LANES）と書くと、球はそのレーンの所で奥の柵に当たって止まる（弾まない）。
+ * 止まる高さは FENCE_BACK.hitFt、柵の手前で止める距離は FENCE_BACK.stop
+ */
+const FENCE_BACK_SPEC = /^(near|far)-back$/;
+/** コの字の柵: 柵に当たった球が止まる高さ（ft。膝の高さ。横から見た図には柵を描かない）と、奥の横木の手前で止める距離（ft。ボールが横木に重ならないように） */
+export const FENCE_BACK = { hitFt: 1.3, stop: 0.75 } as const;
 
-/** 柵の線分と、着地点（corner = 柵の角のすぐ内側、inside = 柵の内側）の座標 */
-export function fenceGeometry(spec: string) {
+/** 柵の線分と、着地点（corner = 柵の角のすぐ内側、inside = 柵の内側。コの字の柵は lane = 奥の横木のレーンの所）の座標 */
+export function fenceGeometry(spec: string): {
+	segments: [[number, number], [number, number]][];
+	targets?: { corner: [number, number]; inside: [number, number] };
+	lane?: (x: number) => [number, number];
+} {
+	const back = spec.match(FENCE_BACK_SPEC);
+	if (back) {
+		const far = back[1] === 'far';
+		const y0 = far ? 0 : COURT.length;
+		const toNet = far ? 1 : -1;
+		const w = COURT.width / 3;
+		const segments: [[number, number], [number, number]][] = [
+			...[0, 1, 2].map((i) => [[round(i * w), y0], [round((i + 1) * w), y0]] as [[number, number], [number, number]]),
+			[[0, y0], [0, round(y0 + toNet * FENCE.railAlongKitchen)]],
+			[[COURT.width, y0], [COURT.width, round(y0 + toNet * FENCE.railAlongKitchen)]],
+		];
+		return { segments, lane: (x) => [x, round(y0 + toNet * FENCE_BACK.stop)] };
+	}
 	const m = spec.match(FENCE_SPEC);
-	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」で書く（"${spec}"）`);
+	if (!m) throw new Error(`コート図: fence は near-left のように「手前/奥-左/右」か、far-back のように「手前/奥-back」（コの字）で書く（"${spec}"）`);
 	const far = m[1] === 'far';
 	const left = m[2] === 'left';
 	const kitchenLine = far ? COURT.net - COURT.kitchen : COURT.net + COURT.kitchen;
@@ -348,6 +375,63 @@ export function fenceGeometry(spec: string) {
 }
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く、ベースラインと平行な平たい線の目印。図のデータの `lineMarkers: [far-deep]` のように
+ * 「手前/奥-深さ」で置く（深さは人の立ち位置の DEPTHS か、物を置く PLACE_DEPTHS。far-deep はベースラインから約90cm 内側）。コートの幅いっぱいに置く。
+ * 上から見た図に、コートの白い線と見分けがつくライム（サイトのアクセントの色）の線で描く。横から見た図では、地面の線の上の小さな印で描く。
+ * 打球の行き先に書ける名前（最初のラインマーカーを使う）:
+ * - marker.beyond.<レーン>: ラインマーカーを越えた所（ラインマーカーとベースラインの真ん中）。深い球のねらい
+ * - marker.short.<レーン>: ラインマーカーの手前（ネットの側へ shortFt）。届かなかった球
+ * - band: 線の太さ（ft）、edge: 濃い縁の太さ（ft）。柵（FENCE_LOOK.bar 0.34）より細くする
+ */
+export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07 } as const;
+const MARKER_SPEC = /^(near|far)-(\w+)$/;
+/** ラインマーカーの位置（y）と、そのラインマーカーの側のベースラインの y。名前でなければ undefined */
+export function lineMarkerGeometry(spec: string): { y: number; baseline: number; segment: [[number, number], [number, number]] } | undefined {
+	const m = spec.match(MARKER_SPEC);
+	if (!m) return undefined;
+	const side = m[1] as Side;
+	const y = m[2] in DEPTHS[side] ? DEPTHS[side][m[2] as Depth] : m[2] in PLACE_DEPTHS[side] ? PLACE_DEPTHS[side][m[2] as PlaceDepth] : undefined;
+	if (y === undefined || y < 0 || y > COURT.length) return undefined;
+	return { y, baseline: side === 'far' ? 0 : COURT.length, segment: [[0, y], [COURT.width, y]] };
+}
+/** ラインマーカーを越えた所（beyond）・手前（short）の着地点の y */
+export function markerTargetY(g: { y: number; baseline: number }, where: 'beyond' | 'short'): number {
+	const toNet = g.baseline < COURT.net ? 1 : -1;
+	return round(where === 'beyond' ? g.baseline + (g.y - g.baseline) * LINE_MARKER.beyondAt : g.y + toNet * LINE_MARKER.shortFt);
+}
+
+/**
+ * 判定役（人の role: judge。書き手 2026-12-02。rtn002）: 柵の後ろに立ち、深さをねらう球が弾んだ（柵に当たった）直後に、手でサインを出す。
+ * パドルは持たない（コードが paddle: none にする）。サインは、ラインマーカーと着地点から、コードが決める（content.config.ts の call）:
+ * - good: ラインマーカーを越えて入った（ラインマーカーとベースラインの間で弾んだ）→ 両腕で頭の上に丸
+ * - out: 柵に先に当たった → 片腕を上へまっすぐ伸ばし、人差し指を立てる
+ * - short: ラインマーカーより手前で弾んだ → 両腕を胸の前で交差（バツ）
+ * 上から見た図では、判定役の横に文字（JUDGE_CALL_TEXT）を出す（「得点」「×」と同じ出方）。横から見た図では腕の形で見せる。
+ * arm は手前の腕、arm2 は奥の腕（横から見ると体の奥に隠れる）の関節の角度（lib/side-figure.ts の PoseAngles。素手なので paddle は手のひらの向き）。
+ * finger: 人差し指を立てて見せるか（1 = 見せる）。ひざと上体は4つとも同じにして、腕だけを動かす。
+ * 角度は /dev/joints/ の範囲（lib/joint-range.ts。肩 -45〜170、ひじ 0〜140）に入れてある
+ */
+export type JudgeCall = 'good' | 'out' | 'short';
+type JudgeArm = { knee: number; lean: number; shoulder: number; elbow: number; paddle: number };
+export type JudgePose = { arm: JudgeArm; arm2: JudgeArm; finger: number };
+const JUDGE_BODY = { knee: 12, lean: 3 } as const;
+export const JUDGE_POSES: Record<'ready' | JudgeCall, JudgePose> = {
+	// 構え: 背を伸ばして立ち、両腕は体の横に下ろす
+	ready: { arm: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, finger: 0 },
+	// 丸: 両腕を前から頭の上へ上げ、ひじを曲げて手を頭の上で合わせる（横から見ると、ひじが前上に出て、手が頭のすぐ上に来る弧）
+	good: { arm: { ...JUDGE_BODY, shoulder: 145, elbow: 85, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 145, elbow: 85, paddle: 0 }, finger: 0 },
+	// アウト: 手前の腕を上へまっすぐ伸ばし（肩は範囲の上の端 170°）、人差し指を立てる。奥の腕は下ろしたまま
+	out: { arm: { ...JUDGE_BODY, shoulder: 170, elbow: 0, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 8, elbow: 18, paddle: 0 }, finger: 1 },
+	// バツ: 胸の前で両方の前腕を交差させる。手前の腕は上腕を前へほぼ水平に出して前腕を上へ立て、奥の腕は上腕を下ろしたまま前腕を前上へ出す。
+	// 横から見ると、2本の前腕が胸の前（高さ約1.2m、体の約30cm 前）で約65°に交わる
+	short: { arm: { ...JUDGE_BODY, shoulder: 60, elbow: 135, paddle: 0 }, arm2: { ...JUDGE_BODY, shoulder: 10, elbow: 120, paddle: 0 }, finger: 0 },
+};
+/** 判定役のサインの文字（上から見た図）。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤（styles/court.css の .call-label） */
+export const JUDGE_CALL_TEXT: Record<JudgeCall, string> = { good: '○', out: 'アウト', short: '×' };
+/** 横から見た図の人差し指の長さと太さ（ft。手の丸の中心から。実物より少し太く長く描く） */
+export const JUDGE_FINGER = { len: 0.38, width: 0.09 } as const;
+
 /** 「人の手前に落とす」着地点（to: A.front）: 受ける人のネット側、どれだけ手前か（ft） */
 export const LAND_IN_FRONT_FT = 2.5;
 /** 受ける人の手前の着地点の座標。y はその人の位置、ネットへ向かって LAND_IN_FRONT_FT */
@@ -361,6 +445,8 @@ export const roleLabels = {
 	practice: '練習役',
 	partner: '味方',
 	opponent: '相手',
+	// 判定役（書き手 2026-12-02。rtn002）: 柵の後ろで球の深さを見て、手でサインを出す人（JUDGE_POSES）。打たない
+	judge: '判定役',
 } as const;
 export type Role = keyof typeof roleLabels;
 

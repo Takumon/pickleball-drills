@@ -26,6 +26,15 @@ export default defineConfig({
 		// rst005・rst006 は rst004 の派生形（low・smash）にまとめた（書き手 2026-12-01）
 		'/drills/rst/rst005': '/pickleball-drills/drills/rst/rst004/?variant=low',
 		'/drills/rst/rst006': '/pickleball-drills/drills/rst/rst004/?variant=smash',
+		// lob006・rst007・spd005 は、lob001・rst003・spd003 の派生形（cross・side・speedup）にまとめた（書き手 2026-12-02）
+		'/drills/lob/lob006': '/pickleball-drills/drills/lob/lob001/?variant=cross',
+		'/drills/rst/rst007': '/pickleball-drills/drills/rst/rst003/?variant=side',
+		'/drills/spd/spd005': '/pickleball-drills/drills/spd/spd003/?variant=speedup',
+		// vly006 は vly003 の派生形（tran）にまとめた（書き手 2026-12-02）
+		'/drills/vly/vly006': '/pickleball-drills/drills/vly/vly003/?variant=tran',
+		// drp004・drp005 は drp003 の派生形（return・serve）にまとめた（書き手 2026-12-02）
+		'/drills/drp/drp004': '/pickleball-drills/drills/drp/drp003/?variant=return',
+		'/drills/drp/drp005': '/pickleball-drills/drills/drp/drp003/?variant=serve',
 	},
 	vite: {
 		server: {

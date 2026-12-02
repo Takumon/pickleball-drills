@@ -48,9 +48,10 @@ const trim = (n: number) => String(Math.round(n * 10) / 10);
  * 付け替えたドリルの ID の読み替え（古いメニューの URL を新しい ID で読む）。
  * vdk001 は、カテゴリ vdk をなくしてディンクに入れたので dnk013 になった（書き手 2026-12-01）。
  * rst005・rst006 は rst004「トランでリセット」の派生形（low・smash）にまとめた（書き手 2026-12-01）。
+ * lob006 は lob001「スマッシュ」の派生形 cross、rst007 は rst003「トランでリセットラリー」の派生形 side、spd005 は spd003「2人でファイヤーファイト」の派生形 speedup、vly006 は vly003「8の字ボレー」の派生形 tran、drp004・drp005 は drp003「クロスドロップ」の派生形 return・serve にまとめた（書き手 2026-12-02）。
  * 値は「ID」か「ID.派生形」。メニューの URL に派生形がないときだけ、読み替えた派生形を使う
  */
-export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013', rst005: 'rst004.low', rst006: 'rst004.smash' };
+export const RENAMED_IDS: Record<string, string> = { vdk001: 'dnk013', rst005: 'rst004.low', rst006: 'rst004.smash', lob006: 'lob001.cross', rst007: 'rst003.side', spd005: 'spd003.speedup', vly006: 'vly003.tran', drp004: 'drp003.return', drp005: 'drp003.serve' };
 
 function tokenToItem(token: string): MenuItem | undefined {
 	const t = token.trim();

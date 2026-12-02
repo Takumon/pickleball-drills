@@ -102,7 +102,15 @@ type Row = (typeof drills)[number];
 	// 人数で絞り込んで隠れたカテゴリは、位置の計算から外す
 	const visibleHeads = () => sections.filter((h) => !h.hidden);
 	let current = '';
-	const mark = () => {
+	// 今見ているカテゴリは URL の #code にも載せる（書き手と決めた 2026-12-02: 共有や、ドリルを開いて戻ったときに、見ていたカテゴリの位置で開く）。
+	// 書き換えるのはスクロールで今のカテゴリが変わったときだけ。履歴は増やさない（replaceState）。ページの一番上では #… を外す。
+	// 読み込んだ直後の mark() では書かない（ブラウザが #code の位置へ飛ぶ前に、最初のカテゴリで上書きしてしまうため）
+	const writeHash = (code: string) => {
+		const url = new URL(location.href);
+		url.hash = window.scrollY < 4 ? '' : code;
+		if (url.href !== location.href) history.replaceState(history.state, '', url);
+	};
+	const mark = (fromScroll = false) => {
 		const heads = visibleHeads();
 		if (!nav || heads.length === 0) return;
 		const line = nav.getBoundingClientRect().bottom + 120;
@@ -111,6 +119,7 @@ type Row = (typeof drills)[number];
 		for (const h of heads) if (h.getBoundingClientRect().top <= line) code = idOf(h);
 		// ページの一番下まで来たら、最後のカテゴリ（見出しが上まで来られないことがあるため）
 		if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) code = idOf(heads[heads.length - 1]);
+		if (fromScroll) writeHash(code);
 		if (code === current) return;
 		current = code;
 		for (const a of links) {
@@ -128,13 +137,13 @@ type Row = (typeof drills)[number];
 		queued = true;
 		requestAnimationFrame(() => {
 			queued = false;
-			mark();
+			mark(true);
 		});
 	};
 	mark();
 	window.addEventListener('scroll', onScroll, { passive: true });
-	window.addEventListener('resize', onScroll);
-	window.addEventListener('hashchange', onScroll);
+	window.addEventListener('resize', () => mark());
+	window.addEventListener('hashchange', () => mark());
 
 	// 人数の絞り込み: 押した人数で練習できるドリルだけ残す。もう一度押すと外す。範囲のドリル（3〜4人など）は、その人数を含めば残す
 	const root = document.querySelector<HTMLElement>('.drill-index');

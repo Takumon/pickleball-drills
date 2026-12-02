@@ -150,8 +150,18 @@ const tiles = categories
 	const view = document.getElementById('menu-view')!;
 	const base = view.dataset.base ?? '';
 	const menu = parseMenu(location.search);
-	/** ドリルの行ごとの、中身を読み込む関数（前・次のメニューへで開くときに使う） */
-	const loaders = new WeakMap<HTMLElement, () => Promise<void>>();
+
+	/** ドリルの行ごとの、中身の扱い（先読み・開くときに入れる・読み込む）。row で作る */
+	type RowCtl = {
+		/** 中身の HTML を先に読み込んでおく（先読みの列から呼ぶ）。失敗しても何も出さない */
+		prefetch: (signal: AbortSignal) => Promise<void>;
+		/**
+		 * 中身を入れる。読み込み済みなら、呼んだ処理の中ですぐ入れる（描く前に入るので、開くアニメーションは中身の高さへ向かう）。
+		 * まだなら、その場で「読み込み中…」を出し（仮の高さになる）、読み込んでから入れる
+		 */
+		ensure: () => Promise<void>;
+	};
+	const ctls = new WeakMap<HTMLElement, RowCtl>();
 
 	if (menu) {
 		document.getElementById('top-page')!.hidden = true;
@@ -191,6 +201,7 @@ const tiles = categories
 			list.append(sec);
 		}
 		placeHint();
+		startPrefetch();
 	}
 
 	function row(it: MenuItem, byId: Map<string, CatalogDrill>): HTMLElement {
@@ -221,46 +232,162 @@ const tiles = categories
 			btn.disabled = true;
 			return li;
 		}
+		// 中身の枠（.menu-panel）は開閉のアニメーションで高さを変える。中身はその中の .menu-panel-in に入れ、
+		// 開いたときの高さ（.menu-panel-in の高さ）を、枠の高さに関係なく測れるようにする
 		const panel = document.createElement('div');
 		panel.className = 'menu-panel';
 		panel.hidden = true;
+		const inner = document.createElement('div');
+		inner.className = 'menu-panel-in';
+		panel.append(inner);
 		li.append(panel);
-		// 中身を読み込む。読み込み中にもう一度呼ばれたら、同じ読み込みを待つ。読み込めなかったら、次に開いたときに読み込み直す
-		let loading: Promise<void> | undefined;
-		const load = () =>
-			(loading ??= (async () => {
-				panel.dataset.loaded = '1';
-				panel.textContent = '読み込み中…';
+		/** 読み込んだ中身の HTML。まだなら undefined */
+		let text: string | undefined;
+		/** 読み込み中の fetch。先読みと開くときの読み込みで同じものを使う。失敗したら空に戻し、次に開いたときに読み込み直す */
+		let fetching: Promise<string> | undefined;
+		const fetchText = (priority: 'high' | 'low', signal?: AbortSignal) =>
+			(fetching ??= fetch(d.fragment, { priority, signal } as RequestInit)
+				.then((r) => {
+					if (!r.ok) throw new Error(`${r.status}`);
+					return r.text();
+				})
+				.then(
+					(t) => (text = t),
+					(e) => {
+						fetching = undefined;
+						throw e;
+					},
+				));
+		const insert = (html: string) => {
+			inner.innerHTML = html;
+			// 中のリンクで別のページへ移るとメニューに戻りにくいので、別のタブで開く
+			inner.querySelectorAll('a').forEach((a) => {
+				a.target = '_blank';
+				a.rel = 'noopener';
+			});
+			inner.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url));
+			// 図の組み立ては文字の箱の大きさ（getBBox）を測るので、枠が表示されている（hidden でない）ときに呼ぶ。
+			// 枠の高さが 0 でも、中身は普通に並んでいる（はみ出しを切っているだけ）ので測れる。
+			// 図のアニメーションは、見える所に入ってから court-anim.ts の IntersectionObserver が動かす
+			setupCourtAnimations(panel);
+			showVariant(panel, variant?.key);
+			applyVariantText(panel, variant?.key);
+			panel.dataset.state = 'ready';
+		};
+		const insertNow = () => {
+			if (panel.dataset.state === 'ready') return true;
+			if (text === undefined || panel.hidden) return false;
+			insert(text);
+			return true;
+		};
+		let ensuring: Promise<void> | undefined;
+		const ensure = () =>
+			(ensuring ??= (async () => {
+				if (insertNow()) return;
+				panel.dataset.state = 'loading';
+				inner.textContent = '読み込み中…';
+				// 読む人が待っているあいだは、ほかの行の先読みを止め、新しく始めない（回線を、待っている中身に回す）
+				waiting.add(li);
+				yieldPrefetch();
 				try {
-					const html = await (await fetch(d.fragment)).text();
-					panel.innerHTML = html;
-					// 中のリンクで別のページへ移るとメニューに戻りにくいので、別のタブで開く
-					panel.querySelectorAll('a').forEach((a) => {
-						a.target = '_blank';
-						a.rel = 'noopener';
-					});
-					panel.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url));
-					setupCourtAnimations(panel);
-					showVariant(panel, variant?.key);
-					applyVariantText(panel, variant?.key);
+					const html = await fetchText('high');
+					// 読み込むあいだに閉じられていたら、入れずに取っておき、次に開いたときに入れる（隠れた枠では図を組み立てられないため）
+					if (panel.hidden) {
+						inner.textContent = '';
+						panel.dataset.state = '';
+					} else insert(html);
 				} catch {
-					panel.textContent = '読み込めませんでした。';
-					delete panel.dataset.loaded;
-					loading = undefined;
+					inner.textContent = '読み込めませんでした。';
+					panel.dataset.state = '';
+				} finally {
+					waiting.delete(li);
+					ensuring = undefined;
+					pumpPrefetch();
+					settleAfterLoad(li);
 				}
 			})());
-		loaders.set(li, load);
-		btn.addEventListener('click', async () => {
-			if (panel.hidden) {
-				closeOthers(li, btn);
-				openRow(li);
-				dismissHint();
-				await load();
-			} else {
-				closeRow(li);
+		const prefetch = (signal: AbortSignal) =>
+			fetchText('low', signal).then(
+				() => {},
+				() => {},
+			);
+		ctls.set(li, { prefetch, ensure });
+		btn.addEventListener('click', () => {
+			if (li.classList.contains('open')) {
+				closePanel(li);
+				return;
 			}
+			// 開くドリルは1つだけにする（書き手の希望 2026-12-02: 開くドリルは一つに制限してほしい）。ある行を開くときは、ほかに開いている行を閉じる
+			// （閉じかけの行は .open を外してあるので入らない）。
+			// 上の行が閉じて縮むと、押した行が上へずれて画面の外へ出てしまう。そこで、押す前の画面の上での位置に行を保つ
+			// （指の下に行が残り、目で追い直さなくてよい）。ただし、上に固定しているヘッダーの下に隠れるときは、ヘッダーのすぐ下に合わせる
+			const others = [...view.querySelectorAll<HTMLElement>('.menu-item.open')].filter((o) => o !== li);
+			void transition(
+				() => {
+					others.forEach((o) => setOpen(o, false));
+					setOpen(li, true);
+					void ensure();
+				},
+				others.length ? { btn, target: (top) => Math.max(top, topLine()) } : undefined,
+			);
+			dismissHint();
 		});
 		return li;
+	}
+
+	/*
+	 * 中身の先読み（書き手の指摘 2026-12-02: 練習メニューでドリルを開くときに、読み込みに時間がかかるのがいや）。
+	 * メニューを描いたら、メニューの全部のドリルの中身（fragment の HTML）を、上から順に読み込んでおく。
+	 * 最初のドリルは1本だけで読み込み（最初に開かれやすいので、回線を分けない）、終わったら残りを同時に 2 本までで読み込む。
+	 * 開くときに読み込み済みなら、fetch を待たずにすぐ入れる（「読み込み中…」は出ない）。
+	 * 先読みでは HTML の文字列を取っておくだけにし、DOM を作って図を組み立てる（setupCourtAnimations）のは開いたときにする。
+	 * 先に組み立てて隠しておくと、メニューのドリルの数だけ DOM と図が増えて重くなる（図の組み立ては表示中の枠で文字の箱を測るので、
+	 * 隠したままでは組み立てられない）。開いたときに入れて組み立てる時間は、PC で測ると 1 本 40〜80ms、CPU を 4 倍遅くしても 200〜470ms だった
+	 * （先読みのない作りの、回線を待つ時間より短い）。そのうち HTML から DOM を作る時間は 1 割ほどで、残りは図の組み立てなので、
+	 * 先に DOM だけ作っておいても、ほとんど縮まない（2026-12-02 に測った）。
+	 * - メニューの表示を遅らせないよう、メニューを描き終えてから、ブラウザの手が空いたとき（requestIdleCallback）に始め、fetch の優先度を低くする
+	 * - 読む人がまだ読み込んでいないドリルを開いたら、ほかのドリルの先読みを止めて列に戻し、その読み込みが終わるまで先読みを始めない
+	 *   （回線を待っている中身に回す。回線が遅いときでも、開くまでの時間を先読みのない作りより悪くしない）。
+	 *   先読み中のドリルを開いたら、その先読みの終わりを待つ（読み込みを2回しない）
+	 * - 先読みが失敗したドリルは、開いたときに今までどおり読み込み直す
+	 * - 通信量を減らす設定（データセーバー）の端末では先読みしない
+	 */
+	const PREFETCH_PARALLEL = 2;
+	let prefetchQueue: HTMLElement[] = [];
+	/** 先読み中の行と、その読み込みを止めるための AbortController */
+	const prefetching = new Map<HTMLElement, AbortController>();
+	/** 最初の先読みが終わったか（終わるまでは1本だけで読み込む） */
+	let firstPrefetched = false;
+	/** 読む人が開いて、読み込みを待っている行 */
+	const waiting = new Set<HTMLElement>();
+
+	function startPrefetch() {
+		if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+		prefetchQueue = openableRows();
+		if ('requestIdleCallback' in window) requestIdleCallback(pumpPrefetch, { timeout: 1000 });
+		else setTimeout(pumpPrefetch, 200);
+	}
+
+	function pumpPrefetch() {
+		while (prefetching.size < (firstPrefetched ? PREFETCH_PARALLEL : 1) && waiting.size === 0 && prefetchQueue.length) {
+			const li = prefetchQueue.shift()!;
+			const ctl = ctls.get(li);
+			if (!ctl) continue;
+			const ac = new AbortController();
+			prefetching.set(li, ac);
+			void ctl.prefetch(ac.signal).finally(() => {
+				prefetching.delete(li);
+				firstPrefetched = true;
+				pumpPrefetch();
+			});
+		}
+	}
+
+	/** 読む人が待っている行のほかの先読みを止め、列の先頭に戻す（あとで読み込み直す） */
+	function yieldPrefetch() {
+		const stopped = [...prefetching].filter(([li]) => !waiting.has(li));
+		for (const [, ac] of stopped) ac.abort();
+		prefetchQueue.unshift(...stopped.map(([li]) => li));
 	}
 
 	/**
@@ -279,7 +406,13 @@ const tiles = categories
 	 * 前に開ける行がない（一番上のドリル）ときは左を、次に開ける行がない（ゲームの上の最後のドリル、メニューの最後）ときは右を「閉じる」にする。
 	 * ドリルが1本だけなら「閉じる」1つだけにする。
 	 * リンクは下の段に分ける。2つのボタンと同じ段に並べると、幅 400px で窮屈になり押し間違えやすいため。
-	 * リンクを一番下に置くのは、docs/principles.md の「開く中身の一番下の『試合で活かすコツを見る ↗』」に合わせるため
+	 * リンクを一番下に置くのは、docs/principles.md の「開く中身の一番下の『試合で活かすコツを見る ↗』」に合わせるため。
+	 * 印（書き手の指摘 2026-12-02: 次は下、前は上の矢印にしてほしい）: メニューは縦に並び、前のドリルは上、次のドリルは下にあるので、
+	 * 「↑ 前のメニューへ」「↓ 次のメニューへ」にする（前は「‹」「›」だった）。
+	 * 矢印は軸のある「↑」「↓」にし、行の右端の開く印（下向きのシェブロン）と形を分ける。「▼」にすると、その行の中身を開く印と見分けにくい。
+	 * 「閉じる」の印は「▲」から「×」に変えた。同じ左の場所に、ドリルによって「前のメニューへ」と「閉じる」が入るので、
+	 * どちらも上向きの印だと、押す前に見分けにくいため。「×」は、移るのではなく閉じるボタンだと一目で分かる。
+	 * 印は読み上げない（aria-hidden）
 	 */
 	function panelFoot(li: HTMLElement, pageUrl: string): HTMLElement {
 		const rows = openableRows();
@@ -290,20 +423,22 @@ const tiles = categories
 		foot.className = 'menu-panel-foot';
 		const nav = document.createElement('div');
 		nav.className = 'menu-nav';
-		const button = (label: string, cls: string, onClick: () => void) => {
+		const button = (icon: string, label: string, cls: string, onClick: () => void) => {
 			const b = document.createElement('button');
 			b.type = 'button';
 			b.className = `menu-nav-btn ${cls}`;
-			b.textContent = label;
+			b.innerHTML = '<span class="nav-icon" aria-hidden="true"></span><span></span>';
+			b.children[0].textContent = icon;
+			b.children[1].textContent = label;
 			b.addEventListener('click', onClick);
 			nav.append(b);
 		};
 		const close = () => closePanel(li);
-		if (prev) button('‹ 前のメニューへ', 'prev', () => goTo(li, prev));
-		else button('▲ 閉じる', 'close', close);
-		if (next) button('次のメニューへ ›', 'next', () => goTo(li, next));
+		if (prev) button('↑', '前のメニューへ', 'prev', () => goTo(li, prev));
+		else button('×', '閉じる', 'close', close);
+		if (next) button('↓', '次のメニューへ', 'next', () => goTo(li, next));
 		// ドリルが1本だけなら、左の「閉じる」だけにする（「閉じる」を2つ並べない）
-		else if (prev) button('▲ 閉じる', 'close', close);
+		else if (prev) button('×', '閉じる', 'close', close);
 		foot.append(nav);
 		const a = document.createElement('a');
 		a.className = 'menu-open-page';
@@ -314,6 +449,191 @@ const tiles = categories
 		a.textContent = '試合で活かすコツを見る ↗';
 		foot.append(a);
 		return foot;
+	}
+
+	/*
+	 * 開閉のアニメーション（書き手の指摘 2026-12-02: 開閉にアニメーションを付けてほしい。じゃないと、自分がいまどこにいるか見失ってしまう）。
+	 * 決まり:
+	 * - 中身が開くとき・閉じるときは、中身の枠（.menu-panel）の高さを、今の高さから行き先の高さへ ANIM_MS かけて滑らかに変える。
+	 *   行の押下・「前のメニューへ」「次のメニューへ」・「閉じる」の全部で同じ動きにする。
+	 *   開いた行の枠（.open の余白・線・背景）とシェブロンの向きも、CSS の transition で同じ時間で変わる（CSS の --menu-anim）。
+	 * - 時間は 300ms。体育館で片手で見るので、待たされない長さにし、そのあいだに目で行を追える長さにした（250〜350ms の真ん中）。
+	 * - 速さの付け方は動き始めと止まる前をゆっくりにする（sin の形。CSS の cubic-bezier(0.37, 0, 0.63, 1) と同じ）。
+	 *   途中のいちばん速いところでも、平均の 1.6 倍ほどにしかならず、1 フレームで大きく動かない。
+	 * - 目印の行（anchor）があるときは、その行のボタンの画面の上での位置を、毎フレーム測って、始めの位置から行き先の位置へ、
+	 *   同じ速さの付け方で動かす（スクロールで合わせる）。中身が閉じる・開くことで行がずれても、その分をスクロールで打ち消すので、
+	 *   目印の行は跳ばずに滑っていく。前へ・次へでは、今の中身が閉じる・行き先の中身が開く・行き先の行が画面の上へ動く、の3つが同じ時間で一緒に動く。
+	 *   前は、閉じる → 開く → 位置を合わせる を一瞬でしていたので、画面の中身が入れ替わり、どこへ移ったか分からなかった。
+	 * - 読む人がアニメーションの途中で自分でスクロールしたら（指で動かす・ホイール）、スクロールで合わせるのをやめる（読む人の操作と取り合わない）。
+	 * - アニメーションのあいだは、ブラウザがスクロールの位置を自動で合わせる働き（overflow-anchor）を止める。こちらで毎フレーム合わせているので、二重に動かないようにする。
+	 * - 途中でまた押されたら、今のアニメーションをそこで止め、その時点の高さから新しいアニメーションを始める（跳ばない）。
+	 * - prefers-reduced-motion: reduce のときはアニメーションをせず、行き先の状態と位置へ一瞬で移す（前の動きのまま）。
+	 */
+	const ANIM_MS = 300;
+	const HOLD_MS = 150;
+	const MAX_STEP_MS = 25;
+	view.style.setProperty('--menu-anim', `${ANIM_MS}ms`);
+	const ease = (p: number) => (1 - Math.cos(Math.PI * p)) / 2;
+	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	/** 動いているアニメーションの番号。新しいアニメーションを始めると増え、古いアニメーションはそこで止まる */
+	let animToken = 0;
+	let animating = false;
+	let userScrolled = false;
+	addEventListener('wheel', () => (userScrolled = true), { passive: true });
+	addEventListener('touchmove', () => (userScrolled = true), { passive: true });
+
+	/**
+	 * 目印の行。btn の画面の上での位置を、target が返す位置へ動かす。target は動かす前の位置を受け取り、
+	 * 動かさないときは undefined を返す
+	 */
+	type Anchor = { btn: HTMLElement; target: (top: number) => number | undefined };
+
+	const panelOf = (li: HTMLElement) => li.querySelector<HTMLElement>(':scope > .menu-panel');
+
+	/**
+	 * 中身を開いたときの高さ。読み込み中は画面1つ分の高さを仮に持たせる。メニューの終わり近くでも、ページの長さが足りて、
+	 * 行を画面の上まで送れるようにするため（足りないと、読み込みが終わったときに行が上へ跳ぶ）。先読みで読み込み済みなら仮の高さは使わない
+	 */
+	function openHeight(panel: HTMLElement): number {
+		const h = (panel.firstElementChild as HTMLElement).getBoundingClientRect().height;
+		return panel.dataset.state === 'loading' ? Math.max(h, window.innerHeight) : h;
+	}
+
+	/** 行を開いた・閉じた状態にする（印と枠だけ。中身の高さは transition が動かす）。開くときは高さ 0 の枠を出しておく */
+	function setOpen(li: HTMLElement, open: boolean) {
+		const panel = panelOf(li);
+		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
+		if (!panel || !btn) return;
+		btn.setAttribute('aria-expanded', String(open));
+		li.classList.toggle('open', open);
+		if (open && panel.hidden) {
+			panel.style.height = '0px';
+			panel.style.overflow = 'hidden';
+			panel.hidden = false;
+		}
+	}
+
+	/**
+	 * アニメーションの終わりに、行の中身の枠を落ち着かせる。開いた行は高さを決めない（中身が伸び縮みしても付いていく）。
+	 * まだ読み込み中なら、仮の高さのまま残す（読み込みが終わったら settleAfterLoad が中身の高さへ動かす）。
+	 * 閉じた行は隠す。読み込んだ中身は残す（開き直しても読み込み直さない）。
+	 * 中のコート図のアニメーションは、見えなくなると court-anim.ts の IntersectionObserver が止める
+	 */
+	function settle(li: HTMLElement) {
+		const panel = panelOf(li);
+		if (!panel) return;
+		if (li.classList.contains('open')) {
+			if (panel.dataset.state === 'loading') {
+				panel.style.height = `${openHeight(panel)}px`;
+				return;
+			}
+		} else {
+			panel.hidden = true;
+		}
+		panel.style.height = '';
+		panel.style.overflow = '';
+	}
+
+	/**
+	 * change で行を開く・閉じる（setOpen）。そのあと、中身の高さが変わった行を、変わる前の高さから行き先の高さへ動かす。
+	 * anchor があれば、その行を毎フレーム、決まった位置へ滑らせる（上の決まり）
+	 */
+	function transition(change: () => void, anchor?: Anchor): Promise<void> {
+		const rows = openableRows();
+		const before = new Map(rows.map((li) => [li, panelOf(li)!.hidden ? 0 : panelOf(li)!.getBoundingClientRect().height]));
+		const start = anchor?.btn.getBoundingClientRect().top;
+		const end = anchor && start !== undefined ? anchor.target(start) : undefined;
+		const token = ++animToken;
+		change();
+		const tasks = rows.filter((li) => li.classList.contains('open') || before.get(li)! > 0);
+		const align = (to: number) => {
+			const d = anchor!.btn.getBoundingClientRect().top - to;
+			if (Math.abs(d) >= 0.5) window.scrollBy({ top: d, behavior: 'instant' });
+		};
+		if (reducedMotion()) {
+			tasks.forEach(settle);
+			if (end !== undefined) align(end);
+			animating = false;
+			document.documentElement.classList.remove('menu-animating');
+			return Promise.resolve();
+		}
+		// 目印の行の行き先を、スクロールで届く所に収める。メニューの終わり近くでは、中身が閉じるとページが短くなり、行を画面の上まで送れない。
+		// 届かない所を目指すと、途中でブラウザがスクロールを止めて、行の動きが急に変わる。そこで、行き先の高さを一度当てて（描く前なので画面には出ない）、
+		// そのときの行の位置とスクロールの限りから、届く所を求める
+		let goal = end;
+		const y0 = window.scrollY;
+		if (anchor && goal !== undefined) {
+			for (const li of tasks) {
+				const panel = panelOf(li)!;
+				panel.style.overflow = 'hidden';
+				panel.style.height = `${li.classList.contains('open') ? openHeight(panel) : 0}px`;
+			}
+			const docTop = anchor.btn.getBoundingClientRect().top + window.scrollY;
+			const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+			goal = Math.min(Math.max(goal, docTop - maxScroll), docTop);
+		}
+		for (const li of tasks) {
+			const panel = panelOf(li)!;
+			panel.style.overflow = 'hidden';
+			panel.style.height = `${before.get(li)}px`;
+		}
+		// 行き先の高さを当てたときにページが短くなると、ブラウザがスクロールの位置を縮めるので、元に戻す
+		if (window.scrollY !== y0) window.scrollTo({ top: y0, behavior: 'instant' });
+		animating = true;
+		userScrolled = false;
+		document.documentElement.classList.add('menu-animating');
+		// 進み具合はフレームの間の時間（requestAnimationFrame の時刻どうし）を足して決める。最初のフレームは 1/60 秒進める。
+		// ただし 1 フレームで進めるのは MAX_STEP_MS（1/60 秒の 1.5 倍）までにする。中身を入れた直後や図が動き出すときに
+		// フレームが遅れても、その分を一度に進めず（跳ばず）、アニメーションが少し長くなるだけにする
+		// （1 秒に 30 回しか描けない端末では、300ms が 400ms ほどになる）
+		let elapsed = 0;
+		let last: number | undefined;
+		return new Promise((resolve) => {
+			const frame = (now: number) => {
+				if (token !== animToken) return resolve();
+				elapsed += last === undefined ? 1000 / 60 : Math.min(Math.max(0, now - last), MAX_STEP_MS);
+				last = now;
+				const p = Math.min(1, elapsed / ANIM_MS);
+				const e = ease(p);
+				for (const li of tasks) {
+					const panel = panelOf(li)!;
+					const from = before.get(li)!;
+					const to = li.classList.contains('open') ? openHeight(panel) : 0;
+					panel.style.height = `${from + (to - from) * e}px`;
+				}
+				if (start !== undefined && goal !== undefined && !userScrolled) align(start + (goal - start) * e);
+				if (p < 1) {
+					requestAnimationFrame(frame);
+					return;
+				}
+				tasks.forEach(settle);
+				animating = false;
+				// 枠の余白（CSS の transition）は、こちらと 1 フレームほどずれて終わることがある。その残りで目印の行がずれないよう、
+				// 終わったあとも少しのあいだ（HOLD_MS）、目印の行を行き先に留める
+				const holdEnd = now + HOLD_MS;
+				const hold = (t: number) => {
+					if (token !== animToken) return resolve();
+					if (start !== undefined && goal !== undefined && !userScrolled) align(goal);
+					if (t < holdEnd) {
+						requestAnimationFrame(hold);
+						return;
+					}
+					document.documentElement.classList.remove('menu-animating');
+					resolve();
+				};
+				hold(now);
+			};
+			requestAnimationFrame(frame);
+		});
+	}
+
+	/**
+	 * 読み込みが終わった（または失敗した）とき、開いたままの行の枠を、仮の高さから中身の高さへ動かす。
+	 * アニメーションの途中なら何もしない（毎フレーム中身の高さを測り直しているので、そのまま中身の高さへ向かう）
+	 */
+	function settleAfterLoad(li: HTMLElement) {
+		if (animating || !li.classList.contains('open')) return;
+		void transition(() => {});
 	}
 
 	/**
@@ -327,50 +647,35 @@ const tiles = categories
 	}
 
 	/**
-	 * 行のボタンが topLine に来るようにスクロールする。onlyIfAbove のときは、ボタンが topLine より上（ヘッダーの下や画面の外）に隠れているときだけ動かす。
-	 * スクロールは一瞬で動かす（なめらかに動かすと、ページ全体が流れて見えるため。closeOthers と同じ）
-	 */
-	function alignTop(btn: HTMLElement, onlyIfAbove = false) {
-		const d = btn.getBoundingClientRect().top - topLine();
-		if (onlyIfAbove && d >= 0) return;
-		if (Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'instant' });
-	}
-
-	/**
 	 * 「前のメニューへ」「次のメニューへ」: 今の行を閉じ、行き先の行を開き、行き先のドリルの行（ボタン）が画面の上（ヘッダーの下）に来るようにする。
-	 * 閉じる → 開く → 位置を合わせる、を同じ描画の前にまとめてするので、前の中身が閉じて縮んでも、途中の跳んだ位置は画面に出ない。
-	 * 中身はボタンの下に入るので、読み込みが終わって中身が伸びても、ボタンの位置は変わらない。
-	 * ただ、メニューの終わり近くでは、読み込み中（「読み込み中…」の1行だけ）だとページの長さが足りず、行を上まで送れない。
-	 * 送れないまま読み込みが終わると、そこで行が上へ跳ぶ。そこで、読み込むあいだだけ中身に画面1つ分の高さを持たせておく。
-	 * 読み込みが終わったら高さを戻し、そのあいだに読む人がスクロールしていなければ、念のためもう一度合わせる
+	 * 閉じる・開く・行を画面の上へ送る、を同じ ANIM_MS で一緒に動かす（上の「開閉のアニメーション」）。
+	 * 中身はボタンの下に入るので、読み込みが終わって中身が伸びても、ボタンの位置は変わらない
 	 */
-	async function goTo(from: HTMLElement, to: HTMLElement) {
+	function goTo(from: HTMLElement, to: HTMLElement) {
 		const btn = to.querySelector<HTMLButtonElement>(':scope > .menu-drill');
-		const panel = to.querySelector<HTMLElement>(':scope > .menu-panel');
-		if (!btn || !panel) return;
-		const loaded = !!panel.querySelector('.menu-panel-foot');
-		if (!loaded) panel.style.minHeight = '100vh';
-		closeRow(from);
-		openRow(to);
-		alignTop(btn);
+		const ctl = ctls.get(to);
+		if (!btn || !ctl) return;
+		void transition(
+			() => {
+				setOpen(from, false);
+				setOpen(to, true);
+				void ctl.ensure();
+			},
+			{ btn, target: () => topLine() },
+		);
 		// キーボードで操作している人が、開いた行から続けて操作できるよう、行のボタンに移す（スクロールはさせない）
 		btn.focus({ preventScroll: true });
-		if (loaded) return;
-		const y = window.scrollY;
-		await loaders.get(to)?.();
-		panel.style.minHeight = '';
-		if (to.classList.contains('open') && window.scrollY === y) alignTop(btn);
 	}
 
 	/**
-	 * 「閉じる」: 行を閉じる。中身が縮んで行のボタンが画面の上へ隠れたときだけ、ボタンをヘッダーのすぐ下に戻す（見失わないように）。
-	 * ボタンが画面に見えたままなら動かさない（動かすと、かえってどこにいたか分からなくなるため）
+	 * 「閉じる」（行の押下で閉じるときも）: 行を閉じる。行のボタンが画面の上（ヘッダーの下や画面の外）に隠れているときは、
+	 * 中身が縮むのと一緒に、ボタンを画面の上へ滑らせて戻す（縮むあいだも行が画面から消えず、見失わないように）。
+	 * ボタンが画面に見えているなら動かさない（動かすと、かえってどこにいたか分からなくなるため）
 	 */
 	function closePanel(li: HTMLElement) {
 		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
-		closeRow(li);
 		if (!btn) return;
-		alignTop(btn, true);
+		void transition(() => setOpen(li, false), { btn, target: (top) => (top < topLine() ? topLine() : undefined) });
 		btn.focus({ preventScroll: true });
 	}
 
@@ -404,49 +709,6 @@ const tiles = categories
 				}),
 			);
 		}
-	}
-
-	/** 行を開く（中身の読み込みは呼んだ側でする） */
-	function openRow(li: HTMLElement) {
-		const panel = li.querySelector<HTMLElement>(':scope > .menu-panel');
-		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
-		if (!panel || !btn) return;
-		panel.hidden = false;
-		btn.setAttribute('aria-expanded', 'true');
-		li.classList.add('open');
-	}
-
-	/**
-	 * 行を閉じる。中身を隠すだけで、読み込んだ中身は残す（開き直しても読み込み直さない）。
-	 * 中のコート図のアニメーションは、見えなくなると court-anim.ts の IntersectionObserver が止める
-	 */
-	function closeRow(li: HTMLElement) {
-		const panel = li.querySelector<HTMLElement>(':scope > .menu-panel');
-		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
-		if (!panel || !btn) return;
-		panel.hidden = true;
-		btn.setAttribute('aria-expanded', 'false');
-		li.classList.remove('open');
-	}
-
-	/**
-	 * 開くドリルは1つだけにする（書き手の希望 2026-12-02: 開くドリルは一つに制限してほしい）。
-	 * ある行を開くときは、ほかに開いている行を先に閉じる。
-	 * 上の行が閉じて縮むと、タップした行が上へずれて画面の外へ出てしまう。そこで、閉じる前の画面の上での位置を覚えておき、
-	 * 閉じたあとも同じ位置に見えるようスクロールを戻す（指の下に行が残り、目で追い直さなくてよい）。
-	 * ただし、上に固定しているヘッダーの下に隠れるときは、ヘッダーのすぐ下に合わせる。
-	 * スクロールは一瞬で戻す（なめらかに動かすと、ページ全体が流れて見えるため）
-	 */
-	function closeOthers(li: HTMLElement, btn: HTMLElement) {
-		const others = [...view.querySelectorAll<HTMLElement>('.menu-item.open')].filter((o) => o !== li);
-		if (others.length === 0) return;
-		const before = btn.getBoundingClientRect().top;
-		for (const o of others) closeRow(o);
-		// 開いた行は .open で上に 0.5rem の余白が付くので、それも含めて開いたあとの位置で合わせる
-		openRow(li);
-		const after = btn.getBoundingClientRect().top;
-		const target = Math.max(before, topLine());
-		if (Math.abs(after - target) > 1) window.scrollBy({ top: after - target, behavior: 'instant' });
 	}
 
 	/*
@@ -824,9 +1086,21 @@ const tiles = categories
 		color: var(--sl-color-gray-3);
 		font-weight: 600;
 	}
+	/*
+	 * 開閉のアニメーション（スクリプトの transition）の時間と速さの付け方。時間はスクリプトの ANIM_MS が --menu-anim に入れる。
+	 * 閉じた行の上・左・右の線は幅 0 の透明な線にしておく。開いた行の線（.open）へ、幅と色が滑らかに変わるように
+	 * （線の種類が「なし」だと、幅が一瞬で変わる）
+	 */
+	#menu-view {
+		--menu-ease: cubic-bezier(0.37, 0, 0.63, 1);
+	}
 	#menu-view .menu-item {
 		margin: 0;
+		border: 0 solid transparent;
 		border-bottom: 1px solid var(--sl-color-gray-6);
+		transition-property: margin, border-width, border-color, border-radius, background-color;
+		transition-duration: var(--menu-anim, 300ms);
+		transition-timing-function: var(--menu-ease);
 	}
 	#menu-view .menu-item.kind-note {
 		padding: 0.6rem 0.25rem;
@@ -859,11 +1133,14 @@ const tiles = categories
 		padding: 0.7rem 0.25rem;
 		margin: 0;
 		background: none;
-		border: 0;
+		border: 0 solid transparent;
 		color: inherit;
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+		transition-property: padding, border-width, border-color;
+		transition-duration: var(--menu-anim, 300ms);
+		transition-timing-function: var(--menu-ease);
 	}
 	#menu-view .menu-drill .name {
 		flex: 1;
@@ -890,8 +1167,22 @@ const tiles = categories
 		padding-inline: 0.75rem;
 		border-bottom: 1px solid var(--sl-color-gray-5);
 	}
+	/*
+	 * 中身の枠（.menu-panel）は開閉のアニメーションで高さを変えるだけにし、余白は中の .menu-panel-in に付ける
+	 * （枠に余白があると、高さを 0 まで縮められない）。枠の上の余白（本文の要素どうしの間に付く Starlight の余白）も消す。
+	 * 前は、この余白と中身の最初の要素の上の余白が重なって 1 つ分（1rem）になっていた。.menu-panel-in は flow-root にして、
+	 * 中身の最初の要素の上の余白（1rem）を中に収め、開いたときの高さを .menu-panel-in の高さで測れるようにする。見た目の間隔は前と同じ
+	 */
 	#menu-view .menu-panel {
+		margin: 0;
+	}
+	#menu-view .menu-panel-in {
+		display: flow-root;
 		padding: 0 0.75rem 0.5rem;
+	}
+	/* 「読み込み中…」「読み込めませんでした。」の1行だけのときは、中身の最初の要素の上の余白がないので、同じだけ空ける */
+	#menu-view .menu-panel:not([data-state='ready']) > .menu-panel-in {
+		padding-top: 1rem;
 	}
 	/*
 	 * 中身の一番下の欄（スクリプトの panelFoot）。上の段に「前のメニューへ」「次のメニューへ」（端では「閉じる」）、下の段にリンク。
@@ -931,6 +1222,11 @@ const tiles = categories
 	#menu-view .menu-nav-btn.next {
 		text-align: right;
 	}
+	/* 印（↑・↓・×）は文字より少し太くし、文字との間を少し空ける */
+	#menu-view .menu-nav-btn .nav-icon {
+		margin-right: 0.3em;
+		font-weight: 700;
+	}
 	#menu-view .menu-open-page {
 		display: block;
 		width: fit-content;
@@ -952,7 +1248,8 @@ const tiles = categories
 		background: currentColor;
 		-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
 		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
-		transition: transform 0.2s;
+		/* 開閉のアニメーションと同じ時間で回す */
+		transition: transform var(--menu-anim, 300ms) var(--menu-ease);
 	}
 	#menu-view .menu-drill[aria-expanded='true'] .chev {
 		transform: rotate(180deg);
@@ -1025,7 +1322,14 @@ const tiles = categories
 			transform: none;
 		}
 	}
+	/* 開閉のアニメーションのあいだは、ブラウザがスクロールの位置を自動で合わせる働きを止める（スクリプトが毎フレーム合わせる。transition のコメント） */
+	html.menu-animating,
+	html.menu-animating body {
+		overflow-anchor: none;
+	}
 	@media (prefers-reduced-motion: reduce) {
+		#menu-view .menu-item,
+		#menu-view .menu-drill,
 		#menu-view .menu-drill .chev,
 		#menu-view .menu-hint,
 		#menu-view .menu-hint .hint-in {

@@ -829,7 +829,14 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 		const UP = 300;
 		const HOLD = 1300;
 		const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+		// カードが画面に見えている間だけ描き直す（画面の外で毎こま動かし続けない。コードレビューの指摘 2026-12-02）
+		let visible = 0;
+		let running = false;
 		const tick = (now: number) => {
+			if (visible === 0) {
+				running = false;
+				return;
+			}
 			const t = now % PERIOD;
 			const u = t < UP ? t / UP : t < UP + HOLD ? 1 : t < UP * 2 + HOLD ? 1 - (t - UP - HOLD) / UP : 0;
 			for (const c of cards) {
@@ -838,7 +845,21 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 			}
 			requestAnimationFrame(tick);
 		};
-		if (cards.length) requestAnimationFrame(tick);
+		if (cards.length) {
+			const seen = new Set<Element>();
+			const io = new IntersectionObserver((entries) => {
+				for (const e of entries) {
+					if (e.isIntersecting) seen.add(e.target);
+					else seen.delete(e.target);
+				}
+				visible = seen.size;
+				if (visible > 0 && !running) {
+					running = true;
+					requestAnimationFrame(tick);
+				}
+			});
+			document.querySelectorAll('[data-judge-card]').forEach((el) => io.observe(el));
+		}
 	}
 </script>
 

@@ -155,3 +155,25 @@
 	border-color: var(--sl-color-accent);
 	color: var(--sl-color-black);
 }
+
+/*
+ * 左のサイドバーを閉じたとき（html の data-sidebar-closed。src/components/Sidebar.astro のボタンで切り替える）。
+ * 画面の幅が 50rem 以上でサイドバーが出るページだけ。50rem 未満は Starlight のメニューのまま変えない。
+ * - サイドバーの幅をボタンだけの細い帯（3rem）にする。本文の左の余白とヘッダーの並びも、この幅から決まる。
+ * - 本文の幅の上限をサイドバーのないページと同じ 67.5rem（1080px）に広げる。開いているときは Starlight の既定（45rem）のまま。
+ * - 帯ではボタンの行のほかを隠し、スクロールバーの場所も取らない。
+ * コートの図は本文の幅に合わせて CSS で縮むので、開け閉めすると新しい幅で描き直される（court.css）
+ */
+@media screen and (min-width: 50rem) {
+	:root[data-has-sidebar][data-sidebar-closed] {
+		--sl-sidebar-width: 3rem;
+		--sl-content-width: 67.5rem;
+	}
+	:root[data-sidebar-closed] .sidebar-pane {
+		overflow: hidden;
+		scrollbar-gutter: auto;
+	}
+	:root[data-sidebar-closed] .sidebar-content > :not(.sidebar-toggle-row) {
+		display: none;
+	}
+}

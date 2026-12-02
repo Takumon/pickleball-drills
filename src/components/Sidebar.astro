@@ -1,0 +1,118 @@
+---
+/**
+ * Starlight の Sidebar を差し替え、元の中身（ドリルの一覧など）の上に、サイドバーを閉じる・開くボタンを足す。
+ * タブレットでは、サイドバーが横幅の2割ほどを取って図や文が見づらい。閉じれば本文が幅いっぱいに広がり、
+ * 開けば他のドリルへ移りやすい（書き手の希望 2026-12-02）。
+ * - ボタンは画面の幅が 50rem 以上のときだけ出す。50rem 未満は Starlight のメニューのボタンのまま。
+ * - ボタンはサイドバーの左上に置き、開いていても閉じていても同じ所にある。サイドバーを下へスクロールしても上に残る。
+ * - 閉じると、左端にボタンだけの細い帯が残る（custom.css）。
+ * - 開くか閉じるかの決め方と残し方は src/scripts/sidebar-state.ts。最初の形は Head.astro が描く前に決める。
+ */
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+
+const label = { close: 'サイドバーを閉じる', open: 'サイドバーを開く' };
+---
+
+<div class="sidebar-toggle-row">
+	<button
+		type="button"
+		class="sidebar-toggle"
+		aria-controls="starlight__sidebar"
+		aria-expanded="true"
+		aria-label={label.close}
+		title={label.close}
+		data-label-close={label.close}
+		data-label-open={label.open}
+	>
+		<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+			<rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+			<path d="M9 4v16"></path>
+			<path class="chevron-close" d="M15.5 9.5 13 12l2.5 2.5"></path>
+			<path class="chevron-open" d="M13.5 9.5 16 12l-2.5 2.5"></path>
+		</svg>
+	</button>
+</div>
+<Default />
+
+<script>
+	import { SIDEBAR_CLOSED_ATTR, SIDEBAR_KEY } from '../scripts/sidebar-state';
+
+	const root = document.documentElement;
+	const button = document.querySelector<HTMLButtonElement>('.sidebar-toggle');
+
+	/** ボタンの状態（aria-expanded・ラベル）を html の属性に合わせる */
+	const sync = () => {
+		if (!button) return;
+		const closed = root.hasAttribute(SIDEBAR_CLOSED_ATTR);
+		const label = (closed ? button.dataset.labelOpen : button.dataset.labelClose) ?? '';
+		button.setAttribute('aria-expanded', String(!closed));
+		button.setAttribute('aria-label', label);
+		button.title = label;
+	};
+	sync();
+
+	button?.addEventListener('click', () => {
+		const closed = !root.hasAttribute(SIDEBAR_CLOSED_ATTR);
+		root.toggleAttribute(SIDEBAR_CLOSED_ATTR, closed);
+		try {
+			localStorage.setItem(SIDEBAR_KEY, closed ? 'closed' : 'open');
+		} catch {}
+		sync();
+	});
+</script>
+
+<style>
+	/* スマホの幅（50rem 未満）のメニューの中には出さない */
+	.sidebar-toggle-row {
+		display: none;
+	}
+	@media (min-width: 50rem) {
+		/*
+		 * サイドバーの上端に貼りつく行。.sidebar-content の上と左右の余白の分だけ外へ広げ、背景をサイドバーと同じにして、
+		 * スクロールした一覧が下をくぐっても見えないようにする。ボタンの左の余白は閉じたときの帯と同じにして、開いても閉じてもボタンが同じ所に来るようにする
+		 */
+		.sidebar-toggle-row {
+			display: flex;
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			margin: -1rem calc(-1 * var(--sl-sidebar-pad-x)) -0.5rem;
+			padding: 0.375rem;
+			background-color: var(--sl-color-bg-sidebar);
+		}
+	}
+	.sidebar-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		padding: 0.4rem;
+		/* 枠はサイドバーの区切り線と同じ薄い色。ボタンだと分かるが目立たない */
+		border: 1px solid var(--sl-color-hairline-light);
+		border-radius: 0.5rem;
+		background: none;
+		color: var(--sl-color-gray-3);
+		cursor: pointer;
+	}
+	.sidebar-toggle:hover {
+		background-color: var(--sl-color-hairline-light);
+		color: var(--sl-color-white);
+	}
+	.sidebar-toggle:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 1px;
+	}
+	.sidebar-toggle svg {
+		width: 100%;
+		height: 100%;
+	}
+	/* 開いているときは左向き（閉じる）、閉じているときは右向き（開く）の矢印 */
+	.chevron-open,
+	:global(:root[data-sidebar-closed]) .chevron-close {
+		display: none;
+	}
+	:global(:root[data-sidebar-closed]) .chevron-open {
+		display: inline;
+	}
+</style>

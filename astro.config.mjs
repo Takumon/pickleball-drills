@@ -60,6 +60,9 @@ export default defineConfig({
 				MarkdownContent: './src/components/MarkdownContent.astro',
 				// 元の中身の下に、ライセンスの短い表記を足す（全部のページ）
 				Footer: './src/components/Footer.astro',
+				// 幅 50rem 以上で、左のサイドバーを閉じる・開くボタンを足す（Sidebar）。閉じておくかは描く前に head で決める（Head。書き手の希望 2026-12-02）
+				Sidebar: './src/components/Sidebar.astro',
+				Head: './src/components/Head.astro',
 			},
 			sidebar: [
 				{ label: 'ドリル一覧', slug: 'drills' },

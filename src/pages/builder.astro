@@ -199,6 +199,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder .catalog-list .rally-tag {
 		font-size: 0.8em;
 		color: var(--sl-color-gray-3);
+		/* 名前が長くても「ラ／リー」と割れないようにし、名前のほうを折り返す */
+		white-space: nowrap;
 	}
 	.builder .catalog-list .title {
 		flex: 1;
@@ -358,6 +360,78 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder .notice {
 		color: var(--ok);
 		font-size: 0.9rem;
+	}
+	/*
+	 * 出方（文字の形と色は変えず、出方だけを少し可愛くする。図の表示と同じ方針。docs/diagrams.md）。
+	 * 時間と動きの形は、図の表示（styles/court.css の「表示の出方」）に合わせる。図は SVG の単位で動かすので、動く幅だけ画面の px に直す。
+	 * - 足した行: 図の「〇 の勝ち」（label-pop 0.5s）のようにポンと弾む。行は横に長いので、大きさの変わり方は小さくする。
+	 * - 知らせ（「コピーしました」など）: 図の「得点」（label-rise 0.35s）のようにふわっと上がって小さくはねる。
+	 * - 消える行と知らせ: 図の表示の消え方（0.2s ease-in）と同じく、少し上へ浮きながら薄くなる。行は消え終わってから詰める（Builder.tsx の LEAVE_MS）。
+	 */
+	.builder .row.pop:not(.dragging) {
+		animation: builder-row-pop 0.5s ease-out both;
+	}
+	.builder .row.leaving {
+		pointer-events: none;
+		animation: builder-leave 0.2s ease-in both;
+	}
+	.builder .notice {
+		display: inline-block;
+		animation: builder-notice-rise 0.35s ease-out both;
+	}
+	.builder .notice.leaving {
+		animation: builder-leave 0.2s ease-in both;
+	}
+	@keyframes builder-row-pop {
+		0% {
+			opacity: 0;
+			transform: scale(0.94);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1.015);
+		}
+		75% {
+			transform: scale(0.997);
+		}
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes builder-notice-rise {
+		0% {
+			opacity: 0;
+			transform: translateY(8px) scale(0.8);
+		}
+		55% {
+			opacity: 1;
+			transform: translateY(-2.5px) scale(1.08);
+		}
+		78% {
+			transform: translateY(0.5px) scale(0.98);
+		}
+		100% {
+			transform: none;
+		}
+	}
+	@keyframes builder-leave {
+		0% {
+			opacity: 1;
+			transform: none;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-6px);
+		}
+	}
+	/* 「視差効果を減らす」設定では動かさない（行はすぐ消す。Builder.tsx の reduceMotion） */
+	@media (prefers-reduced-motion: reduce) {
+		.builder .row.pop,
+		.builder .row.leaving,
+		.builder .notice,
+		.builder .notice.leaving {
+			animation: none;
+		}
 	}
 	.builder .import {
 		margin-top: 20px;

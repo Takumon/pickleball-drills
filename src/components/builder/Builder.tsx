@@ -40,6 +40,9 @@ const loadWidths = (): Widths => {
 	}
 	return { cat: COL.cat.def, prev: COL.prev.def };
 };
+/** 行と知らせが消えるのにかける時間（builder.astro の .row.leaving・.notice.leaving の 0.2s と合わせる。図の表示の消え方と同じ） */
+const LEAVE_MS = 200;
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let nextUid = 1;
 const withUid = (it: MenuItem): Row => ({ ...it, uid: nextUid++ });
 const toMenu = (s: State): Menu => ({
@@ -126,7 +129,13 @@ export default function Builder({ base }: { base: string }) {
 	/** 人数の絞り込み（'' = すべて。カテゴリの絞り込みと一緒に使う） */
 	const [people, setPeople] = useState('');
 	const [query, setQuery] = useState('');
-	const [notice, setNotice] = useState('');
+	/** 知らせ。key は同じ文を続けて出しても出方を初めから動かすため、leaving は消えかけ（上へ浮いて薄くなる） */
+	const [notice, setNotice] = useState<{ msg: string; key: number; leaving: boolean } | null>(null);
+	const noticeTimers = useRef<number[]>([]);
+	/** 足したばかりで弾ませる行（足したその1行だけ。URL や保存から読み込んだ行は弾ませない） */
+	const [popUid, setPopUid] = useState<number | null>(null);
+	/** 消している途中の行（上へ浮いて薄くなり、消え終わってから行を詰める） */
+	const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
 	const [importText, setImportText] = useState('');
 	const [confirmClear, setConfirmClear] = useState(false);
 	// 並べ替え: 行の「≡」を指やマウスで押さえて上下に動かす（Pointer Events。スマホの指でも動く）
@@ -179,15 +188,41 @@ export default function Builder({ base }: { base: string }) {
 		}
 	}, [query$]);
 
+	// 知らせ（「コピーしました」など）は、図の「得点」のようにふわっと上がって出て、少し上へ浮いて消える（builder.astro の .notice）
 	const flash = (msg: string) => {
-		setNotice(msg);
-		window.setTimeout(() => setNotice(''), 2500);
+		noticeTimers.current.forEach((t) => window.clearTimeout(t));
+		setNotice((n) => ({ msg, key: (n?.key ?? 0) + 1, leaving: false }));
+		noticeTimers.current = [
+			window.setTimeout(() => setNotice((n) => n && { ...n, leaving: true }), 2500),
+			window.setTimeout(() => setNotice(null), 2500 + LEAVE_MS),
+		];
 	};
 	const update = (fn: (rows: Row[]) => Row[]) => setState((s) => ({ ...s, rows: fn(s.rows) }));
-	const add = (it: MenuItem) => update((rows) => [...rows, withUid(it)]);
+	const add = (it: MenuItem) => {
+		const row = withUid(it);
+		setPopUid(row.uid);
+		update((rows) => [...rows, row]);
+	};
 	const patch = (uid: number, p: Partial<MenuItem>) =>
 		update((rows) => rows.map((r) => (r.uid === uid ? ({ ...r, ...p } as Row) : r)));
-	const remove = (uid: number) => update((rows) => rows.filter((r) => r.uid !== uid));
+	/** 行を消す。図の表示の消え方と同じく、少し上へ浮きながら薄くなり、消え終わってから行を詰める（視差効果を減らす設定ではすぐ消す） */
+	const removeRows = (uids: number[], then?: () => void) => {
+		const drop = () => {
+			update((rows) => rows.filter((r) => !uids.includes(r.uid)));
+			setLeaving((l) => {
+				const next = new Set(l);
+				uids.forEach((u) => next.delete(u));
+				return next;
+			});
+			then?.();
+		};
+		if (reduceMotion()) return drop();
+		setLeaving((l) => new Set([...l, ...uids]));
+		window.setTimeout(drop, LEAVE_MS);
+	};
+	const remove = (uid: number) => {
+		if (!leaving.has(uid)) removeRows([uid]);
+	};
 	const move = (from: number, to: number) =>
 		update((rows) => {
 			if (to < 0 || to >= rows.length || from === to) return rows;
@@ -352,7 +387,13 @@ export default function Builder({ base }: { base: string }) {
 							</button>
 							<span class="title">
 								{d.title}
-								{d.rally && <span class="rally-tag"> {d.rally}</span>}
+								{/* 印（ラリー・ラリーなし）は割らず、名前だけを折り返す。空白は印の外に置き、印の前で折り返せるようにする */}
+								{d.rally && (
+									<>
+										{' '}
+										<span class="rally-tag">{d.rally}</span>
+									</>
+								)}
 								{/* 派生形があるドリルは、派生形を選んで足せる */}
 								{d.variants.length > 0 && (
 									<span class="variant-adds">
@@ -416,8 +457,13 @@ export default function Builder({ base }: { base: string }) {
 					{state.rows.map((r, i) => (
 						<li
 							key={r.uid}
-							class={`row kind-${r.kind}${drag?.from === i ? ' dragging' : ''}${dropMark(i)}`}
+							class={`row kind-${r.kind}${drag?.from === i ? ' dragging' : ''}${dropMark(i)}${
+								popUid === r.uid ? ' pop' : ''
+							}${leaving.has(r.uid) ? ' leaving' : ''}`}
 							style={drag?.from === i ? { transform: `translateY(${drag.dy}px)` } : undefined}
+							onAnimationEnd={(e) => {
+								if (e.target === e.currentTarget && popUid === r.uid) setPopUid(null);
+							}}
 						>
 							<span
 								class="handle"
@@ -470,14 +516,23 @@ export default function Builder({ base }: { base: string }) {
 								window.setTimeout(() => setConfirmClear(false), 3000);
 								return;
 							}
-							setState({ theme: '', rows: [] });
 							setConfirmClear(false);
-							flash('消しました');
+							removeRows(
+								state.rows.map((r) => r.uid),
+								() => {
+									setState({ theme: '', rows: [] });
+									flash('消しました');
+								},
+							);
 						}}
 					>
 						{confirmClear ? 'もう一度押すと全部消す' : '全部消す'}
 					</button>
-					{notice && <span class="notice">{notice}</span>}
+					{notice && (
+						<span key={notice.key} class={`notice${notice.leaving ? ' leaving' : ''}`} role="status">
+							{notice.msg}
+						</span>
+					)}
 				</div>
 
 				<details class="import">

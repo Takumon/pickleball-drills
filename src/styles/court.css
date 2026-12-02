@@ -863,6 +863,14 @@
 	margin-top: 0.25rem;
 }
 
+/*
+ * 共有のプレビュー画像（止まった1枚の図。Court.astro の still で .og-still が付く）で、図の下に説明の文があるときは、図の高さを
+ * 説明の文（2行まで）の分だけ低くし、図のタイルからはみ出さないようにする（2026-12-02。rtn002: 柵の後ろの判定役と説明の文で、図の上下が切れていた。
+ * gam002 など説明の文のある縦長の図も同じだった）。図のタイルの中の高さは約518px（src/pages/og/[id].astro）
+ */
+.court.og-still:has(> figcaption) svg.court-svg {
+	max-height: 462px;
+}
 /* 共有のプレビュー画像（止まった1枚の図）は、人を 1.5 倍で描く（Court.astro の FIG と合わせる） */
 .court.still .player text {
 	font-size: 1.5px;

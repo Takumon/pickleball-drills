@@ -222,7 +222,10 @@ export interface SideFigureInput {
 	/** 図の座標: 地面の線の x と、高さ 1ft あたりの長さ */
 	x0: number;
 	k: number;
-	/** 人の立つ奥行き（図の y）と、ネットの向き（+1 か -1） */
+	/**
+	 * 人の立つ奥行き（図の y）と、人の前の向き（図の +y が前なら +1、-y なら -1。名前は toNet だが、ふつうはネットの向き）。
+	 * 上から見た図で向き（facing）を書いた人は、その向き（sideToNet。書き手と決めた 2026-12-02。drv002: 手前のコートでベースライン側を向く球出し役）
+	 */
 	y: number;
 	toNet: number;
 	/** この手で打つ球の飛び出す向き（度。前へ水平が 0、上が +）。分かるときだけ。面の向きをこれに合わせる */
@@ -326,6 +329,13 @@ function smoothClosed(q: [number, number][]): string {
 	}
 	return `${d} Z`;
 }
+
+/**
+ * 横から見た図の人の前の向き（SideFigureInput の toNet）: 上から見た図の向き（facing。人の facing を書かなければ、ネットの側）に合わせる
+ * （書き手と決めた 2026-12-02。drv002: 手前のコートで facing: down の球出し役は、ネットに背を向けてベースライン側の人へ投げる）。
+ * facing: down は図の +y（下）が前、up は -y（上）が前。CourtFrame.astro と Court.astro で同じものを使う
+ */
+export const sideToNet = (p: { y: number; facing?: string }) => ((p.facing ?? (p.y < COURT.net ? 'down' : 'up')) === 'down' ? 1 : -1);
 
 export function sideFigure(o: SideFigureInput): SideFigure {
 	const { x0, k, y, toNet, hitH, faceY } = o;
@@ -443,9 +453,11 @@ export function sideFigure(o: SideFigureInput): SideFigure {
 	// ボレー（弾む前に打つ打ち方）は、キッチンラインの後ろに立つ人が体を前に置いても、つま先がキッチンラインを越えない
 	// （書き手の指摘: パンチボレーでキッチンラインを越えて見えた。ボレーはキッチンの外から打つ決まり。弾んだ球はキッチンに入って打ってよい）。
 	// minBack: 体を後ろに置く量の下限（負 = 前）
-	const kitchenLine = COURT.net - o.toNet * COURT.kitchen;
-	const behind = (kitchenLine - o.y) * o.toNet;
-	const minBack = o.shot && VOLLEYS.has(o.shot) && behind >= 0 ? -Math.max(0, behind - 0.81 * LEN.footLength * H) : -Infinity;
+	// ネットに背を向けた人（sideToNet が位置で決まる向きと逆）は、前へ寄ってもキッチンラインへは近づかないので、この決まりを使わない
+	const netward = o.y < COURT.net ? 1 : -1;
+	const kitchenLine = COURT.net - netward * COURT.kitchen;
+	const behind = (kitchenLine - o.y) * netward;
+	const minBack = o.shot && VOLLEYS.has(o.shot) && behind >= 0 && o.toNet === netward ? -Math.max(0, behind - 0.81 * LEN.footLength * H) : -Infinity;
 	// 体の前後の位置を決めて渡したとき（bodyBack）は、その位置のまま腕で球へ届かせる（体を前後に寄せない）
 	const fixedBack = !o.angles && o.bodyBack !== undefined;
 	let r = solve(fixedBack ? o.bodyBack! : Math.max(stance.reach, minBack));

@@ -38,7 +38,7 @@ import {
 } from '../config/court';
 import CourtFrame from './CourtFrame.astro';
 import { launchOf, naturalBodyBack } from '../lib/side-render';
-import { holdsShotStance } from '../lib/side-figure';
+import { holdsShotStance, sideToNet } from '../lib/side-figure';
 import '../styles/court.css';
 
 interface Props {
@@ -1071,7 +1071,7 @@ for (const id of new Set(paddleAt.flatMap((m) => [...m.keys()]))) {
 	// 平均すると片方の腕が球に届かないので、平均しない（手ごとの位置に置く。書き手と決めた 2026-12-01。4th008 の「自由」）
 	if ([...SPLIT_BACK_SHOTS].some((t) => (['fh', 'bh'] as const).every((h) => figs.some((f) => f.sideType === t && f.paddle === h)))) continue;
 	const backs = figs.map((f) =>
-		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: f.y < COURT.net ? 1 : -1, hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
+		naturalBodyBack({ x0: 0, k: SIDE.unitPerFt, y: f.y, toNet: sideToNet(f), hitH: f.sideH ?? 4, shot: f.sideType, hand: f.paddle, faceY: (f.hand[1] + f.tip[1]) / 2 }, f),
 	);
 	const back = Math.round((backs.reduce((a, b) => a + b, 0) / backs.length) * 1000) / 1000;
 	for (const f of figs) f.sideBack = back;
@@ -1194,11 +1194,14 @@ for (const pn of panels) {
 		const cands = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => ({ ...c, pt: [clampX(c.pt[0], half), c.pt[1]] as Point }));
 		l.labelCands = cands;
 		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(c.pt[0], c.pt[1], half) })));
+		// 線の上のどこに置いても、名前の箱が人の丸（動いた先も）にかかるとき（短い線に長い名前など）も、上下にずらした所を試す
+		// （書き手の指摘 2026-12-02。drv002 の「手投げ（フォア側）」が、動いた先の B にかかっていた）。コーン・柵との重なりは増やさない
+		const onBody = !boxClearOfBodies(best.pt[0], best.pt[1], half, bodies);
 		const nudged =
-			best.area > 0
+			best.area > 0 || onBody
 				? nudgeOffCones(cands, l.labelOn ?? [], half, bodies, (x, y) => placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < labelH))
 				: undefined;
-		l.mid = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : best.pt;
+		l.mid = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : best.pt;
 		placed.push({ x: l.mid[0], y: l.mid[1], half });
 	}
 }
@@ -1276,15 +1279,17 @@ if (stillPanel) {
 			return { rank: c.rank, area: coneOverlap(x, y, half), x, y };
 		});
 		const best = pickLabel(opts);
-		const nudged = best.area > 0 ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
-		const [x, y] = nudged && nudged.area < best.area - 1e-9 ? [nudged.x, nudged.y] : [best.x, best.y];
+		// 名前の箱が人の丸にかかるときも、上下にずらした所を試す（ページの図と同じ決まり）
+		const onBody = !boxClearOfBodies(best.x, best.y, half, bodies);
+		const nudged = best.area > 0 || onBody ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
+		const [x, y] = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : [best.x, best.y];
 		l.mid = [x, y];
 		placed.push({ x, y, half });
 	}
 }
 ---
 
-<figure class:list={['court', { multi, still: stillClass }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
+<figure class:list={['court', { multi, still: stillClass, 'og-still': still }]} style={`--cols: ${Math.min(panels.length, 4)}`}>
 	{
 		multi && (
 			<div

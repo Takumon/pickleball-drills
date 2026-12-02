@@ -5,7 +5,7 @@
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
 import { CONE, COURT, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
-import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure } from '../lib/side-figure';
+import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure, sideToNet } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, judgeFigure, launchOf, sideKeyPose } from '../lib/side-render';
 
@@ -759,7 +759,8 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						x0: side.x0,
 						k: side.k,
 						y: p.y,
-						toNet: p.y < COURT.net ? 1 : -1,
+						// 人の前の向き: 上から見た図の向き（facing）に合わせる（lib/side-figure.ts の sideToNet）
+						toNet: sideToNet(p),
 						hitH: p.sideH ?? 4,
 						shot: p.sideType,
 						hand: p.paddle,
@@ -796,7 +797,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					const [ax1, ay1, ax2, ay2] = fig.upperArm;
 					// 両手でパドルを持つ人の左腕（lib/arm-shape.ts の leftArm。アニメーションでは syncArm が毎コマ描き直す）。
 					// 左肩は右肩より約10cm 後ろに見える（上体を左へひねるため。LEFT_SHOULDER_BACK_FT）
-					const shift2: Point = [0, -(p.y < COURT.net ? 1 : -1) * LEFT_SHOULDER_BACK_FT * side.k];
+					const shift2: Point = [0, -sideToNet(p) * LEFT_SHOULDER_BACK_FT * side.k];
 					const arm2 = p.twoHand === undefined ? undefined : leftArm([ax1, ay1], [ax2, ay2], [fig.forearm[2], fig.forearm[3]], [fig.grip[2], fig.grip[3]], shift2);
 					const [fx1, fy1, fx2, fy2] = fig.forearm;
 					const [nx1, ny1, nx2, ny2] = fig.neck;

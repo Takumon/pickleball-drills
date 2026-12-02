@@ -575,9 +575,17 @@ const serviceOf = (url: string) => {
 	.compact .vs-tabs {
 		display: none;
 	}
-	/* 上の印を出さない分、行の区切りの線と図のあいだに、印があったときと同じくらいの余白を空ける */
+	/*
+	 * 行の区切りの線と図（手のバー）のあいだは詰める。前は、上の印があったときと同じくらいの余白（0.6rem）に、図の上の余白（1rem）と
+	 * 手のバーの押せる高さ（バーの上の約 1rem）が重なり、ドリル名と図が約 58px 離れて見えた（書き手の指摘 2026-12-02）。
+	 * 手のバーの押せる高さはそのままにし、ほかの余白は 0.5rem だけ残す（バーの線まで約 24px）
+	 */
 	.drill.compact {
-		padding-top: 0.6rem;
+		margin-top: 0;
+		padding-top: 0.5rem;
+	}
+	.compact > .field:first-child :global(figure.court) {
+		margin-top: 0;
 	}
 	/* 見出しの上の余白を少しだけ詰める（大きさはドリルのページと同じ） */
 	.compact .field h3 {

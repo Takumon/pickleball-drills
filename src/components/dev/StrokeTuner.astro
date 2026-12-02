@@ -29,25 +29,28 @@
 </div>
 <script>
 			const first = 'フリック（バック）';
-			const view = document.getElementById('view');
-			const sel = document.getElementById('card');
-			const box = document.getElementById('controls');
-			const out = document.getElementById('out');
-			const note = document.getElementById('note');
-			const nums = (s) => (s ? s.split(',').map(Number) : undefined);
+			const view = document.getElementById('view') as HTMLIFrameElement;
+			const sel = document.getElementById('card') as HTMLSelectElement;
+			const box = document.getElementById('controls')!;
+			const out = document.getElementById('out') as HTMLTextAreaElement;
+			const note = document.getElementById('note')!;
+			const nums = (s?: string) => (s ? s.split(',').map(Number) : undefined);
+			/** カード1枚の振りの値（図の見方のページの data-* から読む） */
+			type Card = { swing: number[]; lateral?: number[]; elbowBend: number[]; gripFront: number[]; keyposes: boolean };
+			type NumKey = 'swing' | 'lateral' | 'elbowBend' | 'gripFront';
 			// 図の見方のページから、カードの名前と今の値を読む
-			const cards = {};
-			const orig = {};
+			const cards: Record<string, Card> = {};
+			const orig: Record<string, Card> = {};
 			let cur = '';
-			const r2 = (v) => Math.round(v * 100) / 100;
+			const r2 = (v: number) => Math.round(v * 100) / 100;
 			const url = () => `/pickleball-drills/legend/?tune=${encodeURIComponent(JSON.stringify({ [cur]: cards[cur] }))}`;
-			let timer = 0;
+			let timer: ReturnType<typeof setTimeout> | undefined;
 			const reload = () => {
 				clearTimeout(timer);
 				timer = setTimeout(() => (view.src = url()), 250);
 			};
-			const defsFor = (c) => {
-				const d = [
+			const defsFor = (c: Card) => {
+				const d: { g: string; items: [NumKey, number, string, number, number, number][] }[] = [
 					{ g: '振りかぶり（構え）の手（打つ所からのずれ）', items: [['swing', 0, '上下（ft。マイナスで下）', -3, 3, 0.05], ['swing', 1, '前後（ft。マイナスで後ろ）', -3, 3, 0.05]] },
 					{ g: '振り終わりの手（打つ所からのずれ）', items: [['swing', 2, '上下（ft）', -4, 4, 0.05], ['swing', 3, '前後（ft）', -3, 4, 0.05]] },
 				];
@@ -84,13 +87,13 @@
 					fs.innerHTML = `<legend>${d.g}</legend>`;
 					for (const [key, i, label, min, max, step] of d.items) {
 						const l = document.createElement('label');
-						const v = c[key][i];
+						const v = c[key]![i];
 						l.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}"><output>${r2(v)}</output>`;
-						const inp = l.querySelector('input');
-						const o = l.querySelector('output');
+						const inp = l.querySelector('input')!;
+						const o = l.querySelector('output')!;
 						inp.addEventListener('input', () => {
-							c[key][i] = Number(inp.value);
-							o.textContent = r2(Number(inp.value));
+							c[key]![i] = Number(inp.value);
+							o.textContent = String(r2(Number(inp.value)));
 							show();
 							reload();
 						});
@@ -99,7 +102,7 @@
 					box.append(fs);
 				}
 			};
-			const choose = (name) => {
+			const choose = (name: string) => {
 				cur = name;
 				sel.value = name;
 				history.replaceState(null, '', `?card=${encodeURIComponent(name)}`);
@@ -108,8 +111,8 @@
 				view.src = url();
 			};
 			sel.addEventListener('change', () => choose(sel.value));
-			document.getElementById('copy').addEventListener('click', () => navigator.clipboard?.writeText(out.value));
-			document.getElementById('reset').addEventListener('click', () => {
+			document.getElementById('copy')!.addEventListener('click', () => navigator.clipboard?.writeText(out.value));
+			document.getElementById('reset')!.addEventListener('click', () => {
 				cards[cur] = JSON.parse(JSON.stringify(orig[cur]));
 				build();
 				show();
@@ -117,22 +120,22 @@
 			});
 			// 再生の速さ: 図（iframe）の window.__legendSpeed を書きかえる
 			let speed = 1;
-			const speedIn = document.getElementById('speed');
-			const speedOut = document.getElementById('speedOut');
-			const setSpeed = (v) => {
+			const speedIn = document.getElementById('speed') as HTMLInputElement;
+			const speedOut = document.getElementById('speedOut')!;
+			const setSpeed = (v: number) => {
 				speed = v;
 				speedIn.value = String(v);
 				speedOut.textContent = String(v);
-				try { view.contentWindow.__legendSpeed = v; } catch {}
+				try { (view.contentWindow as (Window & { __legendSpeed?: number }) | null)!.__legendSpeed = v; } catch {}
 			};
 			speedIn.addEventListener('input', () => setSpeed(Number(speedIn.value)));
-			document.querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.sp))));
+			document.querySelectorAll<HTMLElement>('[data-sp]').forEach((b) => b.addEventListener('click', () => setSpeed(Number(b.dataset.sp))));
 			view.addEventListener('load', () => setSpeed(speed));
 			fetch('/pickleball-drills/legend/')
 				.then((r) => r.text())
 				.then((html) => {
 					const doc = new DOMParser().parseFromString(html, 'text/html');
-					for (const card of doc.querySelectorAll('[data-stroke]')) {
+					for (const card of doc.querySelectorAll<HTMLElement>('[data-stroke]')) {
 						const name = card.querySelector('figcaption b')?.textContent ?? '';
 						if (!name || cards[name]) continue;
 						const lat = nums(card.dataset.lateral);

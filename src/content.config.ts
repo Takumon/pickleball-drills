@@ -283,6 +283,8 @@ const diagram = z.object({
 	}
 	// 基本の位置と受けるときの位置（sidestep）の行き来を、打つ順から動き（move）として足す
 	const shots = [...base];
+	// ここで足す動き（move）は、zod を通らないので win などの既定値が入らない（ないのは false と同じに読む）。型は shots の要素にそろえる
+	type AddedShot = (typeof shots)[number];
 	const hits = base.filter((s) => s.type !== 'move').sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
 	for (const p of d.players) {
 		if (!p.sidestep) continue;
@@ -300,10 +302,10 @@ const diagram = z.object({
 		const base = p.at ?? ([p.x ?? 0, p.y ?? 0] as [number, number]);
 		for (const s of hits) {
 			if (s.to === p.id && !atSide) {
-				shots.push({ from: p.id, to: p.sidestep, type: 'move', n: s.n, feed: false, afterBounce: false, fall: false });
+				shots.push({ from: p.id, to: p.sidestep, type: 'move', n: s.n, feed: false, afterBounce: false, fall: false } as AddedShot);
 				atSide = true;
 			} else if (s.from === p.id && atSide) {
-				shots.push({ from: p.id, to: base, type: 'move', n: s.n, feed: false, afterBounce: false, fall: false });
+				shots.push({ from: p.id, to: base, type: 'move', n: s.n, feed: false, afterBounce: false, fall: false } as AddedShot);
 				atSide = false;
 			}
 		}
@@ -402,7 +404,7 @@ const diagram = z.object({
 					targets.push([p.id, target]);
 				}
 				for (const [id, target] of targets) {
-					added.push({ from: id, to: target, type: 'move', n, feed: false, afterBounce: false, fall: false });
+					added.push({ from: id, to: target, type: 'move', n, feed: false, afterBounce: false, fall: false } as AddedShot);
 					after.set(id, target);
 				}
 				// 基本の位置を、この手のデータの move で更新する

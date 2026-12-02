@@ -15,6 +15,7 @@ import {
 	reactionMs,
 	WAIST_FT,
 	TRAP_BASE,
+	TRAP_LINE_LABEL,
 	TRAP_NO_BOUNCE,
 	SOFT_ARC,
 	KITCHEN_VOLLEY_ARC,
@@ -286,7 +287,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	const mid = labelCands.find((c) => c.rank === minRank)!.pt;
 	// 人の動き（move）には名前を付けない（矢印だけで分かり、名前を置くと人に重なるため）
 	// トラップしてから打つ打ち方は、線の名前は元の打ち方（「ディンク（トラップ）」の括弧は、トラップの間に出る「トラップ」の文字と重なって冗長。書き手の指摘）
-	const name = shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
+	// ストローク（トラップ）は「ストローク」（強く打たないので「ドライブ」と出さない。config/court.ts の TRAP_LINE_LABEL）
+	const name = (TRAP_LINE_LABEL as Record<string, string>)[s.type] ?? shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
 	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
 	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
@@ -454,7 +456,8 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 	// トップスピンでネットを越えたあとにぐっと沈む（前半はゆるやかに上がり、後半は加速して下がる）
 	// フリック: 打った高さからほぼ水平に出て、順回転で弧を描いて少しずつ下がる（下から上へは打ち上げない。書き手の指摘 2026-11-28）
 	const flick = baseShot(s.type) === 'flick';
-	if (s.type === 'drive' || s.type === 'roll' || flick) {
+	// ストローク（トラップ。driveTrap）も、ドライブと同じ形の弧（低く出て少し上がり、順回転で沈む）。ゆっくりでも順回転をかけて打つ球なので
+	if (baseShot(s.type) === 'drive' || s.type === 'roll' || flick) {
 		const end = b !== undefined && b < 0.999 ? b : 1;
 		// フリックは受ける人の所でも上がらない（打った高さより少し下で受ける）
 		const hEnd = b !== undefined ? 0 : flick ? Math.min(recv, Math.max(h0, ft('tape') + NET_CLEAR_FT) - 0.6) : recv;

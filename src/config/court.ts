@@ -190,6 +190,8 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	volley: 'soft',
 	reset: 'soft',
 	resetTrap: 'soft',
+	// ストローク（トラップ）: フォームを確かめる練習の、相手が手で取れるゆっくりした球（25km/h）なので soft
+	driveTrap: 'soft',
 	drop: 'soft',
 	lob: 'soft',
 	speedup: 'fast',
@@ -258,6 +260,7 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 	drop: 'reach',
 	lob: 'reach',
 	drive: 'reach',
+	driveTrap: 'reach',
 	smash: 'reach',
 	serve: 'reach',
 	return: 'reach',
@@ -544,6 +547,9 @@ export const shotLabels = {
 	sliceDinkTrap: 'スライスディンク（トラップ）',
 	resetTrap: 'リセット（トラップ）',
 	volleyTrap: 'ボレー（トラップ）',
+	// ストローク（トラップ）（書き手の指示 2026-12-02。drv003）: ベースラインの後ろで、弾んできた球をストロークの構えのままパドルで受けてポンと上げ、
+	// 足元でもう一度弾ませてから、ストロークで打つ。強く打たず、フォームを確かめる
+	driveTrap: 'ストローク（トラップ）',
 	lob: 'ロブ',
 	smash: 'スマッシュ',
 	serve: 'サーブ',
@@ -560,9 +566,15 @@ export type ShotType = keyof typeof shotLabels;
 /**
  * トラップしてから打つ打ち方と、そのあとに打つ元の打ち方（書き手と決めた）。来た球をパドルで受けて勢いを殺し、ポンと少し上げる。
  * ディンクは、足元でワンバウンドさせてから打つ。リセットとボレーは弾ませずに、落ちてきた球を打つ（ボレーはボレーディンクで打つ）。
- * 打つ形・高さ・速さは元の打ち方と同じ
+ * ストローク（driveTrap。2026-12-02。drv003）は、弾んできた球をストロークの構えのまま受けてポンと上げ、足元でもう一度弾ませてから打つ。
+ * 打つ形・高さ・速さは元の打ち方と同じ。ただしストロークのトラップは、フォームを確かめる練習の球なので、相手が手で取れる速さ（shotSpeedKmh）
  */
-export const TRAP_BASE = { dinkTrap: 'dink', sliceDinkTrap: 'sliceDink', resetTrap: 'reset', volleyTrap: 'volleyDink' } as const;
+export const TRAP_BASE = { dinkTrap: 'dink', sliceDinkTrap: 'sliceDink', resetTrap: 'reset', volleyTrap: 'volleyDink', driveTrap: 'drive' } as const;
+/**
+ * トラップしてから打つ打ち方の、アニメーションの線の名前（ふつうは元の打ち方の名前。Court.astro）。
+ * ストローク（トラップ）は、強く打たずにフォームを確かめる球なので、「ドライブ・ストローク」ではなく「ストローク」と出す（2026-12-02。drv003）
+ */
+export const TRAP_LINE_LABEL: Partial<Record<keyof typeof TRAP_BASE, string>> = { driveTrap: 'ストローク' };
 export type TrapShot = keyof typeof TRAP_BASE;
 /** 弾ませずに打つトラップ（ポンと上げて、落ちてきた球を打つ。書き手の指摘: リセットのトラップはワンバウンドしない） */
 export const TRAP_NO_BOUNCE = new Set<string>(['resetTrap', 'volleyTrap']);
@@ -589,6 +601,7 @@ export const shotCurve: Record<ShotType, number> = {
 	sliceDinkTrap: 0,
 	resetTrap: 0,
 	volleyTrap: 0,
+	driveTrap: 0,
 	smash: 0,
 	drive: 0,
 	volleyDink: 0,
@@ -620,6 +633,9 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	sliceDinkTrap: 20,
 	resetTrap: 30,
 	volleyTrap: 25,
+	// ストローク（トラップ）: フォームを確かめる練習の球。強く打たず、相手（球出し役）が手で取れる速さ（書き手の指示 2026-12-02。drv003:
+	// 「キャッチできるぐらいの勢いで返球」）。ふつうのドライブ（65）よりずっとゆっくり。打つ形は元のドライブのまま
+	driveTrap: 25,
 	punch: 60,
 	// ダブルバックハンド: パンチボレーと同じくらいの速い球（両手で振り抜くので、ブロックやボレーよりずっと速い）
 	doubleBackhand: 60,
@@ -1108,6 +1124,7 @@ for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, '
 		sliceDinkTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げて足元でワンバウンドさせる。弾んだ球をスライスディンクで返す',
 		resetTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げる。弾ませずに、落ちてきた球をリセットで低く返す',
 		volleyTrap: '来た球をパドルで受けて勢いを殺し、ポンと少し上げる。弾ませずに、落ちてきた球をボレーディンクで返す',
+		driveTrap: '弾んできた球を、ストロークの構えのままパドルで受けてポンと上げ、足元でもう一度弾ませる。弾んだ球を、ヘッドを下げたまま前へ押し出すストロークで、少し弧を描いてゆっくり返す',
 	}[t];
 	(shotSwing as Record<string, unknown>)[t] = { ...shotSwing[b], high: undefined, bh: undefined, note };
 }

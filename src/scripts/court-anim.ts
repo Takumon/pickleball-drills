@@ -1125,8 +1125,15 @@ function setup(root: HTMLElement) {
 		const preps = next
 			? [...next.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')].flatMap((nb) => {
 					if (runners.has(nb.dataset.hitter)) return [];
-					// 次の手でトラップする人は、振りかぶらずに、打つ所の形で球を待つ
-					if (trapped(nb)) return [];
+					// 次の手でトラップする人は、振りかぶらずに、打つ所の形で球を待つ。
+					// 決めのポーズで動かす人（キッチンの外でトラップする人。drv003 のストロークのトラップ）は、球が飛んでくる後半に、
+					// 構えから打つ瞬間の形（contact）へ移り、パドルを球の来る所に置いて受ける（2026-12-02。前は構えのまま球を迎え、
+					// 球が届いてから打つ所の形へ移っていた）。キッチンの中で構えたままの人は、構えと打つ瞬間の形が同じなので変わらない
+					if (trapped(nb)) {
+						if (!nb.dataset.keyposes) return [];
+						const r = hitterRig(frame, nb, next.querySelector<SVGGElement>(`[data-side-player="${nb.dataset.hitter}"]`));
+						return r ? [Object.assign(r, { prepTo: [0, 0, 0] as Vec3 })] : [];
+					}
 					const r = hitterRig(frame, nb, next.querySelector<SVGGElement>(`[data-side-player="${nb.dataset.hitter}"]`));
 					return r ? [r] : [];
 				})

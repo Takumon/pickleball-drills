@@ -1021,16 +1021,15 @@
 }
 /*
  * 判定役のサイン（書き手 2026-12-02。rtn002）: 文字の形と色はほかの表示に合わせる。丸は「得点」と同じ生成り、アウトとバツはミスと同じ赤。
- * 丸とバツは「×」と同じ大きさ、アウトは少し小さく（3文字が判定役の横に収まるように。Court.astro の CALL_FS と合わせる）
+ * 記号（○・×）は「×」と同じ大きさ、言葉（深い・短すぎる・アウト）は少し小さく（config/court.ts の JUDGE_CALL_FS と合わせる）
  */
 .court .call-label {
 	font-weight: 800;
 }
-.court .call-good,
-.court .call-short {
+.court .call-label .call-mark {
 	font-size: 2.6px;
 }
-.court .call-out {
+.court .call-label .call-word {
 	font-size: 1.8px;
 }
 .court .call-out,

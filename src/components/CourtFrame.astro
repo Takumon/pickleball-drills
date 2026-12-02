@@ -4,7 +4,7 @@
  * Court.astro から、コマ割りの各コマとアニメーションの各場面の両方で使う。
  * スタイルは Court.astro の .court 配下（is:global）で当てる。
  */
-import { CONE, COURT, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, lineMarkerPieces, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
+import { CONE, COURT, JUDGE_CALL_FS, JUDGE_CALL_LABEL, JUDGE_FINGER, JUDGE_POSES, LINE_MARKER, TOP_BALL_R, lineMarkerPieces, TWO_BALL, coneScale, coneTriangle, keyPoseFor, shotSwing, swingOf, zoneRects, type JudgeCall, type ZoneName } from '../config/court';
 import { HIGH_RESET_TIP, isHighReset, paddleTipPitch, sideFigure, sideToNet } from '../lib/side-figure';
 import { LEFT_SHOULDER_BACK_FT, leftArm, taper } from '../lib/arm-shape';
 import { BALL_HOLES, BALL_PATTERN, BALL_SHINE, SIDE_BALL_EDGE, SIDE_BALL_R, fitPoses, judgeFigure, launchOf, sideKeyPose } from '../lib/side-render';
@@ -711,13 +711,14 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		)
 	}
 	{
-		/* 判定役のサイン（書き手 2026-12-02。rtn002）: 球が弾んだ（柵に当たった）手が終わったときに、判定役の横に「○」「アウト」「×」。出方は「得点」「×」と同じ */
+		/* 判定役のサイン（書き手 2026-12-02。rtn002）: 球が弾んだ（柵に当たった）手が終わったときに、判定役の右に「○ 深い」「アウト」「× 短すぎる」。出方は「得点」「×」と同じ */
 		lines.map(
 			(l) =>
 				l.call &&
 				l.callAt && (
 					<text class:list={['end-label', 'call-label', `call-${l.call}`, { on: !animated }]} x={l.callAt[0]} y={l.callAt[1]} data-end>
-						{JUDGE_CALL_TEXT[l.call]}
+						{JUDGE_CALL_LABEL[l.call].mark && <tspan class="call-mark">{JUDGE_CALL_LABEL[l.call].mark}</tspan>}
+						<tspan class="call-word" dx={JUDGE_CALL_LABEL[l.call].mark ? JUDGE_CALL_FS.gap : undefined}>{JUDGE_CALL_LABEL[l.call].word}</tspan>
 					</text>
 				),
 		)

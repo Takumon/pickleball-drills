@@ -2,7 +2,7 @@
 /**
  * 「図の見方」ページ用の凡例。打球の線・人の描き方を、実際の図と同じスタイル（styles/court.css）で描く。
  */
-import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_TEXT, JUDGE_FINGER, JUDGE_POSES, judgeCallHalf, keyPoseOf, lineMarkerGeometry, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
+import { BACKHAND_SHOTS, BARE_SHOTS, TWO_HAND_SHOTS, COURT, heightLevels, JUDGE_CALL_FS, JUDGE_CALL_LABEL, JUDGE_FINGER, JUDGE_POSES, judgeCallHalf, keyPoseOf, metric, roleLabels, type JudgeCall, TRAP_BASE, TRAP_NO_BOUNCE, shotHeights, shotLabels, shotSpeedKmh, shotSwing, TOSS_HAND_KMH, swingOf, type Role, type ShotType } from '../config/court';
 import { homePositions, sideFigure, type HomeZone } from '../lib/side-figure';
 import { BALL_PATTERN, fitPoses, judgeFigure, mixPose } from '../lib/side-render';
 import { arcLerp } from '../lib/arm-ik';
@@ -101,19 +101,28 @@ const objects: { uid: string; name: string; viewBox: string; fences?: [[number, 
 	{ uid: 'lgobj-cone', name: 'コーン', viewBox: `2.5 ${kitchenY} 5 4.4`, cones: [{ pt: [5, kitchenY + 2.2] }] },
 	// 球が当たったコーン: 静止した図（animated なし）で hitAt を付けると、光ったまま残り、光の筋が出た形（.cone.on）で描かれる
 	{ uid: 'lgobj-cone-hit', name: 'コーン（球が当たった）', viewBox: `1.5 ${kitchenY - 0.3} 7 5`, cones: [{ pt: [5, kitchenY + 2.2], hitAt: 1 }] },
-	// ラインマーカー（書き手 2026-12-02。rtn002）: ベースラインと平行に置く、ライムの平たい線。約40cm の物を並べるので点線（CourtFrame.astro）
-	{ uid: 'lgobj-marker', name: 'ラインマーカー（1本約40cm を間をあけて並べる。ベースラインと平行）', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
-	// ネットと直角に、キッチンラインからネットの手前まで置くラインマーカー（書き手 2026-12-02。gam012）。上がネット、下がキッチンライン。
-	// 線分は config/court.ts の lineMarkerGeometry（near-left-kitchen と同じ長さ）から取る
-	{ uid: 'lgobj-marker-across', name: 'ラインマーカー（ネットと直角）', viewBox: `2 ${COURT.net - 0.4} 6 ${COURT.kitchen + 1}`, lineMarkers: [lineMarkerGeometry('near-left-kitchen')!.segment] },
+	// ラインマーカー（書き手 2026-12-02。rtn002・gam012）: ライムの平たい物。約40cm の物を並べるので点線（CourtFrame.astro）。
+	// 物は同じで、並べる向き（ベースラインと平行・ネットと直角）がドリルによって違うだけなので、見本は横に並べた1つにする（書き手の指示 2026-12-02）
+	{ uid: 'lgobj-marker', name: 'ラインマーカー（1本約40cm。ドリルによって横にも縦にも並べる）', viewBox: `2 ${kitchenY} 14 4`, lineMarkers: [[[3.2, kitchenY + 2], [14.8, kitchenY + 2]]] },
 ];
 /**
  * 判定役の手のサイン（config/court.ts の JUDGE_POSES。書き手 2026-12-02。rtn002）。実際の図と同じ組み立て（lib/side-render.ts の judgeFigure）で、
  * 横から見た形を描く。カードでは、構えからサインの形へ動かして見せる（下の script）。形を直すときは、このカードで確かめる
  */
 const JUDGE_FINGER_W = JUDGE_FINGER.width;
-/** 判定役のカードの図の右の端（viewBox の右端 3.6 から少し内側）。サインの文字はこの内側に収める */
+/** 判定役のカードの図の左右の端（viewBox の -2.9〜3.6 から少し内側）。サインの文字はこの内側に収める */
 const JUDGE_CARD_RIGHT = 3.4;
+const JUDGE_CARD_LEFT = -2.8;
+/**
+ * カードのサインの文字の置き方: 実際の図と同じ文字（「○ 深い」「アウト」「× 短すぎる」）を、頭の右上に出す。カードの幅に収まらない長さは、
+ * 文字ごと小さくする（scale）。cx は文字の箱の真ん中
+ */
+const judgeCallPlace = (c: JudgeCall) => {
+	const half = judgeCallHalf(c);
+	const k = Math.min(1, (JUDGE_CARD_RIGHT - JUDGE_CARD_LEFT) / (2 * half));
+	const cx = Math.max(JUDGE_CARD_LEFT + half * k, Math.min(1.9, JUDGE_CARD_RIGHT - half * k));
+	return { k: Math.round(k * 1000) / 1000, cx: Math.round(cx * 100) / 100 };
+};
 const judgeInput = { x0: 0, k: 1, y: 0, toNet: 1, hitH: 3, faceY: 1.4, bodyBack: 0, bare: true };
 const judgeCards = (['good', 'out', 'short'] as JudgeCall[]).map((c) => ({
 	call: c,
@@ -467,7 +476,7 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 	</div>
 
 	<h2>判定役の手のサイン</h2>
-	<p>深さをねらう練習では、柵の後ろに立つ判定役が、球が弾んだ（柵に当たった）直後に手でサインを出します。コートの図では判定役の横に「○」「アウト」「×」が出て、横から見た図では判定役が腕でサインを作ります。</p>
+	<p>深さをねらう練習では、柵の後ろに立つ判定役が、球が弾んだ（柵に当たった）直後に手でサインを出します。コートの図では判定役の右に「○ 深い」「アウト」「× 短すぎる」が出て、横から見た図では判定役が腕でサインを作ります。</p>
 	<div class="stroke-grid">
 		{
 			judgeCards.map(({ call, name, how, j }) => (
@@ -499,7 +508,12 @@ const strokes = strokeEntries.map(({ t, hand, high }) => {
 							<circle class="side-hand" cx={j.fig.hand.cx} cy={j.fig.hand.cy} r={j.fig.hand.r} />
 							<line class="side-finger" x1={j.finger[0]} y1={j.finger[1]} x2={j.finger[2]} y2={j.finger[3]} stroke-width={JUDGE_FINGER_W} opacity={j.fingerOn} />
 						</g>
-						<text class:list={['end-label', 'call-label', `call-${call}`, 'on']} x={Math.min(1.9, JUDGE_CARD_RIGHT - judgeCallHalf(call))} y="-8.6">{JUDGE_CALL_TEXT[call]}</text>
+						<g transform={`translate(${judgeCallPlace(call).cx} -8.6) scale(${judgeCallPlace(call).k})`}>
+							<text class:list={['end-label', 'call-label', `call-${call}`, 'on']} x="0" y="0">
+								{JUDGE_CALL_LABEL[call].mark && <tspan class="call-mark">{JUDGE_CALL_LABEL[call].mark}</tspan>}
+								<tspan class="call-word" dx={JUDGE_CALL_LABEL[call].mark ? JUDGE_CALL_FS.gap : undefined}>{JUDGE_CALL_LABEL[call].word}</tspan>
+							</text>
+						</g>
 					</svg>
 					<figcaption>
 						<b>{name}</b>

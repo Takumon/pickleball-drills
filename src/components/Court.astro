@@ -845,8 +845,8 @@ const panels = groups.map((g) => {
 		return [Math.round(x * 100) / 100, y] as Point;
 	};
 	/**
-	 * 判定役のサイン（○・アウト・×）の文字を出す所（書き手 2026-12-02。rtn002）: 判定役（ネットの、球が落ちる側にいる判定役）の丸の真横。
-	 * 球が落ちた所（線の終わり）と反対の側に置き、球と弾む輪に重ねない。コートの左右から大きくはみ出すときは反対の側にする
+	 * 判定役のサイン（○ 深い・アウト・× 短すぎる）の文字を出す所（書き手の指摘 2026-12-02。rtn002）: いつも判定役（ネットの、球が落ちる側にいる判定役）の
+	 * 丸の右。図の右の端（コートの外 1ft まで。どの図の表示範囲 padX よりも内側）からはみ出すときだけ、内側（左）へ寄せる
 	 */
 	const callOf = (s: Shot, d: string): Point | undefined => {
 		const n = d.match(/-?[\d.]+/g)!.map(Number);
@@ -854,11 +854,7 @@ const panels = groups.map((g) => {
 		const judge = figures.find((f) => f.role === 'judge' && f.y < COURT.net === end[1] < COURT.net) ?? figures.find((f) => f.role === 'judge');
 		if (!judge || !s.call) return undefined;
 		const half = judgeCallHalf(s.call);
-		const off = PLAYER_R + 0.5 + half;
-		const sides = end[0] < judge.x ? [1, -1] : [-1, 1];
-		// 図の左右の端（コートの外 1ft まで。どの図の表示範囲 padX よりも内側）からはみ出さない側に置く。どちらもはみ出すときは、内側へ寄せる
-		const [lo, hi] = [-1 + half, COURT.width + 1 - half];
-		const x = sides.map((k) => judge.x + k * off).find((v) => v >= lo && v <= hi) ?? Math.min(hi, Math.max(lo, judge.x + sides[0] * off));
+		const x = Math.min(COURT.width + 1 - half, judge.x + PLAYER_R + 0.5 + half);
 		return [Math.round(x * 100) / 100, judge.y];
 	};
 	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる

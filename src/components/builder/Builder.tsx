@@ -633,7 +633,7 @@ function RowBody({
 	const d = byId.get(row.id);
 	return (
 		<span class="body">
-			<span class="grow drill-name">{d && row.variant && d.variants.find((v) => v.key === row.variant)?.name === '制限なし' ? d.title : drillName(row, byId)}</span>
+			<span class="grow drill-name">{drillName(row, byId)}</span>
 			{d && d.variants.length > 0 && (
 				<select
 					// 指定がないときは、図で描いている派生形（default）を選んでいる扱いにする。default を選んだら URL には書かない

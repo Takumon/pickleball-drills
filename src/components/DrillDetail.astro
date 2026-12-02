@@ -4,6 +4,7 @@ import { fieldLabels, rallyLabel, visibleFields, detailGroups, type DrillField }
 import Court from './Court.astro';
 import { categories } from '../config/categories';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
+import { DRILL_VARIANT_ATTR } from '../scripts/variant-now';
 
 interface Props {
 	drill: Drill;
@@ -65,6 +66,71 @@ const defaultVariant = drill.variants.find((v) => v.default);
 const perVariant = compact && drill.variants.length > 0;
 const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') =>
 	JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v[k] ?? drill[k]])));
+/**
+ * ドリルのページを ?variant=fh のように派生形付きで開いたときに、最初の描画からその派生形を出す（書き手の指摘 2026-12-02:
+ * 一瞬だけ図で描いている派生形が出てから切り替わり、ちらついた。切り替えは本文のあとに動くスクリプトがしていたため）。
+ * - 本文より前の短いスクリプト（下の is:inline）が URL を読み、このドリルにある派生形なら html に data-drill-variant を付ける。
+ *   図で描いている派生形・ない名前・JS が使えないときは付けないので、今までどおり図で描いている派生形が出る。
+ * - 見た目は CSS が決める（variantCss）。図・切り替えボタンの色・球出し・練習のコツ・「今回」の1行を、最初からその派生形のものにする。
+ * - そのあとは、切り替えのスクリプト（variant-now.ts）が、ボタンで選んだ派生形に合わせて data-drill-variant を付け直す。
+ * 練習メニューの開く中身（compact）では使わない（差し込んでから showVariant で選ぶ）
+ */
+const earlyVariant = !compact && drill.variants.length > 0;
+/** 球出しと練習のコツを、派生形ごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ） */
+const textByVariant = switchable && !compact;
+/** 派生形ごとの中身を、同じ中身どうしでまとめる（同じ文を何度も書かないため）。keys は空白で区切る（CSS の ~= で選ぶ） */
+function groupByVariant<T>(pick: (v: Drill['variants'][number]) => T) {
+	const groups = new Map<string, { keys: string[]; value: T; isDefault: boolean }>();
+	for (const v of drill.variants) {
+		const value = pick(v);
+		const id = JSON.stringify(value);
+		const g = groups.get(id) ?? { keys: [], value, isDefault: false };
+		g.keys.push(v.key);
+		g.isDefault ||= !!v.default;
+		groups.set(id, g);
+	}
+	return [...groups.values()].map((g) => ({ ...g, keys: g.keys.join(' ') }));
+}
+const feedGroups = textByVariant ? groupByVariant((v) => v.feed || drill.feed) : [];
+const pointsGroups = textByVariant ? groupByVariant((v) => v.points ?? drill.points) : [];
+/** 図のない派生形（「今回：○○」の1行だけ変わるもの）の、派生形ごとの1行。中身は variant-now.ts の showVariant と同じ文 */
+const nowLines =
+	earlyVariant && !switchable
+		? drill.variants
+				.filter((v) => !v.default)
+				.map((v) => ({
+					key: v.key,
+					name: `今回：${v.name}`,
+					note: `${v.note ?? ''}${defaultVariant ? `（図は${defaultVariant.name}で描いています）` : ''}`,
+				}))
+		: [];
+/** data-drill-variant ごとの見た目。派生形の名前は英小文字と数字だけ（content.config.ts）なので、そのまま CSS に書ける */
+const variantCss = earlyVariant
+	? drill.variants
+			.filter((v) => !v.default)
+			.map((v) => {
+				const on = `html[${DRILL_VARIANT_ATTR}="${v.key}"]`;
+				const rules = [
+					// 球出し・練習のコツ・「今回」の1行のうち、ほかの派生形の文を隠す
+					`${on} .drill:not(.compact) [data-vs]:not([data-vs~="${v.key}"]){display:none}`,
+				];
+				if (switchable) {
+					rules.push(
+						// 図: この派生形の図を出し、ほかの図は場所を取らずに隠す（.vs-panel.off と同じ形）
+						`${on} .drill:not(.compact) .vs-panel[data-v="${v.key}"]{position:static!important;visibility:visible!important;pointer-events:auto!important}`,
+						`${on} .drill:not(.compact) .vs-panel:not([data-v="${v.key}"]){position:absolute!important;inset:0 0 auto 0!important;visibility:hidden!important;pointer-events:none!important}`,
+						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;color:var(--sl-color-black)!important}`,
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:transparent!important;color:var(--sl-color-gray-2)!important}`,
+					);
+				} else {
+					// 「今回」の1行を出す（最初は hidden）
+					rules.push(`${on} .drill:not(.compact) .variant-now{display:block}`);
+				}
+				return rules.join('\n');
+			})
+			.join('\n')
+	: '';
 /** リンク先のサービス名（URL のホストから決める） */
 const SERVICES: [RegExp, string][] = [
 	[/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube'],
@@ -76,6 +142,20 @@ const serviceOf = (url: string) => {
 };
 ---
 
+{
+	earlyVariant && (
+		<>
+			{/* 本文を描く前に URL の派生形を読む（上の earlyVariant）。描画を待たせないよう、短く、ほかのファイルを読まない */}
+			<script is:inline define:vars={{ keys: drill.variants.map((v) => v.key), def: defaultKey ?? '', attr: DRILL_VARIANT_ATTR }}>
+				try {
+					const k = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
+					if (k && k !== def && keys.includes(k)) document.documentElement.setAttribute(attr, k);
+				} catch {}
+			</script>
+			<style is:inline set:html={variantCss} />
+		</>
+	)
+}
 <div class:list={['drill', { compact }]}>
 	{
 		!compact && (
@@ -94,10 +174,16 @@ const serviceOf = (url: string) => {
 				<section class="field">
 					{showHeading(field) && <h3>{fieldLabels[field]}</h3>}
 					{field === 'setup' && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{(compact && defaultVariant?.setup) || drill.setup}</p>}
-					{field === 'feed' && (
-						<p data-variant-feed={switchable || perVariant ? variantData('feed') : undefined}>
-							{((switchable || compact) && defaultVariant?.feed) || drill.feed}
-						</p>
+					{/* ドリルのページで切り替えボタンがあるときは、派生形ごとの球出しを先に書いておき、CSS で出し分ける（上の earlyVariant） */}
+					{field === 'feed' &&
+						textByVariant &&
+						feedGroups.map((g) => (
+							<p data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+								{g.value}
+							</p>
+						))}
+					{field === 'feed' && !textByVariant && (
+						<p data-variant-feed={perVariant ? variantData('feed') : undefined}>{(compact && defaultVariant?.feed) || drill.feed}</p>
 					)}
 					{field === 'scene' && <p>{drill.scene}</p>}
 					{field === 'purpose' && <p>{drill.purpose}</p>}
@@ -131,8 +217,17 @@ const serviceOf = (url: string) => {
 							hidden
 							data-variants={JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, { name: v.name, note: v.note, default: v.default }])))}
 						>
-							<strong class="variant-now-name" />
-							<span class="variant-now-note" />
+							{/* ドリルのページでは、派生形ごとの1行を先に書いておき、CSS で出し分ける（上の nowLines） */}
+							<strong class="variant-now-name">
+								{nowLines.map((l) => (
+									<span data-vs={l.key}>{l.name}</span>
+								))}
+							</strong>
+							<span class="variant-now-note">
+								{nowLines.map((l) => (
+									<span data-vs={l.key}>{l.note}</span>
+								))}
+							</span>
 						</p>
 					)}
 					{field === 'steps' && (
@@ -154,9 +249,19 @@ const serviceOf = (url: string) => {
 							))}
 						</ul>
 					)}
-					{field === 'points' && drill.points.length > 0 && (
-						<ul data-variant-points={switchable || perVariant ? variantData('points') : undefined}>
-							{(((switchable || compact) && defaultVariant?.points) || drill.points).map((s) => (
+					{field === 'points' &&
+						drill.points.length > 0 &&
+						textByVariant &&
+						pointsGroups.map((g) => (
+							<ul data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+								{g.value.map((s) => (
+									<li>{s}</li>
+								))}
+							</ul>
+						))}
+					{field === 'points' && drill.points.length > 0 && !textByVariant && (
+						<ul data-variant-points={perVariant ? variantData('points') : undefined}>
+							{((compact && defaultVariant?.points) || drill.points).map((s) => (
 								<li>{s}</li>
 							))}
 						</ul>
@@ -432,6 +537,14 @@ const serviceOf = (url: string) => {
 	/* 選んでいない派生形の図は、場所を取らずに隠す（アニメーションの長さの計算に要るので、display:none にはしない） */
 	.vs-panels {
 		position: relative;
+	}
+	/*
+	 * 派生形ごとに先に書いた球出し・練習のコツ・「今回」の1行（ドリルのページ。data-vs）は、
+	 * html に data-drill-variant（variant-now.ts の DRILL_VARIANT_ATTR）がないときは、図で描いている派生形のものだけ出す。
+	 * 付いているときは、上の variantCss がその派生形のものだけを出す
+	 */
+	:global(html:not([data-drill-variant])) [data-vs]:not([data-vs-default]) {
+		display: none;
 	}
 	.vs-panel.off {
 		position: absolute;

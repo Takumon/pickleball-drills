@@ -35,7 +35,8 @@ const drills = docs.map((e) => e.data.drill!);
 // - drp006: 球出し → ストローク（前へ出てすぐ戻る）→ ブロック → 5thドロップの4手。ドロップに至る流れと、前へ出る足の動きが見える
 // - lob003: ディンクからロブを上げ、下がって頭の上でボレーするまでの4手。ロブの山の高さが横から見た図で分かる。ロブの図では縦に短い
 // - gam001: 点の目盛りが動き、勝ち負けが決まるまでが見える（ゲーム形式）。キッチンだけで動く
-const HERO_IDS = ['spd002', 'dnk005', 'drp006', 'lob003', 'gam001'];
+// - gam004・gam009・gam010: 書き手が足した（2026-12-02）。コーンに当てて点が入る、ディンクからロブで下げて 7/11 で勝負、キッチンとベースラインのキャット&マウス
+const HERO_IDS = ['spd002', 'dnk005', 'drp006', 'lob003', 'gam001', 'gam004', 'gam009', 'gam010'];
 const heroSlides = HERO_IDS.map((id) => {
 	const e = docs.find((x) => x.data.drill!.id === id);
 	const d = e?.data.drill;

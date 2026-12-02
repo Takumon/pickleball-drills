@@ -7,6 +7,7 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { getCollection } from 'astro:content';
 import HeroCarousel from '../components/HeroCarousel.astro';
+import { heroSlides } from './fragments/hero/_slides';
 import ShareButtons from '../components/ShareButtons.astro';
 import { categories } from '../config/categories';
 import { circle } from '../config/circle';
@@ -28,26 +29,9 @@ const MENU_MODE_SCRIPT = `if ([...new URLSearchParams(location.search).keys()].s
 // 最初に「練習がたくさんあって、図が動くから分かりやすそう」と感じてもらう（書き手と決めた並び: 案A）
 const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs.map((e) => e.data.drill!);
-// 帯の動く図はカテゴリごとの代表を横にめくるカルーセルにする（書き手と決めた 2026-11-30。前は spd002 の1本だけで、名前もリンクも付けなかった）。
-// 各カードにドリル名とページへのリンクを付ける。
-// 並べる順のねらい（書き手と決めた 2026-12-02）: 見る人（メンバーとサークルの外の人）に、まず「図が動いて、試合の速い展開が分かる」と感じてもらい、
-// 次に「4人でにぎやかに続ける基礎練習」、そのあと「点やルールがあるゲーム形式」を、キッチンだけで動くもの → コート全体を使うものの順に見せる。
-// 「練習（ドリル）から試合形式へ」「近い所から広い所へ」と、めくるほど練習の幅が広がるように並べる。
-// 1. spd002: 1枚目のまま（書き手と決めた 2026-11-30）。4種類の球（ディンク・スピードアップ・カウンター・リセット）で、試合の速い展開が一目で分かる
-// 2. dnk005: 4人が4つの球を同時に打ち合い、1つずつ減って失敗するまでが動く。基礎練習でも4人でにぎやかに続けられると伝わる
-// 3. gam001: 点の目盛りが動き、勝ち負けが決まるまでが見える。ゲーム形式の入口（キッチンだけで動く）
-// 4. gam004: コーンに当てたら勝ち。的とルールがあるゲーム形式（キッチンだけで動く）
-// 5. gam009: ディンクからロブで下げ、7/11 で勝負。前後に大きく動く（コート全体）
-// 6. gam010: キッチンとベースラインのキャット&マウス。走らされる側の動きが大きい（コート全体）。最後に一番動きの大きい図を置く
-// 外したもの: drp006（ストローク → 5thドロップ）と lob003（ロブ → 下がってボレー）は、書き手が外すと決めた（2026-12-02）
-const HERO_IDS = ['spd002', 'dnk005', 'gam001', 'gam004', 'gam009', 'gam010'];
-const heroSlides = HERO_IDS.map((id) => {
-	const e = docs.find((x) => x.data.drill!.id === id);
-	const d = e?.data.drill;
-	if (!e || !d?.diagram) throw new Error(`トップページ: ${id} の図がない`);
-	const category = categories.find((c) => c.code === d.category)?.label ?? '';
-	return { id, title: e.data.title, category, url: `${base}/${e.id}/`, diagram: d.diagram };
-});
+// 帯の動く図のカルーセルに並べるドリル（HERO_IDS）と並べる順のねらいは、pages/fragments/hero/_slides.ts。
+// 2枚目からの図はあとから読み込む断片（/fragments/hero/<id>/）でも使うので、そちらに置いた
+const slides = await heroSlides();
 // カテゴリのタイル: メインカテゴリのドリルだけを数える（サブカテゴリまで含めると、かさ増しに見えるため。書き手の指摘 2026-11-30。
 // ドリル一覧の見出しの数と同じ）。タイルは、サブカテゴリで入るドリルしかないカテゴリも「0本」で出す（今は開発中で、そのうち足すため。書き手と決めた）。
 // ドリルとカテゴリの総数は出さない。タイルが並ぶだけで、たくさんあることが伝わるため（書き手の指摘）
@@ -76,7 +60,7 @@ const tiles = categories
 		<section class="hero">
 			{/* 見出しは1行だけ。図を見れば分かることを先に文で書かない（書き手と決めた） */}
 			<p class="tagline">動く図でわかる<br class="br" />練習方法</p>
-			<HeroCarousel slides={heroSlides} />
+			<HeroCarousel slides={slides} />
 		</section>
 
 		<section class="block">

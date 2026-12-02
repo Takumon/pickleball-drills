@@ -2,7 +2,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import preact from '@astrojs/preact';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { categories } from './src/config/categories.ts';
 
 // サイドバーのカテゴリ名の後ろに、ドリルの数を小さく出す（custom.css の .drill-count）。
@@ -11,6 +11,50 @@ import { categories } from './src/config/categories.ts';
 const drillCount = (code) => {
 	const dir = `src/content/docs/drills/${code}`;
 	return existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).length : 0;
+};
+
+/**
+ * トップページ（dist/index.html）の head の終わりに、ページのスクリプトが読み込むスクリプトの modulepreload を足す（書き手の指示 2026-12-03:
+ * トップページの初期表示を速く）。図のスクリプト（court-anim など）は、ブラウザがページのスクリプトを読んで中を見るまで見つからず、
+ * 読み込みが2〜3往復ぶん遅れて、1枚目の図が動き出すのを待たせていた。スタイルシートより後に置き、最初の表示は遅らせない。
+ * ビルドのあとで、出来上がったスクリプトの import をたどって足す（Astro はページのスクリプトに modulepreload を付けないため）
+ */
+const preloadTopScripts = () => {
+	let base = '/';
+	return {
+		name: 'preload-top-scripts',
+		hooks: {
+			/** @param {{ config: { base: string } }} opts */
+			'astro:config:done': ({ config }) => {
+				base = config.base.endsWith('/') ? config.base : `${config.base}/`;
+			},
+			/** @param {{ dir: URL }} opts */
+			'astro:build:done': ({ dir }) => {
+				const page = new URL('index.html', dir);
+				if (!existsSync(page)) return;
+				const html = readFileSync(page, 'utf8');
+				const entries = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map((m) => m[1]);
+				const seen = new Set(entries);
+				/** @type {string[]} */
+				const found = [];
+				for (const queue = [...entries]; queue.length; ) {
+					const src = /** @type {string} */ (queue.shift());
+					if (!src.startsWith(base)) continue;
+					const code = readFileSync(new URL(src.slice(base.length), dir), 'utf8');
+					for (const m of code.matchAll(/(?:\bfrom|\bimport)\s*"(\.\/[^"]+\.js)"/g)) {
+						const dep = new URL(m[1], `https://x${src}`).pathname;
+						if (seen.has(dep)) continue;
+						seen.add(dep);
+						found.push(dep);
+						queue.push(dep);
+					}
+				}
+				if (found.length === 0) return;
+				const links = found.map((s) => `<link rel="modulepreload" href="${s}">`).join('');
+				writeFileSync(page, html.replace('</head>', `${links}</head>`));
+			},
+		},
+	};
 };
 
 /** この設定が、エージェントの作業ツリー（.claude/worktrees/ の中）にあるか */
@@ -52,6 +96,7 @@ export default defineConfig({
 	integrations: [
 		// ビルダー（/builder/）の画面部品にだけ使う
 		preact(),
+		preloadTopScripts(),
 		starlight({
 			title: 'ピックルボール ドリル集',
 			// ヘッダーのサイト名の前に、サイトのアイコンと同じボールの絵を出す（題名の文字は残す）

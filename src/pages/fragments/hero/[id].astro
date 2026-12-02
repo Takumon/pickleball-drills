@@ -1,0 +1,18 @@
+---
+/**
+ * トップページのカルーセルの、2枚目からの図だけのページ（ページの枠は付けない）。
+ * トップページは1枚目の図だけを書き出し、2枚目からは図の枠（大きさだけ）を置いておく。この断片は、
+ * 1枚目が動き出したあと、手が空いたときやそのカードを見せるときに、トップページのスクリプトが読み込んで差し替える（HeroCarousel.astro）。
+ * 図はトップページのカードと同じ Court をそのまま書き出す（見た目と動きが前と同じになるように）。
+ */
+import Court from '../../../components/Court.astro';
+import { heroSlides } from './_slides';
+
+export async function getStaticPaths() {
+	// 1枚目はトップページに入っているので、断片は2枚目から作る
+	return (await heroSlides()).slice(1).map((s) => ({ params: { id: s.id }, props: { slide: s } }));
+}
+const { slide } = Astro.props;
+---
+
+<Court diagram={slide.diagram} title={slide.title} />

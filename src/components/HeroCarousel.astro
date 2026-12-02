@@ -24,16 +24,30 @@
  * - 図の右半分・左半分を押すと手を送る・戻す（court-anim.ts）。最後の手で右、最初の手で左を押したとき（← → も同じ）は、隣のカードへ
  *   ボタン ‹ › と同じにめくり、めくった先の図を最初の手から動かす（書き手 2026-12-01）。指やボタンでめくるときは端で回らないので、
  *   最後のカードの最後の手で右・最初のカードの最初の手で左のときは、めくらずにその図の中で回る（自動で送るときだけ、最後から最初へ巻き戻す）。
+ * - 初めて来た人が動く図をすぐ見られるよう、ページに書き出す図は1枚目だけにする（書き手の指示 2026-12-03: 1枚目は必ず最初に出す。
+ *   2枚目からは遅延読み込みでよい）。2枚目からのカードには同じ大きさの図の枠（コートの地だけ。frame-pack.ts の courtPlaceholder）を置き、
+ *   図は断片（/fragments/hero/<id>/。pages/fragments/hero/[id].astro）から読み込んで差し替える。
+ *   読み込むのは、1枚目の準備のあと手が空いたとき（2枚目から順に）と、そのカードが全部見えたとき（すぐ）。
+ *   前はページに6枚の図を全部書き出し、全部を準備してから動かしていたので、1枚目が動き出すまでに時間がかかった。
  */
 import Court from './Court.astro';
-import type { Diagram } from '../content.config';
+import { courtPlaceholder } from '../lib/frame-pack';
+import type { HeroSlide } from '../pages/fragments/hero/_slides';
 
 interface Props {
-	slides: { id: string; title: string; category: string; url: string; diagram: Diagram }[];
+	slides?: HeroSlide[];
+	/** 中に書いた図（Court）を、図の枠にして書き出す（2枚目からのカード。下の Astro.self で使う） */
+	placeholder?: boolean;
 }
-const { slides } = Astro.props;
+const { slides = [], placeholder = false } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')) : '';
 ---
 
+{
+	placeholder ? (
+		<Fragment set:html={frame} />
+	) : (
 <div class="carousel" data-carousel role="region" aria-roledescription="カルーセル" aria-label="動く図の見本">
 	<div class="track" data-carousel-track>
 		{
@@ -43,9 +57,17 @@ const { slides } = Astro.props;
 						<span class="cat">{s.category}</span>
 						<span class="name">{s.title}</span>
 					</div>
-					<div class="slide-court">
-						<Court diagram={s.diagram} title={s.title} />
-					</div>
+					{i === 0 ? (
+						<div class="slide-court">
+							<Court diagram={s.diagram} title={s.title} />
+						</div>
+					) : (
+						<div class="slide-court" data-hero-src={`${base}/fragments/hero/${s.id}/`}>
+							<Astro.self placeholder>
+								<Court diagram={s.diagram} title={s.title} />
+							</Astro.self>
+						</div>
+					)}
 				</div>
 			))
 		}
@@ -84,6 +106,8 @@ const { slides } = Astro.props;
 		</button>
 	</div>
 </div>
+	)
+}
 
 <script>
 	import { setupCourtAnimations } from '../scripts/court-anim';
@@ -96,10 +120,14 @@ const { slides } = Astro.props;
 		const dots = [...root.querySelectorAll<HTMLButtonElement>('[data-carousel-dot]')];
 		const prev = root.querySelector<HTMLButtonElement>('[data-carousel-prev]');
 		const next = root.querySelector<HTMLButtonElement>('[data-carousel-next]');
-		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）
+		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）。
+		// ページにある図は1枚目だけ。2枚目からは図の枠で、読み込んでから準備する（下の place）
 		setupCourtAnimations(track);
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		/** カードの図。まだ読み込んでいないカード（図の枠）は null */
 		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
+		/** まだ図を読み込んでいないカードの、図の枠を入れた要素（読み込む先は data-hero-src） */
+		const later = slides.map((s) => s.querySelector<HTMLElement>('[data-hero-src]'));
 		// いま全部が見えているカードの範囲（first〜last）
 		let first = -1;
 		let last = -1;
@@ -153,6 +181,8 @@ const { slides } = Astro.props;
 				dots.forEach((d, k) => (shown(k) ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
 				if (prev) prev.disabled = first <= 0;
 				if (next) next.disabled = last >= slides.length - 1;
+				// 全部見えたカードの図をまだ読み込んでいなければ、すぐ読み込む（点やボタンで、読み込む前のカードへ移ったときも）
+				for (let k = first; k <= last; k++) need(k);
 			}
 			// 動かす図を替えるのは、めくり終えてから（点で遠くへ飛ぶとき、途中の図を動かしたり止めたりしない）
 			clearTimeout(settle);
@@ -225,15 +255,13 @@ const { slides } = Astro.props;
 		 * 隣のカードがないとき（最初のカードの前、最後のカードの次。このカルーセルは端で回らない）と、隣のカードがもう全部見えているとき（広い画面）は、
 		 * めくらずに、今までどおりその図の中で回る。端だけ見えているカードは、上の click で全部見えるまでめくるだけなので、ここへは来ない
 		 */
-		anims.forEach((a, k) =>
-			a?.addEventListener('court-anim:edge', (e) => {
-				const to = k + ((e as CustomEvent<number>).detail > 0 ? 1 : -1);
-				if (!shown(k) || to < 0 || to >= slides.length || shown(to)) return;
-				e.preventDefault();
-				sent = [first, last];
-				show(to);
-			}),
-		);
+		const onEdge = (k: number, e: Event) => {
+			const to = k + ((e as CustomEvent<number>).detail > 0 ? 1 : -1);
+			if (!shown(k) || to < 0 || to >= slides.length || shown(to)) return;
+			e.preventDefault();
+			sent = [first, last];
+			show(to);
+		};
 
 		/*
 		 * 自動で送る（上のコメント）。見ている人が触れたら、そのページを開いている間は送らない。
@@ -246,17 +274,77 @@ const { slides } = Astro.props;
 		if ('IntersectionObserver' in window) {
 			new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.5 }).observe(track);
 		}
-		anims.forEach((a, k) =>
-			a?.addEventListener('court-anim:loopend', () => {
-				if (!auto || k !== first || !inView || document.hidden) return;
-				const to = last >= slides.length - 1 ? 0 : first + 1;
-				const x = Math.min(maxScroll(), startOf(to));
-				if (Math.abs(x - track.scrollLeft) < 1) return;
-				sent = [first, last];
-				goTo(to);
-			}),
-		);
+		const onLoopEnd = (k: number) => {
+			if (!auto || k !== first || !inView || document.hidden) return;
+			const to = last >= slides.length - 1 ? 0 : first + 1;
+			const x = Math.min(maxScroll(), startOf(to));
+			if (Math.abs(x - track.scrollLeft) < 1) return;
+			sent = [first, last];
+			goTo(to);
+		};
+		/** k 枚目の図の合図（端を越えた・1周した）を受ける。1枚目はすぐ、2枚目からは図を読み込んで差し替えたとき（place）に呼ぶ */
+		function wire(k: number) {
+			anims[k]?.addEventListener('court-anim:edge', (e) => onEdge(k, e));
+			anims[k]?.addEventListener('court-anim:loopend', () => onLoopEnd(k));
+		}
+		anims.forEach((_, k) => wire(k));
+
+		/*
+		 * 2枚目からの図を読み込む（上のコメント）。読み込んだ断片から図（figure.court）だけを取り出し、図の枠と差し替えて準備する。
+		 * 全部見えているカードは読み込んだらすぐ差し替えて動かす。ほかのカードは手が空いたときに1枚ずつ差し替えて、止めておく
+		 * （図の準備は重いので、1枚目の図が動いている途中に、まとめてしない）。データセーバーの端末では全部見えたカードだけを読み込む
+		 */
+		const texts: (Promise<string | undefined> | undefined)[] = [];
+		/** k 枚目の断片を読み込む（同じカードは1回だけ。失敗したら、次に要るときに読み込み直す） */
+		const fetchText = (k: number) =>
+			(texts[k] ??= fetch(later[k]!.dataset.heroSrc!)
+				.then((r) => (r.ok ? r.text() : undefined))
+				.catch(() => undefined)
+				.then((t) => {
+					if (t === undefined) texts[k] = undefined;
+					return t;
+				}));
+		/** k 枚目の図の枠を、読み込んだ図と差し替えて準備する */
+		function place(k: number, text: string) {
+			const box = later[k];
+			if (!box) return;
+			const tpl = document.createElement('template');
+			tpl.innerHTML = text;
+			const fig = tpl.content.querySelector('figure.court');
+			const old = box.querySelector('figure.court');
+			if (!fig || !old) return;
+			later[k] = null;
+			old.replaceWith(fig);
+			delete box.dataset.heroSrc;
+			setupCourtAnimations(box);
+			anims[k] = box.querySelector<HTMLElement>('[data-court-anim]');
+			wire(k);
+			// 全部見えていないカード（端だけ見えているカードも）は、見える所にあっても動き出さないよう、準備したその場で止める
+			if (!reduce) anims[k]?.dispatchEvent(new Event(shown(k) ? 'court-anim:play' : 'court-anim:pause'));
+		}
+		// 練習メニュー（html.menu-mode）では、トップページの中身は隠れていて見えないので、2枚目からの図を読み込まない
+		// （メニューのドリルの先読みと、読み込みを取り合わないように）
+		const menuMode = document.documentElement.classList.contains('menu-mode');
+		/** k 枚目の図を、すぐ読み込んで差し替える（全部見えたカード） */
+		function need(k: number) {
+			if (!later[k] || menuMode) return;
+			fetchText(k).then((t) => t !== undefined && place(k, t));
+		}
+		const idle = () =>
+			new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 2000 }) : setTimeout(resolve, 300)));
+		/** 手が空いたときに、2枚目から順に1枚ずつ読み込んで差し替える */
+		const prefetch = async () => {
+			for (let k = 1; k < slides.length; k++) {
+				if (!later[k]) continue;
+				const t = await fetchText(k);
+				if (t === undefined) continue;
+				await idle();
+				place(k, t);
+			}
+		};
 		update(true);
+		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+		if (!saveData && !menuMode) idle().then(prefetch);
 	}
 </script>
 

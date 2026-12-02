@@ -156,7 +156,8 @@ export function drillName(it: Extract<MenuItem, { kind: 'drill' }>, byId: Map<st
 	const d = byId.get(it.id);
 	if (!d) return `見つからないドリル（${it.id}）`;
 	const v = chosenVariant(it, d);
-	return v ? `${d.title}（${v.name}）` : d.title;
+	// 「制限なし」は括弧を付けない（制限がないのはドリルの基本の形。書き手と決めた 2026-12-02）
+	return v && v.name !== '制限なし' ? `${d.title}（${v.name}）` : d.title;
 }
 
 /** チャットに投稿する文章（今の投稿に近い形）。最後にメニューのURLを付ける */

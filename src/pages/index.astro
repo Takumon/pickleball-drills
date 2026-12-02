@@ -108,8 +108,8 @@ const tiles = categories
 	</div>
 
 	{/*
-	  トップページと練習メニューの両方の一番下に出す: 運営しているサークルとシェア（書き手と決めた）。
-	  練習メニューの URL はサークルの外に転送されることもあるので、そこからもサークルを知ってもらう。
+	  トップページの一番下に、運営しているサークルとシェアを出す。練習メニューではシェアだけを出し、サークルの紹介は出さない
+	  （書き手と決めた 2026-12-02。右上の透かしと一番下の紋章で名前が3回になり、くどいため。外の人も一番下の名前からテニスベアのページへ行ける）。
 	  シェアは、見ているページの URL（練習メニューならそのメニューの URL）を渡す。「練習メニューを作る」はトップページだけ
 	*/}
 	<div class="site-foot">
@@ -303,6 +303,10 @@ const tiles = categories
 	:global(html.menu-mode main) .site-foot h2 {
 		font-size: var(--sl-text-base);
 		color: var(--sl-color-gray-2);
+	}
+	/* 練習メニューではサークルの紹介を出さない（右上の透かしと一番下の紋章で足りる。書き手と決めた 2026-12-02） */
+	:global(html.menu-mode main) .site-foot .circle {
+		display: none;
 	}
 	:global(html.menu-mode main) .builder-link {
 		display: none;

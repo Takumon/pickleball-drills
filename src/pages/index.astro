@@ -243,7 +243,8 @@ const tiles = categories
 					foot.innerHTML = `<button type="button" class="menu-close">▲ 閉じる</button><a class="menu-open-page" target="_blank" rel="noopener"></a>`;
 					const a = foot.querySelector('a')!;
 					a.href = variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url;
-					a.textContent = 'ページで見る ↗';
+					a.textContent = '試合で活かすコツを見る ↗';
+					// 押した先には、想定する試合の場面・ねらい・場面ごとのコツが並ぶ。その中身が伝わる文言にした（書き手と決めた 2026-12-02。前は「ページで見る」で、何のページか分かりにくかった）
 					foot.querySelector('button')!.addEventListener('click', () => {
 						closeRow(li);
 						// 閉じたら、その行が見える位置に戻す

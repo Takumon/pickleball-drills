@@ -27,6 +27,7 @@ import {
 	type ZoneName,
 	WAIST_FT,
 } from './config/court';
+import { AXIS_PRESETS, MAX_AXES, normalizeAxes, type AxisPresetName } from './lib/variants';
 
 const keysOf = <T extends string>(o: Record<T, unknown>) => Object.keys(o) as [T, ...T[]];
 const point = z.tuple([z.number(), z.number()]);
@@ -521,21 +522,56 @@ const diagram = z.object({
 });
 export type Diagram = z.infer<typeof diagram>;
 
+/** もしもの場面: 基本の図とは別に、「もし〜が来たら、こうする」を短い図で見せる */
+const situation = z.object({
+	/** 見出し（決まった形はない。「もし〜 → 〜」でも、ふつうの文でもよい。書き手と決めた 2026-11-28） */
+	title: z.string(),
+	diagram,
+});
+
+/**
+ * 派生形の中身（src/lib/variants.ts）。書いた項目だけ本体の内容を上書きする。
+ * - 軸を書かないドリル（今までの1段の派生形）: key は選択肢のキー（例: fh）で、name・default も書く。この並びが、そのまま1つの軸になる。
+ * - 軸（axes）を書いたドリル: key は軸の選択肢のキーをメインから順に点でつないだもの（例: punch.bh。メインだけの punch も書ける）。name・default は軸に書く。
+ *   選んだ組み合わせの中身がなければ、後ろの軸を外したもの（punch）→ 本体の順に探す
+ */
 const variant = z.object({
-	/** URLで使う派生形キー（例: rst003.ankle の ankle） */
-	key: z.string().regex(/^[a-z0-9]+$/),
-	name: z.string(),
-	/** 図（アニメーション）はこの派生形で描いている。派生形があるドリルでは、ちょうど1つに付ける */
+	/** URLで使う派生形キー（例: rst003.ankle の ankle。軸が2つなら 4th010.punch.bh の punch.bh） */
+	key: z.string().regex(/^[a-z0-9]+(\.[a-z0-9]+)*$/),
+	/** 軸を書かないドリルだけ: 選択肢の名前 */
+	name: z.string().optional(),
+	/** 軸を書かないドリルだけ: 図（アニメーション）はこの派生形で描いている。ちょうど1つに付ける */
 	default: z.boolean().default(false),
-	/** 指定した項目だけ本体の内容を上書きする */
+	/** 想定する試合の場面・その場面でやりたいこと・練習の目的も、派生形ごとに上書きできる（始め方が違う 7/11 など、場面が変わる派生形のため） */
+	scene: z.string().optional(),
+	purpose: z.string().optional(),
+	focus: z.string().optional(),
 	setup: z.string().optional(),
 	feed: z.string().optional(),
 	steps: z.array(z.string()).optional(),
 	points: z.array(z.string()).max(5).optional(),
 	diagram: diagram.optional(),
+	/** もしもの場面。書いたら、この派生形では本体のもしもの場面の代わりにこれを出す */
+	situations: z.array(situation).optional(),
 	note: z.string().optional(),
 });
 
+const axisKey = z.string().regex(/^[a-z0-9]+$/);
+/**
+ * 派生形の軸。選択肢を並べる形と、よく使う軸を名前で呼ぶ形（use）がある。
+ * label は段の見出し（軸が2つ以上なら必ず書く）。default は図で描いている選択肢（軸ごとにちょうど1つ）
+ */
+const axis = z.union([
+	z.object({
+		label: z.string().optional(),
+		options: z.array(z.object({ key: axisKey, name: z.string(), default: z.boolean().default(false) })).min(2),
+	}),
+	z.object({
+		use: z.enum(Object.keys(AXIS_PRESETS) as [AxisPresetName, ...AxisPresetName[]]),
+		label: z.string().optional(),
+		default: axisKey,
+	}),
+]);
 const drill = z.object({
 	/** ドリルID: カテゴリ3文字 + 3桁（例: dnk001） */
 	id: z.string().regex(/^[a-z0-9]{3}\d{3}$/),
@@ -566,15 +602,9 @@ const drill = z.object({
 	 * もしもの場面: 基本の図（ラリーを続ける形）とは別に、「もし〜が来たら、こうする」を短い図で見せる。
 	 * 基本の図に混ぜると、ラリーの続きなのか別の場面なのかが分かりにくいため、切り離して図の下に出す（書き手と決めた 2026-11-28）
 	 */
-	situations: z
-		.array(
-			z.object({
-				/** 見出し（決まった形はない。「もし〜 → 〜」でも、ふつうの文でもよい。書き手と決めた 2026-11-28） */
-				title: z.string(),
-				diagram,
-			}),
-		)
-		.default([]),
+	situations: z.array(situation).default([]),
+	/** 派生形の軸（src/lib/variants.ts）。書かなければ、variants の並びを1つの軸として読む（使う側は drillAxes で読む）。軸の数は MAX_AXES まで */
+	axes: z.array(axis).max(MAX_AXES, { message: `派生形の軸は ${MAX_AXES} つまで（増やすときは src/lib/variants.ts の MAX_AXES を変える）` }).optional(),
 	variants: z.array(variant).default([]),
 	/** ビルダーでこのドリルを足したときの初期値（何分×何セット）。その日の実際の時間はメニューの URL が持つ。ドリルのページには出さない */
 	builderDefault: z.object({ min: z.number(), sets: z.number().int() }).optional(),
@@ -590,9 +620,32 @@ const drill = z.object({
 }).refine((d) => !Array.isArray(d.people) || d.people[0] < d.people[1], {
 	message: '人数の範囲 people: [最小, 最大] は、最小が最大より小さくなるように書く（同じ人数なら people: 4 と書く）',
 	path: ['people'],
-}).refine((d) => d.variants.length === 0 || d.variants.filter((v) => v.default).length === 1, {
-	message: '派生形があるときは、図で描いている派生形（default: true）をちょうど1つ決める',
-	path: ['variants'],
+}).superRefine((d, ctx) => {
+	const issue = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['variants'] });
+	if (!d.axes) {
+		// 今までの1段の派生形: name を書き、図で描いている派生形をちょうど1つ決める
+		if (d.variants.length > 0 && d.variants.filter((v) => v.default).length !== 1) issue('派生形があるときは、図で描いている派生形（default: true）をちょうど1つ決める');
+		for (const v of d.variants) {
+			if (!v.name) issue(`派生形 ${v.key} に name を書く`);
+			if (v.key.includes('.')) issue(`派生形 ${v.key}: 点でつないだキーは、軸（axes）を書いたドリルでだけ使う`);
+		}
+		return;
+	}
+	const axes = normalizeAxes(d.axes, d.variants);
+	axes.forEach((a, i) => {
+		const n = i + 1;
+		if (a.options.filter((o) => o.default).length !== 1) issue(`${n}つ目の軸: 図で描いている選択肢（default）をちょうど1つ決める`);
+		if (new Set(a.options.map((o) => o.key)).size !== a.options.length) issue(`${n}つ目の軸: 同じキーを2回書かない`);
+		if (axes.length > 1 && !a.label) issue(`${n}つ目の軸: 軸が2つ以上あるときは、段の見出し（label）を書く`);
+	});
+	const seen = new Set<string>();
+	for (const v of d.variants) {
+		if (v.name || v.default) issue(`派生形 ${v.key}: 軸（axes）を書いたドリルでは、name・default は軸に書く`);
+		const keys = v.key.split('.');
+		if (keys.length > axes.length || keys.some((k, i) => !axes[i].options.some((o) => o.key === k))) issue(`派生形 ${v.key}: 軸の選択肢のキーを、メインの軸から順に点でつなぐ`);
+		if (seen.has(v.key)) issue(`派生形 ${v.key} を2回書かない`);
+		seen.add(v.key);
+	}
 });
 
 export type Drill = z.infer<typeof drill>;

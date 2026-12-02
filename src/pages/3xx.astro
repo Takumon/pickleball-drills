@@ -1,0 +1,43 @@
+---
+/**
+ * 古いページの URL の移り先（astro.config.mjs の redirects）を案内するページ。Astro の experimental.redirectPage で、Astro の既定の案内ページの代わりに使う。
+ * 既定の案内ページは、開いた URL の ?variant= を捨てて移る。まとめたドリルの古いページ（例: /drills/4th/4th009/?variant=bh）を
+ * 古い派生形のまま開けるよう、移り先の派生形の後ろの軸を、古いキーに置き換えて移る（4th010/?variant=punch.fh → punch.bh。
+ * 練習メニューの読み替えと同じ決まり。src/lib/variants.ts の renameSpec）。
+ * JS が使えないときは、meta refresh で移り先（古いドリルの図の派生形）へ移る
+ */
+interface Props {
+	from?: string;
+	to?: string;
+	status?: number;
+	delay?: number;
+}
+// Astro はこのページを /3xx.html としても書き出す（移り先がない）。そのときはトップページへ移る
+const { to = import.meta.env.BASE_URL, delay = 0 } = Astro.props;
+---
+
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<title>移動しました</title>
+		<meta name="robots" content="noindex" />
+		<script is:inline define:vars={{ to }}>
+			try {
+				const old = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
+				if (old && /^[a-z0-9]+(\.[a-z0-9]+)*$/.test(old)) {
+					const u = new URL(to, location.href);
+					const t = (u.searchParams.get('variant') || '').split('.').filter(Boolean);
+					const o = old.split('.');
+					u.searchParams.set('variant', [...t.slice(0, Math.max(0, t.length - o.length)), ...o].join('.'));
+					location.replace(u.pathname + u.search + u.hash);
+				}
+			} catch {}
+		</script>
+		<meta http-equiv="refresh" content={`${delay};url=${to}`} />
+		<link rel="canonical" href={new URL(to, Astro.site).href} />
+	</head>
+	<body>
+		<p>このページは移動しました。<a href={to}>移動先を開く</a></p>
+	</body>
+</html>

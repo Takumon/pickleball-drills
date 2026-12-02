@@ -7,6 +7,7 @@ import { categories } from '../config/categories';
 import type { CatalogDrill } from '../lib/menu';
 import { rallyLabel } from '../config/drill-display';
 import { drillPeople } from '../lib/drill-people';
+import { drillAxes } from '../lib/variants';
 
 export async function GET() {
 	const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -26,10 +27,11 @@ export async function GET() {
 				order: e.data.sidebar?.order ?? 999,
 				url: `${base}/${e.id}/`,
 				fragment: `${base}/fragments/${d.id}/`,
-				// デフォルト（図で描いている派生形）を先頭に並べる。ビルダーでは最初の派生形がデフォルトと分かるように
-				variants: [...d.variants]
-					.sort((a, b) => Number(b.default) - Number(a.default))
-					.map((v) => ({ key: v.key, name: v.name, default: v.default })),
+				// 派生形の軸（src/lib/variants.ts）。軸ごとに、デフォルト（図で描いている選択肢）を先頭に並べる。ビルダーでは最初の選択肢がデフォルトと分かるように
+				axes: drillAxes(d).map((a) => ({
+					label: a.label,
+					options: [...a.options].sort((x, y) => Number(!!y.default) - Number(!!x.default)).map((o) => ({ key: o.key, name: o.name, default: o.default })),
+				})),
 				builderDefault: d.builderDefault,
 			};
 		})

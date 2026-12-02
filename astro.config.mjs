@@ -35,7 +35,17 @@ export default defineConfig({
 		// drp004・drp005 は drp003 の派生形（return・serve）にまとめた（書き手 2026-12-02）
 		'/drills/drp/drp004': '/pickleball-drills/drills/drp/drp003/?variant=return',
 		'/drills/drp/drp005': '/pickleball-drills/drills/drp/drp003/?variant=serve',
+		// 4th007・4th008・4th009 は 4th010 の派生形（打ち方 flick・roll・punch × 手）にまとめた（書き手 2026-12-02）。
+		// 移り先は古いドリルの図の派生形（フォア）。古いページを ?variant=bh 付きで開いたときは、src/pages/3xx.astro が手の軸を bh にして移る
+		'/drills/4th/4th007': '/pickleball-drills/drills/4th/4th010/?variant=flick.fh',
+		'/drills/4th/4th008': '/pickleball-drills/drills/4th/4th010/?variant=roll.fh',
+		'/drills/4th/4th009': '/pickleball-drills/drills/4th/4th010/?variant=punch.fh',
+		// lob007 は lob004 の派生形（ロブの向き cross × 手）、gam011 は gam006 の派生形（始め方 smash × 得点）にまとめた（書き手 2026-12-02）
+		'/drills/lob/lob007': '/pickleball-drills/drills/lob/lob004/?variant=cross.fh',
+		'/drills/gam/gam011': '/pickleball-drills/drills/gam/gam006/?variant=smash.normal',
 	},
+	// 古いページの移り先の案内を src/pages/3xx.astro で作る（開いた URL の ?variant= を、まとめた先の派生形に読み替えて移るため）
+	experimental: { redirectPage: true },
 	vite: {
 		server: {
 			// エージェントの作業ツリー（.claude/worktrees/）は見張らない。そこでのビルドや設定の変更で、

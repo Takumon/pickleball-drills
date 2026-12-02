@@ -32,13 +32,15 @@
 		const [p, q = ''] = s.split('?');
 		return { id: p.split('/').pop(), variant: new URLSearchParams(q).get('variant') ?? '' };
 	});
-	// ドリルの派生形のキー（図を切り替えるドリルだけ。最初に出る派生形を除く）
+	// ドリルの派生形のキー（図を切り替えるドリルだけ。最初に出る図を除く）。
+	// 図は同じ図を使う組み合わせでまとめてあり（.vs-panel の data-v に、組み合わせのキーが空白区切りで並ぶ。軸が2つなら flick.bh の形）、
+	// 図1つにつき、その図を使う最初の組み合わせを1つ測る
 	const variantsOf = async (p) => {
 		const h = await fetch(`${root}/drills/${p}/`).then((r) => (r.ok ? r.text() : ''), () => '');
 		const sw = h.match(/data-variant-switch[^>]*data-default="([^"]*)"/);
 		if (!sw) return [];
-		const keys = [...new Set([...h.matchAll(/role="tab" data-v="([^"]+)"/g)].map((m) => m[1]))];
-		return keys.filter((k) => k !== sw[1]);
+		const panels = [...h.matchAll(/class="vs-panel[^"]*"[^>]*data-v="([^"]+)"/g)].map((m) => m[1].split(' '));
+		return [...new Set(panels.filter((ks) => !ks.includes(sw[1])).map((ks) => ks[0]))];
 	};
 	const list = [];
 	for (const p of [...ids].sort()) {

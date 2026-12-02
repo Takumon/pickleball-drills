@@ -30,11 +30,22 @@ for (const file of files) {
 	);
 	d.steps.forEach((s, i) => out.push(`${i + 1}. ${s}`));
 	(d.points ?? []).forEach((p) => out.push(`- ${p}`));
+	// 派生形の軸（src/lib/variants.ts）: 段の見出しと選択肢の名前（use で呼ぶ軸は、コードにある名前なので出さない）
+	(d.axes ?? []).forEach((a) => {
+		if (a.options) out.push(`派生形の軸 ${a.label ?? ''}: ${a.options.map((o) => o.name).join('／')}`);
+		else if (a.label) out.push(`派生形の軸 ${a.label}`);
+	});
 	(d.variants ?? []).forEach((v) => {
-		out.push(`派生形 ${v.name}: ${v.note ?? ''}`);
-		// 派生形ごとの球出しと練習のコツ（打ち方の切り替えで差し替わる）
+		out.push(`派生形 ${v.name ?? v.key}: ${v.note ?? ''}`);
+		// 派生形ごとの文（切り替えで差し替わる）
+		if (v.scene) out.push(`  想定する試合の場面: ${v.scene}`);
+		if (v.purpose) out.push(`  その場面でやりたいこと: ${v.purpose}`);
+		if (v.focus) out.push(`  練習の目的: ${v.focus}`);
+		if (v.setup) out.push(`  人数・配置: ${v.setup}`);
 		if (v.feed) out.push(`  球出し: ${v.feed}`);
+		(v.steps ?? []).forEach((s, i) => out.push(`  ${i + 1}. ${s}`));
 		(v.points ?? []).forEach((p) => out.push(`  - ${p}`));
+		(v.situations ?? []).forEach((s) => out.push(`  もしもの場面: ${s.title}`));
 	});
 	// もしもの場面の見出し
 	(d.situations ?? []).forEach((s) => out.push(`もしもの場面: ${s.title}`));

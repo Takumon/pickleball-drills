@@ -244,9 +244,13 @@
 		const panel = el.closest<HTMLElement>('.vs-panel');
 		if (panel) {
 			const sw = panel.closest<HTMLElement>('[data-variant-switch]');
-			const key = panel.dataset.v ?? '';
-			const name = sw?.querySelector(`button[data-v="${key}"]`)?.textContent?.trim() ?? key;
-			return `派生形「${name}」${sw?.dataset.default === key ? '（初めに出る図）' : ''}`;
+			// data-v は、この図を使う組み合わせのキー（空白区切り。軸が2つなら flick.bh のように点でつなぐ）
+			const keys = (panel.dataset.v ?? '').split(' ');
+			const name = keys[0]
+				.split('.')
+				.map((k, i) => sw?.querySelector(`.vs-axis[data-axis="${i}"] button[data-k="${k}"]`)?.textContent?.trim() ?? k)
+				.join('・');
+			return `派生形「${name}」${keys.includes(sw?.dataset.default ?? '') ? '（初めに出る図）' : ''}`;
 		}
 		return 'メイン';
 	}

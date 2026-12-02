@@ -7,6 +7,8 @@ import Court from './Court.astro';
 import { categories } from '../config/categories';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
 import { DRILL_VARIANT_ATTR } from '../scripts/variant-now';
+import { groupCombos, resolveCombos } from '../lib/drill-variants';
+import { drillAxes } from '../lib/variants';
 
 interface Props {
 	drill: Drill;
@@ -21,11 +23,16 @@ interface Props {
 }
 const { drill, compact = false } = Astro.props;
 /**
- * 派生形ごとに図があるドリルは、一番上の図の上に派生形の切り替えボタンを出し、押すと図・「今回」の1行・球出しの文が切り替わる（書き手と決めた 2026-11-28）。
- * 図のない派生形は、上の図（drill.diagram）を使う。図がある派生形が1つもないドリルでは出さない（押しても図が変わらないため）
+ * 派生形（src/lib/variants.ts）: 軸（打ち方・手など）ごとの選択肢の組み合わせ。組み合わせごとの中身は resolveCombos が
+ * 「選んだ組み合わせ → 後ろの軸から順に外したもの → 本体」の順に探して決める。
+ * 派生形ごとに図があるドリルは、一番上の図の上に軸ごとの切り替えボタン（メインの軸が上）を出し、押すと図・球出し・練習のコツなどが切り替わる（書き手と決めた 2026-11-28）。
+ * 図のない組み合わせは、探す順に見つかった図を使う。図がある派生形が1つもないドリルでは出さない（押しても図が変わらないため）
  */
-const switchable = drill.diagram && drill.variants.some((v) => v.diagram);
-const defaultKey = drill.variants.find((v) => v.default)?.key;
+const axes = drillAxes(drill);
+const combos = resolveCombos(drill);
+const defaultCombo = combos.find((c) => c.isDefault);
+const switchable = !!drill.diagram && combos.some((c) => c.diagramFrom !== '');
+const defaultKey = defaultCombo?.key;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 /** カテゴリの印: メインのカテゴリ、サブカテゴリの順。押すとドリル一覧のそのカテゴリへ飛ぶ */
 const catTags = [drill.category, ...(drill.subCategories ?? [])].map((code, i) => ({
@@ -37,20 +44,23 @@ const catTags = [drill.category, ...(drill.subCategories ?? [])].map((code, i) =
 /** 人数の印（メインの図の人数から数える。図がなければ出さない） */
 const people = drillPeople(drill);
 
+/** どれかの組み合わせに、もしもの場面があるか */
+const hasSituations = drill.situations.length > 0 || combos.some((c) => c.situations.length > 0);
 /** 項目に表示できる中身があるか */
 function hasContent(field: DrillField): boolean {
 	switch (field) {
 		case 'steps':
 		case 'points':
-		case 'variants':
 		case 'links':
 			return (drill[field] as unknown[]).length > 0;
+		case 'variants':
+			return axes.length > 0;
 		default:
 			return !!drill[field];
 	}
 }
 // 場面ごとのコツ（もしもの場面）は「練習のコツ」の中に入れるので、箇条書きがなくても場面があれば「練習のコツ」を出す
-const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && drill.situations.length > 0));
+const shown = visibleFields.filter((f) => hasContent(f) || (f === 'points' && hasSituations));
 const groups = detailGroups
 	.map((g) => ({ label: g.label, fields: g.fields.filter(hasContent), showWhenEmpty: g.showWhenEmpty }))
 	.filter((g) => g.fields.length > 0 || g.showWhenEmpty);
@@ -59,72 +69,78 @@ const compactFields: DrillField[] = ['diagram', 'setup', 'feed', 'steps', 'point
 const sections: { fields: DrillField[]; label: string | undefined }[] = compact
 	? [{ fields: compactFields.filter(hasContent), label: undefined }]
 	: [{ fields: shown, label: undefined }, ...groups];
-const defaultVariant = drill.variants.find((v) => v.default);
 /**
- * compact では派生形の欄を出さないので、「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ派生形のものに差し替える。
- * 派生形ごとの中身（派生形に書いていなければ本体の中身）を data-variant-* に持たせ、練習メニューの画面（index.astro の applyVariantText）が入れ替える。
- * 最初に出すのは図で描いている派生形（default）の中身
+ * compact では派生形の欄を出さないので、「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ組み合わせのものに差し替える。
+ * 組み合わせごとの中身（探す順に見つけたもの）を data-variant-*（キーは全部の軸のキーを点でつないだもの）に持たせ、
+ * 練習メニューの画面（index.astro の applyVariantText）が入れ替える。最初に出すのは図で描いている組み合わせ（default）の中身
  */
-const perVariant = compact && drill.variants.length > 0;
-const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') =>
-	JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, v[k] ?? drill[k]])));
+const perVariant = compact && combos.length > 0;
+const variantData = (k: 'setup' | 'feed' | 'steps' | 'points') => JSON.stringify(Object.fromEntries(combos.map((c) => [c.key, c[k]])));
+/** 練習メニューの開く中身で最初に出す文（図で描いている組み合わせの中身。派生形がなければ本体） */
+const first = defaultCombo ?? { setup: drill.setup, feed: drill.feed, steps: drill.steps, points: drill.points };
 /**
- * ドリルのページを ?variant=fh のように派生形付きで開いたときに、最初の描画からその派生形を出す（書き手の指摘 2026-12-02:
- * 一瞬だけ図で描いている派生形が出てから切り替わり、ちらついた。切り替えは本文のあとに動くスクリプトがしていたため）。
- * - 本文より前の短いスクリプト（下の is:inline）が URL を読み、このドリルにある派生形なら html に data-drill-variant を付ける。
- *   図で描いている派生形・ない名前・JS が使えないときは付けないので、今までどおり図で描いている派生形が出る。
- * - 見た目は CSS が決める（variantCss）。図・切り替えボタンの色・球出し・練習のコツ・「今回」の1行を、最初からその派生形のものにする。
- * - そのあとは、切り替えのスクリプト（variant-now.ts）が、ボタンで選んだ派生形に合わせて data-drill-variant を付け直す。
+ * ドリルのページを ?variant=fh（軸が2つなら ?variant=flick.bh）のように派生形付きで開いたときに、最初の描画からその派生形を出す
+ * （書き手の指摘 2026-12-02: 一瞬だけ図で描いている派生形が出てから切り替わり、ちらついた。切り替えは本文のあとに動くスクリプトがしていたため）。
+ * - 本文より前の短いスクリプト（下の is:inline）が URL を読み、このドリルにある組み合わせなら html に data-drill-variant（全部の軸のキーを点でつないだもの）を付ける。
+ *   後ろの軸を省いたときは、その軸の default を選んだものとする。図で描いている組み合わせ・ない名前・JS が使えないときは付けないので、今までどおり図で描いている組み合わせが出る。
+ * - 見た目は CSS が決める（variantCss）。図・切り替えボタンの色・球出し・練習のコツ・もしもの場面・「今回」の1行などを、最初からその組み合わせのものにする。
+ * - そのあとは、切り替えのスクリプト（variant-now.ts）が、ボタンで選んだ組み合わせに合わせて data-drill-variant を付け直す。
  * 練習メニューの開く中身（compact）では使わない（差し込んでから showVariant で選ぶ）
  */
-const earlyVariant = !compact && drill.variants.length > 0;
-/** 球出しと練習のコツを、派生形ごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ） */
+const earlyVariant = !compact && combos.length > 0;
+/** 球出し・練習のコツ・人数・配置・やり方を、組み合わせごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ） */
 const textByVariant = switchable && !compact;
-/** 派生形ごとの中身を、同じ中身どうしでまとめる（同じ文を何度も書かないため）。keys は空白で区切る（CSS の ~= で選ぶ） */
-function groupByVariant<T>(pick: (v: Drill['variants'][number]) => T) {
-	const groups = new Map<string, { keys: string[]; value: T; isDefault: boolean }>();
-	for (const v of drill.variants) {
-		const value = pick(v);
-		const id = JSON.stringify(value);
-		const g = groups.get(id) ?? { keys: [], value, isDefault: false };
-		g.keys.push(v.key);
-		g.isDefault ||= !!v.default;
-		groups.set(id, g);
-	}
-	return [...groups.values()].map((g) => ({ ...g, keys: g.keys.join(' ') }));
-}
-const feedGroups = textByVariant ? groupByVariant((v) => v.feed || drill.feed) : [];
-const pointsGroups = textByVariant ? groupByVariant((v) => v.points ?? drill.points) : [];
-/** 図のない派生形（「今回：○○」の1行だけ変わるもの）の、派生形ごとの1行。中身は variant-now.ts の showVariant と同じ文 */
+/** 想定する試合の場面・その場面でやりたいこと・練習の目的・もしもの場面は、ドリルのページで組み合わせごとに書いておく（派生形があるとき） */
+const byCombo = earlyVariant;
+const feedGroups = textByVariant ? groupCombos(combos, (c) => c.feed) : [];
+const pointsGroups = textByVariant ? groupCombos(combos, (c) => c.points) : [];
+const setupGroups = textByVariant ? groupCombos(combos, (c) => c.setup) : [];
+const stepsGroups = textByVariant ? groupCombos(combos, (c) => c.steps) : [];
+const sceneGroups = byCombo ? groupCombos(combos, (c) => c.scene) : [];
+const purposeGroups = byCombo ? groupCombos(combos, (c) => c.purpose) : [];
+const focusGroups = byCombo ? groupCombos(combos, (c) => c.focus) : [];
+const situationGroups = byCombo ? groupCombos(combos, (c) => c.situations) : [{ keys: '', value: drill.situations, isDefault: true }];
+/** 図の切り替え: 同じ図を使う組み合わせを1つの図にまとめる（data-v は組み合わせのキーを空白で区切ったもの） */
+const panels = switchable ? groupCombos(combos, (c) => c.diagram!, (c) => c.diagramFrom) : [];
+/** 図のない派生形（「今回：○○」の1行だけ変わるもの）の、組み合わせごとの1行。中身は variant-now.ts の showVariant と同じ文 */
 const nowLines =
 	earlyVariant && !switchable
-		? drill.variants
-				.filter((v) => !v.default)
-				.map((v) => ({
-					key: v.key,
-					name: `今回：${v.name}`,
-					note: `${v.note ?? ''}${defaultVariant ? `（図は${defaultVariant.name}で描いています）` : ''}`,
+		? combos
+				.filter((c) => !c.isDefault)
+				.map((c) => ({
+					key: c.key,
+					name: `今回：${c.name}`,
+					note: `${c.note ?? ''}${defaultCombo ? `（図は${defaultCombo.name}で描いています）` : ''}`,
 				}))
 		: [];
-/** data-drill-variant ごとの見た目。派生形の名前は英小文字と数字だけ（content.config.ts）なので、そのまま CSS に書ける */
+/** 軸の選択肢（切り替えのスクリプトと、本文より前のスクリプトが、URL の派生形を読むのに使う） */
+const axesData = JSON.stringify(axes.map((a) => ({ keys: a.options.map((o) => o.key), def: a.options.find((o) => o.default)?.key ?? a.options[0].key })));
+/** 軸を書かない今までのドリル（1段で、見出しのない派生形）。派生形の欄は今までどおり派生形ごとに並べる */
+const legacyList = axes.length === 1 && !axes[0].label && drill.variants.every((v) => v.name);
+/** data-drill-variant ごとの見た目。キーは英小文字と数字と点だけ（content.config.ts）なので、そのまま CSS に書ける */
 const variantCss = earlyVariant
-	? drill.variants
-			.filter((v) => !v.default)
-			.map((v) => {
-				const on = `html[${DRILL_VARIANT_ATTR}="${v.key}"]`;
+	? combos
+			.filter((c) => !c.isDefault)
+			.map((c) => {
+				const on = `html[${DRILL_VARIANT_ATTR}="${c.key}"]`;
 				const rules = [
-					// 球出し・練習のコツ・「今回」の1行のうち、ほかの派生形の文を隠す
-					`${on} .drill:not(.compact) [data-vs]:not([data-vs~="${v.key}"]){display:none}`,
+					// 組み合わせごとに書いた文・もしもの場面・「今回」の1行のうち、ほかの組み合わせのものを隠す
+					`${on} .drill:not(.compact) [data-vs]:not([data-vs~="${c.key}"]){display:none}`,
 				];
 				if (switchable) {
 					rules.push(
-						// 図: この派生形の図を出し、ほかの図は場所を取らずに隠す（.vs-panel.off と同じ形）
-						`${on} .drill:not(.compact) .vs-panel[data-v="${v.key}"]{position:static!important;visibility:visible!important;pointer-events:auto!important}`,
-						`${on} .drill:not(.compact) .vs-panel:not([data-v="${v.key}"]){position:absolute!important;inset:0 0 auto 0!important;visibility:hidden!important;pointer-events:none!important}`,
-						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;color:var(--sl-color-black)!important}`,
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:transparent!important;color:var(--sl-color-gray-2)!important}`,
+						// 図: この組み合わせの図を出し、ほかの図は場所を取らずに隠す（.vs-panel.off と同じ形）
+						`${on} .drill:not(.compact) .vs-panel[data-v~="${c.key}"]{position:static!important;visibility:visible!important;pointer-events:auto!important}`,
+						`${on} .drill:not(.compact) .vs-panel:not([data-v~="${c.key}"]){position:absolute!important;inset:0 0 auto 0!important;visibility:hidden!important;pointer-events:none!important}`,
 					);
+					// 切り替えボタン: スクリプトが動く前は、軸ごとに、この組み合わせのボタンに色を付ける（動いたあとは色の面が来る）
+					c.combo.forEach((o, i) => {
+						const tabs = `${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-axis[data-axis="${i}"] .vs-tabs`;
+						rules.push(
+							`${tabs} button[data-k="${o.key}"]{background:var(--sl-color-accent)!important;color:var(--sl-color-black)!important}`,
+							`${tabs} button[data-k]:not([data-k="${o.key}"]){background:transparent!important;color:var(--sl-color-gray-2)!important}`,
+						);
+					});
 				} else {
 					// 「今回」の1行を出す（最初は hidden）
 					rules.push(`${on} .drill:not(.compact) .variant-now{display:block}`);
@@ -148,17 +164,24 @@ const serviceOf = (url: string) => {
 	earlyVariant && (
 		<>
 			{/* 本文を描く前に URL の派生形を読む（上の earlyVariant）。描画を待たせないよう、短く、ほかのファイルを読まない */}
-			<script is:inline define:vars={{ keys: drill.variants.map((v) => v.key), def: defaultKey ?? '', attr: DRILL_VARIANT_ATTR }}>
+			<script is:inline define:vars={{ axes: JSON.parse(axesData), def: defaultKey ?? '', attr: DRILL_VARIANT_ATTR }}>
+				// 読み方は src/lib/variants.ts の parseCombo と同じ（メインの軸から順に当て、読めなければ後ろの軸に寄せて当てる。省いた軸は default）
 				try {
-					const k = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
-					if (k && k !== def && keys.includes(k)) document.documentElement.setAttribute(attr, k);
+					const s = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
+					const p = s ? s.split('.') : [];
+					const pick = (off) => {
+						const full = axes.map((a, i) => (p[i - off] === undefined ? a.def : p[i - off]));
+						return full.every((x, i) => axes[i].keys.includes(x)) ? full.join('.') : '';
+					};
+					const k = p.length > 0 && p.length <= axes.length ? pick(0) || pick(axes.length - p.length) : '';
+					if (k && k !== def) document.documentElement.setAttribute(attr, k);
 				} catch {}
 			</script>
 			<style is:inline set:html={variantCss} />
 		</>
 	)
 }
-<div class:list={['drill', { compact }]}>
+<div class:list={['drill', { compact }]} data-variant-axes={combos.length > 0 ? axesData : undefined}>
 	{
 		!compact && (
 			<p class="tags">
@@ -172,46 +195,57 @@ const serviceOf = (url: string) => {
 		sections.map(({ fields, label }) => {
 			// トグルの名前と同じ見出しは、中では繰り返さない
 			const showHeading = (field: DrillField) => field !== 'diagram' && !(fields.length === 1 && fieldLabels[field] === label);
+			/** 組み合わせごとの1文（data-vs で出し分ける）。まとめがなければ本体の文 */
+			const textField = (gs: { keys: string; value: string; isDefault: boolean }[], fallback: string) =>
+				gs.length > 0 ? (
+					gs.map((g) => (
+						<p data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+							{g.value}
+						</p>
+					))
+				) : (
+					<p>{fallback}</p>
+				);
 			const body = fields.map((field) => (
 				<section class="field">
 					{showHeading(field) && <h3>{fieldLabels[field]}</h3>}
-					{field === 'setup' && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{(compact && defaultVariant?.setup) || drill.setup}</p>}
-					{/* ドリルのページで切り替えボタンがあるときは、派生形ごとの球出しを先に書いておき、CSS で出し分ける（上の earlyVariant） */}
-					{field === 'feed' &&
-						textByVariant &&
-						feedGroups.map((g) => (
-							<p data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
-								{g.value}
-							</p>
-						))}
-					{field === 'feed' && !textByVariant && (
-						<p data-variant-feed={perVariant ? variantData('feed') : undefined}>{(compact && defaultVariant?.feed) || drill.feed}</p>
-					)}
-					{field === 'scene' && <p>{drill.scene}</p>}
-					{field === 'purpose' && <p>{drill.purpose}</p>}
-					{field === 'focus' && <p>{drill.focus}</p>}
+					{/* ドリルのページで切り替えボタンがあるときは、組み合わせごとの人数・配置・球出し・やり方・コツを先に書いておき、CSS で出し分ける（上の earlyVariant） */}
+					{field === 'setup' && textByVariant && textField(setupGroups, drill.setup)}
+					{field === 'setup' && !textByVariant && <p data-variant-setup={perVariant ? variantData('setup') : undefined}>{compact ? first.setup : drill.setup}</p>}
+					{field === 'feed' && textByVariant && textField(feedGroups, drill.feed)}
+					{field === 'feed' && !textByVariant && <p data-variant-feed={perVariant ? variantData('feed') : undefined}>{compact ? first.feed : drill.feed}</p>}
+					{field === 'scene' && textField(sceneGroups, drill.scene)}
+					{field === 'purpose' && textField(purposeGroups, drill.purpose)}
+					{field === 'focus' && textField(focusGroups, drill.focus)}
 					{field === 'notes' && <p>{drill.notes}</p>}
 					{field === 'diagram' && drill.diagram && !switchable && <Court diagram={drill.diagram} title={`${drill.id} の図`} />}
 					{field === 'diagram' && switchable && (
 						<div class="variant-switch" data-variant-switch data-default={defaultKey}>
-							<div class="vs-tabs" role="tablist" aria-label="打ち方">
-								{/* 選んでいるボタンの下を滑って動く色の面（書き手の希望: 選んだらスライドしてくる）。位置はスクリプトで合わせる */}
-								<span class="vs-thumb" aria-hidden="true" />
-								{drill.variants.map((v) => (
-									<button type="button" role="tab" data-v={v.key} aria-selected={v.default ? 'true' : 'false'}>
-										{v.name}
-									</button>
-								))}
-							</div>
+							{/* 軸ごとに1段。メインの軸が上。軸が2つ以上なら、段の見出し（軸の label）を小さく出す */}
+							{axes.map((a, i) => (
+								<div class="vs-axis" data-axis={i}>
+									{a.label && axes.length > 1 && <p class="vs-label">{a.label}</p>}
+									<div class="vs-tabs" role="tablist" aria-label={a.label ?? '打ち方'}>
+										{/* 選んでいるボタンの下を滑って動く色の面（書き手の希望: 選んだらスライドしてくる）。位置はスクリプトで合わせる */}
+										<span class="vs-thumb" aria-hidden="true" />
+										{a.options.map((o) => (
+											<button type="button" role="tab" data-axis={i} data-k={o.key} aria-selected={o.default ? 'true' : 'false'}>
+												{o.name}
+											</button>
+										))}
+									</div>
+								</div>
+							))}
 							{/*
 							  * 派生形ごとの図は、図どうしでほとんど同じコマが並ぶので、派生形の図をまとめて小さく書き出す（FramePack。範囲は .vs-panels）。
-							  * 練習メニューの開く中身でいちばん重かった（drp007 の3つの図で 60万字）
+							  * 練習メニューの開く中身でいちばん重かった（drp007 の3つの図で 60万字）。
+							  * 同じ図を使う組み合わせは1つの図にまとめる（data-v は、その図を使う組み合わせのキーを空白で区切ったもの）
 							  */}
 							<div class="vs-panels" data-frame-pack>
 								<FramePack>
-									{drill.variants.map((v) => (
-										<div class:list={['vs-panel', { off: !v.default }]} data-v={v.key}>
-											<Court diagram={v.diagram ?? drill.diagram!} title={`${drill.id}.${v.key} の図`} packed />
+									{panels.map((g) => (
+										<div class:list={['vs-panel', { off: !g.isDefault }]} data-v={g.keys}>
+											<Court diagram={g.value} title={`${drill.id}.${g.first.diagramFrom || defaultKey} の図`} packed />
 										</div>
 									))}
 								</FramePack>
@@ -219,13 +253,13 @@ const serviceOf = (url: string) => {
 						</div>
 					)}
 					{/* 今回の派生形（練習メニューで選んだもの）。中身はスクリプトで入れる（src/scripts/variant-now.ts） */}
-					{field === 'diagram' && drill.variants.length > 0 && (
+					{field === 'diagram' && combos.length > 0 && (
 						<p
 							class="variant-now"
 							hidden
-							data-variants={JSON.stringify(Object.fromEntries(drill.variants.map((v) => [v.key, { name: v.name, note: v.note, default: v.default }])))}
+							data-variants={JSON.stringify(Object.fromEntries(combos.map((c) => [c.key, { name: c.name, note: c.note, default: c.isDefault }])))}
 						>
-							{/* ドリルのページでは、派生形ごとの1行を先に書いておき、CSS で出し分ける（上の nowLines） */}
+							{/* ドリルのページでは、組み合わせごとの1行を先に書いておき、CSS で出し分ける（上の nowLines） */}
 							<strong class="variant-now-name">
 								{nowLines.map((l) => (
 									<span data-vs={l.key}>{l.name}</span>
@@ -238,9 +272,18 @@ const serviceOf = (url: string) => {
 							</span>
 						</p>
 					)}
-					{field === 'steps' && (
+					{field === 'steps' &&
+						textByVariant &&
+						stepsGroups.map((g) => (
+							<ol data-vs={g.keys} data-vs-default={g.isDefault ? '' : undefined}>
+								{g.value.map((s) => (
+									<li>{s}</li>
+								))}
+							</ol>
+						))}
+					{field === 'steps' && !textByVariant && (
 						<ol data-variant-steps={perVariant ? variantData('steps') : undefined}>
-							{((compact && defaultVariant?.steps) || drill.steps).map((s) => (
+							{(compact ? first.steps : drill.steps).map((s) => (
 								<li>{s}</li>
 							))}
 						</ol>
@@ -269,26 +312,34 @@ const serviceOf = (url: string) => {
 						))}
 					{field === 'points' && drill.points.length > 0 && !textByVariant && (
 						<ul data-variant-points={perVariant ? variantData('points') : undefined}>
-							{((compact && defaultVariant?.points) || drill.points).map((s) => (
+							{(compact ? first.points : drill.points).map((s) => (
 								<li>{s}</li>
 							))}
 						</ul>
 					)}
-					{/* 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない。練習メニューの開く中身（compact）では出さない */}
-					{field === 'points' && !compact && drill.situations.length > 0 && (
-						<div class="situations-sec">
-							<h4>場面ごとのコツ</h4>
-							<div class="situations">
-								{drill.situations.map((s) => (
-									<div class="situation">
-										<p class="sit-head">{s.title}</p>
-										<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+					{/*
+					 * 場面ごとのコツ（もしもの場面）: 練習のコツの応用版なので、箇条書きのあとに小見出し付きで置く（書き手と決めた 2026-11-29）。場面がなければ小見出しも出さない。
+					 * 派生形ごとに書いたもしもの場面があれば、その組み合わせではそれを出す（data-vs で出し分ける）。練習メニューの開く中身（compact）では出さない
+					 */}
+					{field === 'points' &&
+						!compact &&
+						situationGroups.map(
+							(g) =>
+								g.value.length > 0 && (
+									<div class="situations-sec" data-vs={byCombo ? g.keys : undefined} data-vs-default={byCombo && g.isDefault ? '' : undefined}>
+										<h4>場面ごとのコツ</h4>
+										<div class="situations">
+											{g.value.map((s) => (
+												<div class="situation">
+													<p class="sit-head">{s.title}</p>
+													<Court diagram={s.diagram} title={`${drill.id} の図（${s.title}）`} />
+												</div>
+											))}
+										</div>
 									</div>
-								))}
-							</div>
-						</div>
-					)}
-					{field === 'variants' && (
+								),
+						)}
+					{field === 'variants' && legacyList && (
 						<dl class="variants">
 							{drill.variants.map((v) => (
 								<>
@@ -297,9 +348,9 @@ const serviceOf = (url: string) => {
 										{v.default && !switchable && <span class="diagram-tag">（図はこれ）</span>}
 									</dt>
 									<dd>
-										{v.setup && <p>人数・配置: {v.setup}</p>}
+										{v.setup && !switchable && <p>人数・配置: {v.setup}</p>}
 										{v.feed && !switchable && <p>球出し: {v.feed}</p>}
-										{v.steps && (
+										{v.steps && !switchable && (
 											<ol>
 												{v.steps.map((s) => (
 													<li>{s}</li>
@@ -315,6 +366,25 @@ const serviceOf = (url: string) => {
 										)}
 										{v.note && <p>{v.note}</p>}
 										{v.diagram && !switchable && <Court diagram={v.diagram} title={`${drill.id}.${v.key} の図`} />}
+									</dd>
+								</>
+							))}
+						</dl>
+					)}
+					{/* 軸を書いたドリル: 軸ごとに、選択肢の名前を並べる（中身は切り替えボタンで見る） */}
+					{field === 'variants' && !legacyList && (
+						<dl class="variants">
+							{axes.map((a) => (
+								<>
+									<dt>{a.label}</dt>
+									<dd>
+										{a.options.map((o, i) => (
+											<>
+												{i > 0 && '／'}
+												{o.name}
+												{o.default && !switchable && <span class="diagram-tag">（図はこれ）</span>}
+											</>
+										))}
 									</dd>
 								</>
 							))}
@@ -495,6 +565,16 @@ const serviceOf = (url: string) => {
 	 * 派生形の切り替え: 1つの枠の中にボタンをつなげて並べ（スマホの切り替えボタンの形）、選んでいるものだけ色を付ける。
 	 * 上の小さな文字の印（カテゴリ・ラリー）と違って、押して選ぶものだと分かるようにする
 	 */
+	/* 軸が2つ以上のときは、段ごとに見出し（軸の label）を小さく出す。段のあいだは詰める */
+	.vs-label {
+		margin: 0 0 0.2rem;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		color: var(--sl-color-gray-3);
+	}
+	.vs-axis:has(+ .vs-axis) .vs-tabs {
+		margin-bottom: 0.4rem;
+	}
 	.vs-tabs {
 		position: relative;
 		display: flex;
@@ -572,7 +652,8 @@ const serviceOf = (url: string) => {
 	 * 派生形の切り替えボタンは出さず、メニューで組んだ派生形の図だけを見せる。
 	 * ボタンは showVariant（src/scripts/variant-now.ts）が派生形を選ぶのに使うので、消さずに隠す
 	 */
-	.compact .vs-tabs {
+	.compact .vs-tabs,
+	.compact .vs-label {
 		display: none;
 	}
 	/*

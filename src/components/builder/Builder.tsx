@@ -18,6 +18,7 @@ import {
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
 import { peopleFilterOptions, fitsPeople } from '../../lib/drill-people';
+import { comboOf, comboUrlKey } from '../../lib/variants';
 
 type Row = MenuItem & { uid: number };
 interface State {
@@ -232,12 +233,15 @@ export default function Builder({ base }: { base: string }) {
 			return next;
 		});
 
-	/** ドリルを足す。派生形を指定したときは、それを選んだ状態で足す（図の派生形なら指定しないのと同じ） */
+	/**
+	 * ドリルを足す。派生形を指定したときは、それを選んだ状態で足す（図で描いている組み合わせなら指定しないのと同じ）。
+	 * 指定はメインの軸のキーだけでもよい（ほかの軸は default。src/lib/variants.ts の parseCombo）
+	 */
 	const addDrill = (d: CatalogDrill, variantKey?: string) =>
 		add({
 			kind: 'drill',
 			id: d.id,
-			variant: d.variants.find((v) => v.key === variantKey && !v.default)?.key,
+			variant: comboUrlKey(comboOf(d.axes, variantKey)),
 			min: d.builderDefault?.min ?? 2,
 			sets: d.builderDefault?.sets ?? 5,
 		});
@@ -394,10 +398,10 @@ export default function Builder({ base }: { base: string }) {
 										<span class="rally-tag">{d.rally}</span>
 									</>
 								)}
-								{/* 派生形があるドリルは、派生形を選んで足せる */}
-								{d.variants.length > 0 && (
+								{/* 派生形があるドリルは、メインの軸の選択肢を選んで足せる（ほかの軸は、足したあとの行で選ぶ） */}
+								{d.axes.length > 0 && (
 									<span class="variant-adds">
-										{d.variants.map((v) => (
+										{d.axes[0].options.map((v) => (
 											<button type="button" class="variant-add" onClick={() => addDrill(d, v.key)} title={`${v.name}で足す`}>
 												＋{v.name}
 												{v.default && ' •'}
@@ -634,21 +638,31 @@ function RowBody({
 	return (
 		<span class="body">
 			<span class="grow drill-name">{drillName(row, byId)}</span>
-			{d && d.variants.length > 0 && (
-				<select
-					// 指定がないときは、図で描いている派生形（default）を選んでいる扱いにする。default を選んだら URL には書かない
-					value={row.variant ?? d.variants.find((v) => v.default)?.key ?? ''}
-					onChange={(e) => {
-						const key = (e.target as HTMLSelectElement).value;
-						patch(row.uid, { variant: d.variants.find((v) => v.key === key)?.default ? undefined : key });
-					}}
-				>
-					{d.variants.map((v) => (
-						// デフォルト（図で描いている派生形）は末尾に丸を付けて見分ける
-						<option value={v.key}>{v.default ? `${v.name} •` : v.name}</option>
-					))}
-				</select>
-			)}
+			{/*
+			 * 派生形は軸ごとに選ぶ（メインの軸が先）。指定がないときは、図で描いている組み合わせ（軸ごとの default）を選んでいる扱いにする。
+			 * 全部の軸で default を選んだら URL には書かない（comboUrlKey）
+			 */}
+			{d &&
+				d.axes.map((a, i) => {
+					const combo = comboOf(d.axes, row.variant);
+					return (
+						<select
+							title={a.label}
+							aria-label={a.label ?? '派生形'}
+							value={combo[i].key}
+							onChange={(e) => {
+								const key = (e.target as HTMLSelectElement).value;
+								const next = combo.map((o, j) => (j === i ? a.options.find((x) => x.key === key) ?? o : o));
+								patch(row.uid, { variant: comboUrlKey(next) });
+							}}
+						>
+							{a.options.map((v) => (
+								// デフォルト（図で描いている選択肢）は末尾に丸を付けて見分ける
+								<option value={v.key}>{v.default ? `${v.name} •` : v.name}</option>
+							))}
+						</select>
+					);
+				})}
 			<input
 				type="number"
 				min="0"

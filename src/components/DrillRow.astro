@@ -5,6 +5,7 @@
  */
 import type { Drill } from '../content.config';
 import { drillPeople } from '../lib/drill-people';
+import { drillAxes } from '../lib/variants';
 
 interface Props {
 	x: { d: Drill; title: string; url: string; thumb?: string };
@@ -14,8 +15,9 @@ interface Props {
 const { x, from } = Astro.props;
 /** 人数の絞り込み用（DrillIndex のスクリプトが読む。見た目には出さない） */
 const people = drillPeople(x.d);
-// 派生形（打ち方だけが違う変化）の名前を、枠のない小さな文字で並べる（書き手と決めた 2026-11-30）
-const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
+// 派生形（打ち方だけが違う変化）の名前を、枠のない小さな文字で並べる（書き手と決めた 2026-11-30）。
+// 軸が2つ以上あるドリルは、軸ごとの名前を「×」でつなぐ（例: 制限なし／フリック × 制限なし／フォア／バック）
+const variantNames = drillAxes(x.d).map((a) => a.options.map((o) => o.name).join('／')).join(' × ');
 ---
 
 <li class="row" data-from={from ? 'yes' : undefined} data-people-min={people?.min} data-people-max={people?.max}>

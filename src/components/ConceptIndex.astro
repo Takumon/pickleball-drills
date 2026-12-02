@@ -20,6 +20,7 @@ sections.push({
 		...categories.map((c): Row => ({ name: `カテゴリ: ${c.label}`, meaning: `ドリルの分類（${c.en}）`, who: '両方', data: c.code })),
 		{ name: 'サブカテゴリ', meaning: 'メインのカテゴリのほかに、このドリルで練習するカテゴリ（いくつでも）。ドリルのページの印・ビルダーの絞り込み・ドリル一覧に出る。サイドバーには出ない', who: '両方', data: 'drill.subCategories' },
 		{ name: '派生形', meaning: '打ち方だけが違う、同じドリルの変化（フォア／バックなど）。図で描いている派生形を1つ決める', who: '両方', data: 'drill.variants（default: true）' },
+		{ name: '派生形の軸', meaning: '派生形の選び方の段（「打ち方」と「手」など。1つ目がメイン）。軸ごとに選んだ組み合わせが1つの派生形になり、軸ごとに図で描いている選択肢を1つ決める。図や文は、選んだ組み合わせ → メインの軸だけ → 本体の順に探す', who: '両方', data: 'drill.axes（src/lib/variants.ts）' },
 		{ name: '別名', meaning: 'ドリルの別の呼び方。探すときに使う。ページには出さない', who: '作り手', data: 'drill.aliases' },
 		{ name: '練習メニュー', meaning: 'その日にやるドリルと時間を並べたもの。URL だけで表す', who: '両方', data: '/?v=1&m=…（src/lib/menu.ts）' },
 		{ name: '見出し・休憩・自由記述', meaning: '練習メニューの中の、ドリル以外の行', who: '両方', data: 'h: / b: / x:' },

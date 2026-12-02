@@ -217,7 +217,7 @@ const tiles = categories
 		}
 		if (it.kind !== 'drill') return li;
 		const d = byId.get(it.id);
-		// 開いた中身の図・文と「試合で活かすコツを見る」のリンクに使う。図と違う派生形を選んだときだけ入る
+		// 開いた中身の図・文と「試合で活かすコツを見る」のリンクに使う。図と違う組み合わせを選んだときだけ入る（key: 全部の軸のキー、urlKey: ?variant= に渡すもの）
 		const variant = chosenVariant(it, d);
 		const name = drillName(it, byId);
 		const btn = document.createElement('button');
@@ -265,7 +265,7 @@ const tiles = categories
 				a.target = '_blank';
 				a.rel = 'noopener';
 			});
-			inner.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url));
+			inner.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.urlKey)}` : d.url));
 			// 図の組み立ては文字の箱の大きさ（getBBox）を測るので、枠が表示されている（hidden でない）ときに呼ぶ。
 			// 枠の高さが 0 でも、中身は普通に並んでいる（はみ出しを切っているだけ）ので測れる。
 			// 図のアニメーションは、見える所に入ってから court-anim.ts の IntersectionObserver が動かす
@@ -682,8 +682,9 @@ const tiles = categories
 	/**
 	 * 開いた中身（DrillDetail の compact）の「人数・配置」「球出し」「やり方」「練習のコツ」を、メニューで組んだ派生形のものにする。
 	 * 開いた中身には派生形の切り替えボタンも派生形の欄も出さないので、図は showVariant が選び、文はここで合わせる。
-	 * 派生形ごとの文は data-variant-setup・feed・steps・points にある（書いていない項目は本体の文が入っている）。
-	 * 図で描いている派生形（key なし）なら、最初から出ている文のままにする
+	 * 組み合わせごとの文は data-variant-setup・feed・steps・points にある（キーは全部の軸のキーを点でつないだもの。
+	 * 中身は src/lib/drill-variants.ts が「選んだ組み合わせ → 後ろの軸を外したもの → 本体」の順に探したもの）。
+	 * 図で描いている組み合わせ（key なし）なら、最初から出ている文のままにする
 	 */
 	function applyVariantText(panel: HTMLElement, key: string | undefined) {
 		if (!key) return;

@@ -772,7 +772,9 @@ export const metric = (ft: number): string => {
  * range: 打つ高さが場面で大きく変わる打ち方の、高さの幅（「図の見方」の一覧に、hit の代わりに出す）。hit はその代表（図の既定値）で、
  * ドリルごとに shots の hit で変えられる
  */
-export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; peak: HeightLevel; range?: string }> = {
+type ShotHeight = { hit: HeightLevel; peak: HeightLevel; range?: string };
+// トラップの打ち方（TrapShot）は、下の for で元の打ち方から埋める。書く所では TrapShot を除いた全部があるかを確かめ、使う所では全部ある型にする
+export const shotHeights = {
 	// 打点は動画（Richard・はるきコーチ）と記事から: サーブとリターンは太もも、ドライブは体の前の腰の高さ（2026-11-28 に確かめた）
 	serve: { hit: 'thigh', peak: 'aboveTape' },
 	return: { hit: 'thigh', peak: 'aboveTape' },
@@ -813,7 +815,7 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	// 片手で投げ下ろす球（書き手の指摘 2026-12-01。dnk009: 肩ぐらいから投げ、ロールディンクと同じような軌道に）: 肩の高さで手から離れ、
 	// 手の少し先で山（肩の少し上）になり、ネットを越えて下がって、相手の足元で弾む。ロールディンクと同じ柔らかく落とす弧（SOFT_ARC）で描く
 	tossOver: { hit: 'shoulder', peak: 'aboveShoulder' },
-};
+} satisfies Record<Exclude<ShotType, 'move' | TrapShot>, ShotHeight> as Record<Exclude<ShotType, 'move'>, ShotHeight>;
 /**
  * 手前で弾ませる手投げ（toss に bounce を書いた球）の山の高さを、手から弾む所までの距離で抑える（書き手の指摘 2026-12-02。drv002:
  * 横から見た図の手投げが、手から上へフィッと跳ね上がって見えた）。同じ側の近い人へ弾ませる手投げは、腰の高さから低い弧で前へ送る。
@@ -935,7 +937,9 @@ export interface SwingForm {
 	straight?: boolean;
 	note: string;
 }
-export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, number]; follow: [number, number]; turn: [number, number]; via?: [number, number, number][]; setup?: boolean; hold?: boolean; lateral?: [number, number] | [number, number, number]; gripFront?: [number, number]; elbowBend?: [number, number]; pivot?: 'shoulder' | 'elbow'; pivotTurn?: [number, number]; straight?: boolean; note: string; bh?: SwingForm; high?: SwingForm }> = {
+type ShotSwing = { back: [number, number]; follow: [number, number]; turn: [number, number]; via?: [number, number, number][]; setup?: boolean; hold?: boolean; lateral?: [number, number] | [number, number, number]; gripFront?: [number, number]; elbowBend?: [number, number]; pivot?: 'shoulder' | 'elbow'; pivotTurn?: [number, number]; straight?: boolean; note: string; bh?: SwingForm; high?: SwingForm };
+// トラップの打ち方（TrapShot）は、下の for で元の打ち方から埋める（shotHeights と同じ）
+export const shotSwing = {
 	dink: { back: [-0.1, -0.6], follow: [0.5, 0.7], turn: [-10, 25], note: '少しだけ後ろに引き、肩から振り子のように前へ。振り抜きは短く、腰の高さで目標を指す' },
 	// ロールディンク: ヘッドを下げた所から、球の後ろを下から上へこすり上げて順回転をかける。ディンクより速く、鋭いクロスを狙える
 	rollDink: { back: [-0.25, -0.5], follow: [0.6, 0.55], turn: [-15, 30], note: 'ヘッドを下げた所から、球の後ろを下から上へこすり上げて順回転をかける。振り抜きは短く、目標の方向へ' },
@@ -1116,7 +1120,7 @@ export const shotSwing: Record<Exclude<ShotType, 'move'>, { back: [number, numbe
 	toss: { back: [-1.2, -0.3], follow: [1.3, 0.6], turn: [0, 0], straight: true, note: '両手を水をすくう形にして球を乗せる。ひざを曲げて腰を落とした所から、ひざを伸ばしながら両手で下から前上へふわっと送り出す。腕では振らない' },
 	// 片手で投げ下ろす（素手。動きは決めのポーズ keyPoses.tossOver で動かす）
 	tossOver: { back: [1.0, -0.8], follow: [-2.2, 1.0], turn: [0, 0], straight: true, note: '右手に球を持ち、肩の上へ振りかぶる。ひじから前へ出し、肩の高さで手から離して、攻めのロールディンクのような弧で相手の足元へ勢いよく投げる' },
-};
+} satisfies Record<Exclude<ShotType, 'move' | TrapShot>, ShotSwing> as Record<Exclude<ShotType, 'move'>, ShotSwing>;
 // トラップしてから打つ打ち方は、元の打ち方と同じ振り（説明だけ変える）
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) {
 	const note = {

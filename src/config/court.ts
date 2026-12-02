@@ -390,8 +390,25 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * - marker.short.<レーン>: ラインマーカーの手前（ネットの側へ shortFt）。届かなかった球
  * - band: 線の太さ（ft）、edge: 濃い縁の太さ（ft）。柵（FENCE_LOOK.bar 0.34）より細くする
  * - stopBeforeNet: ネットと直角のラインマーカーを、ネットのどれだけ手前で止めるか（ft。L字の柵の FENCE.stopBeforeNet と同じ）
+ * - piece: 1本の長さ（ft。約40cm）、gap: 並べるときの間の目安（ft）。ラインマーカーは約40cm の物を間をあけて並べて置くので、上から見た図では
+ *   つながった線ではなく、約40cm の短い線を間をあけて並べた点線で描く（書き手の指摘 2026-12-02。lineMarkerPieces）
  */
-export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5 } as const;
+export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5, piece: 1.31, gap: 0.55 } as const;
+/**
+ * ラインマーカーの線分を、約40cm（piece）の物を並べた形に分ける（書き手の指摘 2026-12-02）。両端に1本ずつ置き、間（gap の目安）を等しくそろえる。
+ * 線分が1本より短ければ、そのまま1本で返す
+ */
+export function lineMarkerPieces([a, b]: [[number, number], [number, number]]): [[number, number], [number, number]][] {
+	const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	const { piece, gap } = LINE_MARKER;
+	if (len <= piece) return [[a, b]];
+	const n = Math.max(2, Math.round((len + gap) / (piece + gap)));
+	const step = (len - piece) / (n - 1);
+	const ux = (b[0] - a[0]) / len;
+	const uy = (b[1] - a[1]) / len;
+	const at = (d: number): [number, number] => [round(a[0] + ux * d), round(a[1] + uy * d)];
+	return Array.from({ length: n }, (_, i) => [at(i * step), at(i * step + piece)]);
+}
 const MARKER_SPEC = /^(near|far)-(\w+)$/;
 const MARKER_ACROSS_SPEC = /^(near|far)-(\w+)-kitchen$/;
 /**
@@ -761,6 +778,14 @@ export const shotHeights: Record<Exclude<ShotType, 'move'>, { hit: HeightLevel; 
 	// 手の少し先で山（肩の少し上）になり、ネットを越えて下がって、相手の足元で弾む。ロールディンクと同じ柔らかく落とす弧（SOFT_ARC）で描く
 	tossOver: { hit: 'shoulder', peak: 'aboveShoulder' },
 };
+/**
+ * 手前で弾ませる手投げ（toss に bounce を書いた球）の山の高さを、手から弾む所までの距離で抑える（書き手の指摘 2026-12-02。drv002:
+ * 横から見た図の手投げが、手から上へフィッと跳ね上がって見えた）。同じ側の近い人へ弾ませる手投げは、腰の高さから低い弧で前へ送る。
+ * 山（shotHeights.toss の peak）は、手から離れる高さ + risePerFt × 手から弾む所までの距離（ft）まで。弾む所は受ける人の少し手前
+ * （Court.astro の BOUNCE_BEFORE.toss）で、手から線の 35% より近くにはしない。弾まずにネットを越えて投げ合う手投げ（rst001・rst002・vly009）は、
+ * もとの山（肩の少し下）のまま。データに peak を書いた手投げは、書いた高さのまま
+ */
+export const TOSS_ARC = { risePerFt: 0.1 } as const;
 /**
  * 柔らかく落とす弧（ディンクの仲間とリセット）: 打つ人の側で山になり、ネットの白帯より netClearFt 上を通って、ネットを越えたら下がっていく。
  * ネットの上の高さより、相手が打つところで低いことが大事（書き手の指摘、2026-11-28）。トラップしてから打つ打ち方も元の打ち方に従う。

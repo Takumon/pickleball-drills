@@ -1,6 +1,6 @@
 /**
  * 練習の記録のカード（src/components/PracticeRecordCard.astro）に渡す、1回分の表示用データを作る。
- * 練習の記録のページ（/history/）とトップページの「練習の記録」の区画で同じデータを使い、見た目と中身がずれないようにする。
+ * 練習の記録のページ（/history/）で使う。
  * データは src/data/practice-history.ts。
  */
 import { getCollection } from 'astro:content';

@@ -233,6 +233,44 @@ export function packFrames(html: string): string {
 	return html.replace(FRAME_RE, () => (k === 0 ? defs : '') + out[k++]);
 }
 
+/** 図の枠（courtPlaceholder）に残す、コートの地の部分（コマの svg の直下の要素の class の最初の語） */
+const GROUND = new Set(['apron', 'surface', 'kitchen', 'lines', 'net']);
+/** 横から見た図（g.side）の中で、図の枠に残す地の部分 */
+const SIDE_GROUND = new Set(['side-panel', 'side-ground', 'side-net']);
+
+/**
+ * 書き出した図（Court.astro の figure.court）を、あとで中身を差し替える「図の枠」にする（トップページのカルーセルの2枚目から。
+ * 書き手の指示 2026-12-03: トップページの初期表示を速く。1枚目のほかは遅延読み込みでよい）。
+ * - 大きさは図と同じにする（差し替えたときにカードの幅や高さが変わらないように）。図の外側（コマのバー・点の目盛り）はそのまま残し、
+ *   最初のコマの svg（viewBox と class）も残す。中身はコートの地（面・キッチン・線・ネットと、横から見た図の枠・地面・ネット）だけにする。
+ *   人・球・線の名前・ほかのコマ・つやなどの定義は書き出さない（その分、トップページの HTML が小さくなる）。
+ * - data-court-anim を data-court-later に替える（court-anim.ts が、この枠を図として準備しないように）。
+ */
+export function courtPlaceholder(figure: string): string {
+	let first = true;
+	return figure
+		.replace(/<span class="court-defs"[^>]*>[\s\S]*?<\/span>/, '')
+		.replace(FRAME_RE, (svg) => {
+			if (!first) return '';
+			first = false;
+			const root = parseSvg(svg);
+			const cls = (n: Node) => n.open.match(/\bclass="([^"\s]*)/)?.[1] ?? '';
+			const keep = root.children.flatMap((n) => {
+				if (typeof n === 'string') return [];
+				if (GROUND.has(cls(n))) return [html(n)];
+				if (cls(n) === 'side') {
+					const ground = n.children.filter((c): c is Node => typeof c !== 'string' && SIDE_GROUND.has(cls(c)));
+					return [n.open + ground.map(html).join('') + n.close];
+				}
+				return [];
+			});
+			return root.open + keep.join('') + root.close;
+		})
+		.replace(' data-court-anim', ' data-court-later')
+		.replace(' data-frame-pack=""', '')
+		.replace(' data-frame-pack', '');
+}
+
 /**
  * packFrames の印を、前のコマの要素の写しに戻す。コマを文書の順に戻し、戻し終えたコマの要素を文書の順に覚えて、あとのコマの印の元にする
  */

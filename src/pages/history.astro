@@ -3,7 +3,7 @@
  * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会で実際にやった練習メニューを、新しい順に並べる。
  * 読む人はサークルのメンバー（B）とサークルの外の人（C）で、家でじっくり見る（docs/principles.md の「読者」）。入口はトップページの「運営しているサークル」のカード。
  *
- * - 1回ごとのカードに、開催日（曜日つき）・練習の長さ・面数と人数の目安・メニューの見出しとドリル名の短い一覧を出し、
+ * - 1回ごとのカードに、開催日（曜日つき）・練習の長さ・面数と人数の目安・閉じた練習メニューの一覧（練習メニューのページと同じ見出し・ドリル名・分。行は開かず、図は読み込まない）を出し、
  *   「このメニューを開く」で練習メニューのページ（/?v=1&…。行をタップすると図が開く）へ行く。
  * - サイトにまだないドリルは、メニューの自由記述の行にして文字だけで出す（データは src/data/practice-history.ts）。
  * - 載せてよい情報はデータのファイルの先頭に書いた。会場・時刻・参加者は出さない。
@@ -11,7 +11,7 @@
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { getCollection } from 'astro:content';
-import { blocks, drillName, menuToQuery, type CatalogDrill } from '../lib/menu';
+import { blocks, drillName, fmtMin, menuToQuery, totalMinutes, type CatalogDrill } from '../lib/menu';
 import { PRACTICE_HISTORY, sessionKey, sessionMenu, validateHistory, type DrillVariants } from '../data/practice-history';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -57,17 +57,18 @@ const sessions = PRACTICE_HISTORY.map((s) => {
 		part: s.part,
 		meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `約${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
 		theme: menu.theme,
-		// 短い一覧: 見出しごとに、ドリル名と自由記述の行を並べる。休憩と、補足の行（「・」で始まる自由記述）は出さない。
-		// 名前は「、」でつなぐ（1行ずつ縦に並べると、20行を超える回でカードが長くなりすぎるため）
-		blocks: blocks(menu)
-			.map((b) => ({
-				heading: b.heading,
-				// 同じ名前が続くとき（決まりだけを変えて2回やった 7/11 など）は、1つにまとめる
-				names: b.items
-					.flatMap((it) => (it.kind === 'drill' ? [drillName(it, byId)] : it.kind === 'note' && !it.text.startsWith('・') ? [it.text] : []))
-					.filter((n, i, all) => n !== all[i - 1]),
-			}))
-			.filter((b) => b.names.length > 0),
+		// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す
+		total: fmtMin(totalMinutes(menu)),
+		blocks: blocks(menu).map((b) => ({
+			heading: b.heading,
+			minutes: b.minutes ? fmtMin(b.minutes) : '',
+			rows: b.items.map((it) => {
+				if (it.kind === 'drill') return { kind: 'drill', name: drillName(it, byId), time: `${fmtMin(it.min)}×${it.sets}` };
+				if (it.kind === 'break') return { kind: 'break', name: `休憩 ${fmtMin(it.min)}`, time: '' };
+				if (it.kind === 'note') return { kind: 'note', name: it.min ? `${it.text}（${fmtMin(it.min)}）` : it.text, time: '' };
+				return { kind: 'note', name: '', time: '' };
+			}),
+		})),
 		url: `${base}/?${menuToQuery(menu)}`,
 	};
 });
@@ -94,15 +95,32 @@ const DESCRIPTION = '練馬ピックルの練習会で実際にやった練習�
 								))}
 							</p>
 						</div>
-						{s.theme && <p class="theme">{`テーマ：${s.theme}`}</p>}
-						<dl class="blocks">
+						<p class="summary">
+							<span class="theme">{s.theme ? `テーマ：${s.theme}` : ''}</span>
+							<span class="total">{`合計 ${s.total}`}</span>
+						</p>
+						<div class="menu-list">
 							{s.blocks.map((b) => (
-								<div class="block">
-									{b.heading !== undefined && <dt>{b.heading}</dt>}
-									<dd>{b.names.join('、')}</dd>
-								</div>
+								<section class="menu-block">
+									{b.heading !== undefined && (
+										<h3 class="menu-heading">
+											<span>{`■ ${b.heading}`}</span>
+											<span class="min">{b.minutes}</span>
+										</h3>
+									)}
+									{b.rows.map((r) =>
+										r.kind === 'drill' ? (
+											<div class="row kind-drill">
+												<span class="name">{r.name}</span>
+												<span class="time">{r.time}</span>
+											</div>
+										) : (
+											<div class={`row kind-${r.kind}`}>{r.name}</div>
+										),
+									)}
+								</section>
 							))}
-						</dl>
+						</div>
 						<a class="open" href={s.url}>
 							このメニューを開く<span aria-hidden="true">→</span>
 						</a>
@@ -203,31 +221,98 @@ const DESCRIPTION = '練馬ピックルの練習会で実際にやった練習�
 	:global(:root[data-theme='dark']) .meta span {
 		background: rgba(244, 241, 230, 0.14);
 	}
-	.theme {
-		margin: 0.75rem 0 0;
+	/* 閉じた一覧は練習メニューのページ（index.astro の #menu-view）と同じ形。カードの中なので余白は詰める。行は開かない */
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.15rem 1rem;
+		margin: 0.7rem 0 0;
 		font-weight: 700;
-		line-height: 1.6;
+		line-height: 1.5;
 	}
-	.blocks {
-		margin: 0.85rem 0 0;
-		padding: 0;
+	.theme:empty {
+		display: none;
 	}
-	.block + .block {
-		margin-top: 0.6rem;
+	.total {
+		margin-left: auto;
 	}
-	.blocks dt {
-		font-size: var(--sl-text-sm);
+	.menu-block {
+		margin-top: 0.8rem;
+	}
+	.menu-heading {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.75rem;
+		margin: 0 0 0.1rem;
+		padding-bottom: 0.2rem;
+		border-bottom: 1px solid rgba(18, 53, 33, 0.28);
+		font-size: var(--sl-text-base);
 		font-weight: 700;
+		line-height: 1.4;
+		color: inherit;
 	}
-	.blocks dt::before {
-		content: '■ ';
-	}
-	.blocks dd {
-		margin: 0.1rem 0 0;
+	.menu-heading .min {
+		flex: none;
 		font-size: var(--sl-text-sm);
-		line-height: 1.7;
-		opacity: 0.85;
+		font-weight: 600;
+		opacity: 0.7;
+	}
+	.row {
+		border-bottom: 1px solid rgba(18, 53, 33, 0.12);
 		overflow-wrap: anywhere;
+	}
+	.row.kind-drill {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		padding: 0.45rem 0.25rem;
+	}
+	.row .name {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		line-height: 1.5;
+	}
+	.row .time {
+		flex: none;
+		white-space: nowrap;
+		font-size: var(--sl-text-sm);
+		opacity: 0.7;
+	}
+	.row.kind-note {
+		padding: 0.45rem 0.25rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+		opacity: 0.85;
+	}
+	/* 休憩は練習の区切りなので、左右に破線をのばした仕切りにする（練習メニューと同じ） */
+	.row.kind-break {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin: 0.45rem 0;
+		padding: 0.1rem 0;
+		border-bottom: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		opacity: 0.7;
+	}
+	.row.kind-break::before,
+	.row.kind-break::after {
+		content: '';
+		flex: 1;
+		border-top: 2px dashed currentColor;
+		opacity: 0.6;
+	}
+	:global(:root[data-theme='dark']) .menu-heading {
+		border-bottom-color: rgba(244, 241, 230, 0.35);
+	}
+	:global(:root[data-theme='dark']) .row {
+		border-bottom-color: rgba(244, 241, 230, 0.16);
 	}
 	/* ボタンはトップのサークルのカードのリンク（.circle-link）と同じ形 */
 	.open {

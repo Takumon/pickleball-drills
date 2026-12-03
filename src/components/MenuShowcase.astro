@@ -513,9 +513,10 @@ const navOf = (it: DrillItem) => {
 	/*
 	 * 帯の中の要素どうしの上の余白（Starlight の本文の「2つ目からの要素に上の余白を付ける」決まり）は使わず、ここで決める。
 	 * スマホの見本の中に入れる断片（ドリルの中身）には、練習メニューと同じく Starlight の決まりを効かせる。
-	 * 下の要素ごとの余白が勝つよう、:where で詳しさを下げる
+	 * 下の要素ごとの余白が勝つよう、:where で詳しさを下げる。
+	 * 状態の帯の電波と電池（.sc-icons の中の2つの svg）も入れる。前は電池の svg にだけ上の余白（16px）が付き、電波より下にずれていた（書き手の指摘 2026-12-03）
 	 */
-	:where(.sc-text, .sc-viewport, .sc-status, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
+	:where(.sc-text, .sc-viewport, .sc-status, .sc-icons, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
 	:where(.sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-scroll, .sc-page) {
 		margin: 0;
 	}

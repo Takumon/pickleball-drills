@@ -1120,6 +1120,13 @@ const tiles = categories
 	.make-button:hover {
 		filter: brightness(1.1);
 	}
+	/* 広い画面（ヒーローと同じ 50rem の区切り）では、ボタンを横いっぱいに伸ばさず、文字に合った幅で左寄せにする。スマホは横いっぱいのまま */
+	@media (min-width: 50rem) {
+		.make-button {
+			width: fit-content;
+			min-width: 16rem;
+		}
+	}
 	.make-card .make-note {
 		margin-top: 0.6rem;
 		font-size: var(--sl-text-xs);

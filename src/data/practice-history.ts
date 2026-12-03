@@ -1,0 +1,518 @@
+/**
+ * 練習の記録（/history/。src/pages/history.astro）のデータ。練馬ピックルの練習会で、書き手が事前に送った練習メニューを、
+ * サイトのドリルに置き換えたもの（書き手が決めた 2026-12-03）。
+ *
+ * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数の目安・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
+ * 会場・開始と終わりの時刻・参加者・イベントの URL や ID は、ここにもコメントにも書かない。
+ *
+ * 置き換えの決まり:
+ * - 材料の行は、同じ練習のドリル（ID と派生形）に置き換える。同じ練習だと言い切れない行は、自由記述の行（note）にして文字だけで出す。
+ * - 材料に派生形の指定がない行は、既定の派生形（図で描いている派生形）にする。
+ * - 材料の補足の行（練習の決まり）は、先頭に「・」を付けた分なしの自由記述にして、その行のすぐ後ろに置く。
+ *   置き換えたドリルの中身をそのまま言い直しているだけの補足は落とす。
+ * - 「のこりの時間はゲーム」は、分を付けない自由記述にする（材料の目安は「約N分」として文に入れる）。合計が練習の長さを超えないようにするため。
+ * - メニューの total は練習の長さ（hours × 60）。ページで付ける（ここには書かない）。
+ *
+ * 並びは新しい順。同じ日に2回あるときは、後半を上に置く。ビルドのときに validateHistory で確かめる。
+ */
+import { parseMenu, menuToQuery, totalMinutes, type Menu, type MenuItem } from '../lib/menu';
+
+export interface PracticeSession {
+	/** 開催日（YYYY-MM-DD） */
+	date: string;
+	/** 同じ日に2回あるときだけ、前半か後半か（時刻は書かない） */
+	part?: '前半' | '後半';
+	/** 練習の長さ（時間） */
+	hours: number;
+	/** 面数。分からないときは null（ページに出さない） */
+	courts: number | null;
+	/** 人数の目安（ページでは「約N人」）。分からないときは null（ページに出さない） */
+	people: number | null;
+	/** 練習メニュー（total はページで hours から付ける） */
+	menu: Omit<Menu, 'total'>;
+}
+
+const h = (text: string): MenuItem => ({ kind: 'heading', text });
+const b = (min: number): MenuItem => ({ kind: 'break', min });
+/** 自由記述。分を付けない行は合計に入らない */
+const x = (text: string, min?: number): MenuItem => ({ kind: 'note', text, min });
+/** ドリル。id は「ID」か「ID.派生形」 */
+const d = (key: string, min: number, sets: number): MenuItem => {
+	const [id, variant] = key.split('.');
+	return { kind: 'drill', id, variant, min, sets };
+};
+
+/** ほとんどの回で最初にやるアップ（ストレートディンク・クロスディンク・ボレスト） */
+const UP: MenuItem[] = [h('アップ'), d('dnk001', 1, 5), d('dnk003', 2, 5), d('drv001', 2, 5)];
+
+export const PRACTICE_HISTORY: PracticeSession[] = [
+	{
+		date: '2026-12-03',
+		hours: 3,
+		courts: 3,
+		people: 15,
+		menu: {
+			items: [
+				h('練習'),
+				d('dnk001', 1, 5),
+				d('dnk003', 2, 5),
+				d('vly011', 2, 5),
+				d('drv001', 2, 5),
+				d('drp007', 2, 5),
+				b(5),
+				h('ゲーム'),
+				x('ゲーム', 70),
+			],
+		},
+	},
+	{
+		date: '2026-11-26',
+		hours: 3,
+		courts: 3,
+		people: 15,
+		menu: {
+			items: [
+				...UP,
+				b(2),
+				h('ドロップでキッチンに上がる'),
+				x('トランからのドロップ', 10),
+				x('スライス ドロップ', 10),
+				x('ロール ドロップ', 10),
+				d('drp006', 2, 5),
+				x('ドライブしてドロップ からのアプローチ', 10),
+				x('・アプローチ側はキッチンラインに着かないと点を取れない'),
+				b(2),
+				h('バックハンドリターンでキッチンに上がる'),
+				x('バックハンドストローク', 10),
+				d('rtn001.bh', 2, 5),
+				d('gam005', 2, 5),
+				x('・サーブは相手のバックに出す'),
+				d('gam002', 2, 5),
+				x('・サーブは相手のバックに出す'),
+				x('・3rdはクロスのロールドロップ'),
+				x('・リターン側は、3rdが自分の側でワンバウンドしたら負け'),
+				x('サーブ側2人 対 リターン側1人（リターンはストレート）', 10),
+				x('・サーブは相手のバックに出す'),
+				x('・リターンはストレートに返す'),
+				x('・3rdはクロスのロールドロップ'),
+				x('・リターン側は、3rdが自分の側でワンバウンドしたら負け'),
+				x('・リターン側はスタッキングを想定して、逆サイドへ走る'),
+				b(2),
+				h('ゲーム'),
+				d('gam006.kitchen', 2, 5),
+				x('・練習の時間があまったらやる'),
+				x('のこりの時間はゲーム（約50分）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-23',
+		hours: 4,
+		courts: 2,
+		people: 8,
+		menu: {
+			items: [
+				...UP,
+				b(1),
+				h('リセット'),
+				d('rst001', 1, 5),
+				d('rst002', 1, 5),
+				x('キッチンから 球出し → リセット', 5),
+				x('トランでのリセット 腰下の高さの球', 10),
+				d('rst004.low', 2, 5),
+				d('rst004.smash', 2, 5),
+				d('rst003', 2, 5),
+				d('rst009', 2, 5),
+				d('rst008', 2, 5),
+				b(1),
+				h('スピードアップ・ファイヤーファイト'),
+				d('vly001', 2, 5),
+				d('spd001', 2, 5),
+				d('spd001.bh', 2, 5),
+				d('spd002', 2, 5),
+				d('spd002.bh', 2, 5),
+				d('spd003', 2, 5),
+				d('vly013', 2, 5),
+				d('spd004', 2, 5),
+				x('ディンクゲーム（片方はトランのリセットから始める）', 10),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約30分）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-22',
+		hours: 4,
+		courts: 2,
+		people: 9,
+		menu: {
+			items: [
+				...UP,
+				b(1),
+				h('ドロップ'),
+				d('drp001', 2, 5),
+				d('drp001.bh', 2, 5),
+				d('drp002', 2, 5),
+				d('drp002.roll', 2, 10),
+				d('drp003.return', 2, 10),
+				d('drp003.serve', 2, 5),
+				b(1),
+				h('ディンク'),
+				d('dnk004', 2, 5),
+				d('dnk004.bh', 2, 5),
+				d('dnk003.slice', 2, 5),
+				d('dnk006', 2, 5),
+				d('dnk006.hop', 2, 5),
+				d('dnk007', 2, 5),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約1時間）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-21',
+		part: '後半',
+		hours: 2,
+		courts: 2,
+		people: 10,
+		menu: {
+			items: [
+				h('アップ'),
+				d('dnk001', 1, 5),
+				h('球出しからの4thショット'),
+				d('4th009', 2, 5),
+				x('フォアのフリック/ロール', 10),
+				x('・球出しはベースラインから。フォア側で、相手の腰か白帯より下に。ワンバウンドで打たせる球は出さない'),
+				x('・4thはなるべく深く、相手の足元に'),
+				d('4th009.bh', 2, 5),
+				x('バックのフリック/ロール', 10),
+				x('・球出しはベースラインから。バック側で、相手の腰か白帯より下に。ワンバウンドで打たせる球は出さない'),
+				x('・4thはなるべく深く、相手の足元に'),
+				d('4th010', 2, 5),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約1時間）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-21',
+		part: '前半',
+		hours: 4,
+		courts: 2,
+		people: 10,
+		menu: {
+			items: [
+				...UP,
+				h('ブロックボレー'),
+				d('vly004.bh', 2, 5),
+				d('vly004.fh', 2, 5),
+				d('vly004', 2, 5),
+				x('サーブ側2人 対 リターン側1人で勝負', 10),
+				x('・リターンはストレートに返す'),
+				x('・リターンしたら、まっすぐキッチンへ走る'),
+				x('・3rdはストローク'),
+				x('・4thはブロックボレー'),
+				x('サーブ側2人 対 リターン側1人で勝負（スタッキングを想定）', 10),
+				x('・リターンはクロスに返す'),
+				x('・リターンしたら、逆サイドのキッチンへ走る'),
+				x('・3rdはストローク'),
+				x('・4thはブロックボレー'),
+				h('鋭い3rdのクロスドロップを、4thのボレーでクロスに受け流す'),
+				d('4th001', 2, 5),
+				d('4th002', 2, 5),
+				d('4th003', 2, 5),
+				d('4th004', 2, 5),
+				d('4th005', 2, 5),
+				d('gam002', 2, 5),
+				x('・3rdは強めのクロスディンク'),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約1時間）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-17',
+		hours: 3,
+		courts: 3,
+		people: 13,
+		menu: {
+			theme: '4thで浮かせない🙅‍♂️ 5thで攻めさせない🔥',
+			items: [
+				...UP,
+				b(1),
+				h('4thショット'),
+				d('4th006', 2, 5),
+				d('4th003', 2, 5),
+				x('ベースラインからの少し高めのクロスドロップ → ロールかフリック', 10),
+				d('4th004', 2, 5),
+				x('ベースラインからのクロスドロップ → クロスディンクで流す', 10),
+				b(1),
+				h('アプローチ'),
+				d('gam002', 2, 5),
+				x('サーブ側2人（3rdはストローク） 対 リターン側1人（スタッキングあり）', 10),
+				x('サーブ側1人 対 リターン側2人', 10),
+				d('gam006', 10, 1),
+				x('・キッチン側の勝ち残り'),
+				d('gam006', 10, 1),
+				x('・ベースライン側の勝ち残り'),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約30分、7点マッチ）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-07',
+		hours: 4,
+		courts: 2,
+		people: 10,
+		menu: {
+			items: [
+				...UP,
+				h('ボレー'),
+				d('vly004.bh', 2, 5),
+				d('vly007.bh', 2, 5),
+				d('vly012', 2, 5),
+				x('7/11（トランの攻撃的なボレーから始める）', 10),
+				b(1),
+				h('ロブ'),
+				x('ロブされた球をスマッシュ', 10),
+				d('lob003', 2, 5),
+				d('lob004', 2, 5),
+				d('lob005', 2, 5),
+				d('gam009', 2, 5),
+				b(1),
+				h('ディンク'),
+				d('dnk011', 2, 2),
+				d('dnk011.bh', 2, 3),
+				d('dnk003.slice', 2, 5),
+				x('攻めのクロスディンク（ラリーなし）', 10),
+				d('dnk009', 2, 5),
+				d('gam012', 2, 5),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約40分）'),
+			],
+		},
+	},
+	{
+		date: '2026-11-05',
+		hours: 3,
+		courts: 3,
+		people: 15,
+		menu: {
+			items: [
+				...UP,
+				b(2),
+				h('リセット'),
+				d('spd001', 2, 5),
+				d('rst003', 2, 5),
+				d('rst009', 2, 5),
+				x('トランのリセットラリー（スマッシュから）', 10),
+				b(2),
+				h('スピードアップ'),
+				d('spd002', 2, 5),
+				d('vly011', 2, 5),
+				d('spd003.speedup', 2, 5),
+				d('spd004', 2, 5),
+				b(2),
+				h('アプローチ'),
+				d('drp007', 2, 5),
+				d('gam005.drop', 2, 5),
+				d('gam005.stack', 2, 5),
+				d('rst008', 2, 5),
+				b(2),
+				h('のこり'),
+				x('ディンクゲーム', 10),
+				d('gam006', 2, 5),
+			],
+		},
+	},
+	{
+		date: '2026-11-03',
+		part: '後半',
+		hours: 2,
+		courts: 2,
+		people: 5,
+		menu: {
+			items: [
+				h('ディンク'),
+				d('spd001', 2, 5),
+				d('spd002', 2, 5),
+				d('gam008', 2, 5),
+				x('クロスディンクラリー 攻め/守り固定', 10),
+				d('gam012', 2, 5),
+				b(2),
+				h('シングルス'),
+				d('gam010', 1, 10),
+				x('キッチンとベースラインで7/11（シングルス）', 10),
+				h('アプローチ'),
+				x('クロスでのアプローチ（最初はドロップから）', 10),
+				d('rst010', 2, 5),
+				d('rst008', 2, 5),
+				x('時間があまったら 7/11'),
+			],
+		},
+	},
+	{
+		date: '2026-11-03',
+		part: '前半',
+		hours: 4,
+		courts: 2,
+		people: 10,
+		menu: {
+			items: [
+				...UP,
+				b(2),
+				h('ディンク'),
+				d('dnk011', 1, 5),
+				d('dnk011.bh', 1, 5),
+				d('dnk003.slice', 2, 5),
+				x('攻めのクロスディンク', 10),
+				d('dnk009', 2, 5),
+				x('クロスディンクラリー 攻め/守り', 10),
+				d('gam012', 2, 5),
+				b(2),
+				h('アプローチ'),
+				d('rst012', 2, 5),
+				d('rst009', 2, 5),
+				d('gam005', 2, 5),
+				x('ストレートのスキニーシングル', 10),
+				x('スマッシュからのアプローチ', 10),
+				b(2),
+				h('スマッシュとロブ'),
+				d('lob001', 2, 5),
+				d('lob002', 2, 5),
+				d('lob003', 2, 5),
+				d('lob004', 2, 5),
+				d('gam009', 2, 5),
+				b(2),
+				h('ゲーム'),
+				x('のこりの時間はゲーム'),
+			],
+		},
+	},
+	{
+		date: '2026-10-29',
+		hours: 3,
+		courts: 3,
+		people: 15,
+		menu: {
+			items: [
+				...UP,
+				h('リセット'),
+				d('rst001', 1, 5),
+				d('rst002', 1, 5),
+				d('rst011', 2, 5),
+				d('ftw001', 2, 5),
+				x('キッチンでリセット', 10),
+				d('rst003', 2, 5),
+				h('ディンク'),
+				d('dnk002', 2, 5),
+				d('dnk005', 2, 5),
+				d('dnk009', 2, 5),
+				x('クロスディンクラリー 攻めと守りで役割を分ける', 10),
+				x('ディンクゲームの7/11', 10),
+			],
+		},
+	},
+	{
+		date: '2026-10-22',
+		hours: 3,
+		courts: 3,
+		people: 15,
+		menu: {
+			items: [
+				x('設営・準備体操（各自）', 5),
+				...UP,
+				b(1),
+				h('バックハンドストローク'),
+				x('フォームの確認：球転がし', 2),
+				d('drv003', 2, 4),
+				d('ftw001', 2, 1),
+				x('バックハンドストローク（ラリーなし）', 10),
+				d('rtn001.bh', 2, 5),
+				b(1),
+				h('リセット'),
+				d('rst012', 2, 5),
+				x('腰の高さのリセット', 10),
+				x('ランダムな高さのリセットラリー', 10),
+				d('rst008', 2, 5),
+				b(1),
+				h('スピードアップ'),
+				d('vly001', 1, 5),
+				d('vly010', 1, 5),
+				d('spd001', 2, 5),
+				d('gam008', 2, 5),
+				b(1),
+				h('ゲーム'),
+				x('のこりの時間はゲーム（約30〜40分）'),
+			],
+		},
+	},
+];
+
+/** 1回分のメニュー（total に練習の長さを入れたもの） */
+export const sessionMenu = (s: PracticeSession): Menu => ({ ...s.menu, total: s.hours * 60 });
+
+/** カードの id とページ内のリンク（例: 2026-11-21-2。後半は -2） */
+export const sessionKey = (s: PracticeSession) => `${s.date}${s.part === '後半' ? '-2' : ''}`;
+
+/** ドリルの ID → 派生形の一覧（派生形のないドリルは空）。default は図で描いている派生形 */
+export type DrillVariants = Map<string, { key: string; default?: boolean }[]>;
+
+/**
+ * ビルドのときに確かめる。外れたら Error を投げてビルドを止める。
+ * - 全部の回のメニューが、URL にして parseMenu で読み直したときに同じ中身になる
+ * - ドリルの ID と派生形が実在する（図で描いている派生形は書かない）
+ * - メニューの合計が練習の長さを超えない
+ * - 新しい順に並んでいて、同じ回が重ならない
+ */
+export function validateHistory(sessions: PracticeSession[], drills: DrillVariants): void {
+	const errors: string[] = [];
+	const keys = new Set<string>();
+	sessions.forEach((s, i) => {
+		const key = sessionKey(s);
+		const where = `練習の記録 ${key}`;
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date) || Number.isNaN(Date.parse(s.date))) errors.push(`${where}: 開催日の形が違う`);
+		if (keys.has(key)) errors.push(`${where}: 同じ回が2つある（同じ日に2回なら part を付ける）`);
+		keys.add(key);
+		const prev = sessions[i - 1];
+		if (prev && (prev.date < s.date || (prev.date === s.date && !(prev.part === '後半' && s.part === '前半')))) errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
+		if (!(s.hours > 0)) errors.push(`${where}: 練習の長さがない`);
+		const menu = sessionMenu(s);
+		const back = parseMenu(`?${menuToQuery(menu)}`);
+		// URL は本文のカンマを読点に、前後の空白を削って書くので、データにはその形で書く
+		if (JSON.stringify(back) !== JSON.stringify(normalize(menu))) errors.push(`${where}: メニューを URL にして読み直すと中身が変わる`);
+		for (const it of menu.items) {
+			if (it.kind !== 'drill') continue;
+			const v = drills.get(it.id);
+			if (!v) errors.push(`${where}: ドリル ${it.id} がない`);
+			else if (it.variant) {
+				const found = v.find((x) => x.key === it.variant);
+				if (!found) errors.push(`${where}: ${it.id} に派生形 ${it.variant} がない`);
+				// ビルダーと同じく、図で描いている派生形は書かない（URL を短くし、同じメニューが同じ URL になるように）
+				else if (found.default) errors.push(`${where}: ${it.id}.${it.variant} は図で描いている派生形なので、派生形を書かない`);
+			}
+		}
+		const sum = totalMinutes(menu);
+		if (sum > s.hours * 60) errors.push(`${where}: メニューの合計 ${sum}分が練習の長さ ${s.hours * 60}分を超える`);
+	});
+	if (errors.length) throw new Error(errors.join('\n'));
+}
+
+/** parseMenu が返す形にそろえる（undefined の項目を落とし、total を数にする） */
+function normalize(menu: Menu): Menu {
+	return {
+		theme: menu.theme || undefined,
+		total: menu.total,
+		items: menu.items.map((it) => {
+			if (it.kind === 'drill') return { kind: 'drill', id: it.id, variant: it.variant, min: it.min, sets: it.sets };
+			if (it.kind === 'note') return { kind: 'note', text: it.text, min: it.min };
+			return it;
+		}),
+	};
+}

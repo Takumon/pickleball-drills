@@ -1,0 +1,259 @@
+---
+/**
+ * 練習の記録の1回分のカード。練習の記録のページ（/history/）と、トップページの「練習の記録」の区画（一番新しい1回分）で使う。
+ * 同じ部品にして、2つのページで見た目と中身がずれないようにする（書き手と決めた 2026-12-03）。データは src/lib/practice-records.ts で作る。
+ *
+ * - 開催日（曜日つき）・練習の長さ・面数と人数の目安・閉じた練習メニューの一覧（練習メニューのページと同じ見出し・ドリル名・分。行は開かず、図は読み込まない）を出し、
+ *   「このメニューを開く」で練習メニューのページ（/?v=1&…。行をタップすると図が開く）へ行く。
+ * - 見た目はトップページ（index.astro）に合わせる: 深い緑・生成り・ライム、角の丸いカード。
+ *
+ * as: 一番外の要素（/history/ では一覧の li、トップでは div）。level: 開催日の見出しの段（/history/ は h2、トップは区画の見出しの下なので h3）。
+ * メニューの見出しは、その1つ下の段にする。
+ */
+import type { PracticeRecord } from '../lib/practice-records';
+
+interface Props {
+	record: PracticeRecord;
+	as?: 'li' | 'div';
+	level?: 2 | 3;
+	/** ページの中の印。/history/ だけで付ける */
+	id?: string;
+}
+
+const { record: s, as: Tag = 'div', level = 2, id } = Astro.props;
+const DateH = `h${level}` as 'h2' | 'h3';
+const BlockH = `h${level + 1}` as 'h3' | 'h4';
+---
+
+<Tag class="session not-content" id={id}>
+	<div class="head">
+		<DateH class="date">
+			<time datetime={s.date}>{s.dateLabel}</time>
+			{s.part && <span class="part">{s.part}</span>}
+		</DateH>
+		<p class="meta">
+			{s.meta.map((m) => (
+				<span>{m}</span>
+			))}
+		</p>
+	</div>
+	<p class="summary">
+		<span class="theme">{s.theme ? `テーマ：${s.theme}` : ''}</span>
+		<span class="total">{`合計 ${s.total}`}</span>
+	</p>
+	<div class="menu-list">
+		{s.blocks.map((b) => (
+			<section class="menu-block">
+				{b.heading !== undefined && (
+					<BlockH class="menu-heading">
+						<span>{`■ ${b.heading}`}</span>
+						<span class="min">{b.minutes}</span>
+					</BlockH>
+				)}
+				{b.rows.map((r) =>
+					r.kind === 'drill' ? (
+						<div class="row kind-drill">
+							<span class="name">{r.name}</span>
+							<span class="time">{r.time}</span>
+						</div>
+					) : (
+						<div class={`row kind-${r.kind}`}>{r.name}</div>
+					),
+				)}
+			</section>
+		))}
+	</div>
+	<a class="open" href={s.url}>
+		このメニューを開く<span aria-hidden="true">→</span>
+	</a>
+</Tag>
+
+<style>
+	/* 配色はトップページ（index.astro）と共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム。どのページに置いても同じ色になるよう、ここで決める */
+	/* カードはトップの「運営しているサークル」のカードと同じ色と角: ライトは生成り、ダークは緑 */
+	.session {
+		--brand-bg: #123521;
+		--brand-tile: #1b4a2f;
+		--brand-paper: #f4f1e6;
+		--brand-ink: #10241a;
+		--brand-lime: #c6df4a;
+		margin: 0;
+		padding: 1.1rem 1.25rem 1.25rem;
+		border-radius: 1.1rem;
+		background: var(--brand-paper);
+		color: var(--brand-ink);
+		scroll-margin-top: 5rem;
+	}
+	:global(:root[data-theme='dark']) .session {
+		background: var(--brand-tile);
+		color: var(--brand-paper);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.date {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
+		font-size: var(--sl-text-xl);
+		font-weight: 800;
+		line-height: 1.3;
+		color: inherit;
+	}
+	/* 見出しの前のライムの縦棒は、トップの区画の見出しと同じ */
+	.date::before {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		height: 1.2em;
+		border-radius: 999px;
+		background: var(--brand-lime);
+	}
+	.part {
+		padding: 0.05rem 0.55rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
+	}
+	:global(:root[data-theme='dark']) .part {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0;
+	}
+	.meta span {
+		padding: 0.1rem 0.6rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		background: rgba(18, 53, 33, 0.1);
+	}
+	:global(:root[data-theme='dark']) .meta span {
+		background: rgba(244, 241, 230, 0.14);
+	}
+	/* 閉じた一覧は練習メニューのページ（index.astro の #menu-view）と同じ形。カードの中なので余白は詰める。行は開かない */
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.15rem 1rem;
+		margin: 0.7rem 0 0;
+		font-weight: 700;
+		line-height: 1.5;
+	}
+	.theme:empty {
+		display: none;
+	}
+	.total {
+		margin-left: auto;
+	}
+	.menu-block {
+		margin-top: 0.8rem;
+	}
+	.menu-heading {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.75rem;
+		margin: 0 0 0.1rem;
+		padding-bottom: 0.2rem;
+		border-bottom: 1px solid rgba(18, 53, 33, 0.28);
+		font-size: var(--sl-text-base);
+		font-weight: 700;
+		line-height: 1.4;
+		color: inherit;
+	}
+	.menu-heading .min {
+		flex: none;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		opacity: 0.7;
+	}
+	.row {
+		border-bottom: 1px solid rgba(18, 53, 33, 0.12);
+		overflow-wrap: anywhere;
+	}
+	.row.kind-drill {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		padding: 0.45rem 0.25rem;
+	}
+	.row .name {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		line-height: 1.5;
+	}
+	.row .time {
+		flex: none;
+		white-space: nowrap;
+		font-size: var(--sl-text-sm);
+		opacity: 0.7;
+	}
+	.row.kind-note {
+		padding: 0.45rem 0.25rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+		opacity: 0.85;
+	}
+	/* 休憩は練習の区切りなので、左右に破線をのばした仕切りにする（練習メニューと同じ） */
+	.row.kind-break {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin: 0.45rem 0;
+		padding: 0.1rem 0;
+		border-bottom: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		opacity: 0.7;
+	}
+	.row.kind-break::before,
+	.row.kind-break::after {
+		content: '';
+		flex: 1;
+		border-top: 2px dashed currentColor;
+		opacity: 0.6;
+	}
+	:global(:root[data-theme='dark']) .menu-heading {
+		border-bottom-color: rgba(244, 241, 230, 0.35);
+	}
+	:global(:root[data-theme='dark']) .row {
+		border-bottom-color: rgba(244, 241, 230, 0.16);
+	}
+	/* ボタンはトップのサークルのカードのリンク（.circle-link）と同じ形 */
+	.open {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 1rem;
+		padding: 0.6rem 1.1rem;
+		border-radius: 999px;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+	:global(:root[data-theme='dark']) .open {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.open:hover {
+		filter: brightness(1.1);
+	}
+</style>

@@ -126,6 +126,8 @@ export default defineConfig({
 			},
 			sidebar: [
 				{ label: 'ドリル一覧', slug: 'drills' },
+				// 練習の記録（src/pages/history.astro）は docs のコレクションではないので link で書く。Starlight が base（/pickleball-drills）を付ける（書き手と決めた 2026-12-03）
+				{ label: '練習の記録', link: '/history/' },
 				...categories.map((c) => ({
 					label: c.label,
 					badge: { text: String(drillCount(c.code)), class: 'drill-count' },

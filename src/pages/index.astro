@@ -128,10 +128,11 @@ const tiles = categories
 					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={64} height={64} densities={[1, 2, 3]} quality={90} class="avatar" />
 					<p class="circle-name">{circle.name}</p>
 				</div>
+				{/* 練習会のメニュー（/history/）へは、紹介文の後ろの文字のリンクで行けるようにし、ボタンはテニスベアの1つだけにする。
+				    同じ形のボタンが2つ並ぶと、どちらを押せばよいかがぼんやりするため。参加につながるテニスベアを主役にする（書き手と決めた 2026-12-03） */}
 				<p>{circle.intro}</p>
-				{/* 練習の記録（/history/）へのリンクを、テニスベアのページへのリンクの前に置く。実際の練習の中身を見てから、サークルのページへ進めるように（書き手と決めた 2026-12-03） */}
+				<p class="circle-more"><a href={`${base}/history/`}>これまでの練習会のメニュー<span aria-hidden="true"> →</span></a></p>
 				<div class="circle-links">
-					<a class="circle-link" href={`${base}/history/`}>練習の記録を見る<span aria-hidden="true">→</span></a>
 					<a class="circle-link" href={circle.url} target="_blank" rel="noopener">テニスベアの{circle.name}のページ ↗</a>
 				</div>
 			</div>
@@ -1114,6 +1115,14 @@ const tiles = categories
 	:global(:root[data-theme='dark']) .circle-link {
 		background: var(--brand-lime);
 		color: var(--brand-ink);
+	}
+	.circle-card .circle-more {
+		margin-top: 0.5rem;
+		font-weight: 700;
+	}
+	.circle-more a {
+		color: inherit;
+		text-underline-offset: 0.2em;
 	}
 	.circle-link:hover {
 		filter: brightness(1.1);

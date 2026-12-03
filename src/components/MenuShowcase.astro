@@ -7,25 +7,32 @@
  * 前の「見出し・説明文・ボタンを並べたカード」をやめた（書き手の指摘 2026-12-03:「全くイメージと違います」）。
  * - 区画はトップの帯（index.astro の .hero）と同じ深い緑の帯にし、大きな見出しと、スマホの枠に入れた本物の練習メニューの画面を並べる。
  *   帯の中はスマホでは縦（文 → スマホの見本）、パソコン（50rem 以上。帯と同じ区切り）では横（文が左、スマホの見本が右）に並べる。
- * - スマホの見本の中身は、練習メニューの画面（index.astro の menu-mode）と同じ見た目を、幅 360px の画面として作り、縮めて入れる。
+ * - スマホの見本の中身は練習メニューの画面（index.astro の menu-mode）と同じ見た目を、幅 360px・高さ 780px の画面として作り、縮めて入れる。
  *   並びは「見本のメニューを開く」の行き先（SAMPLE_MENU）と同じ。見本は飾りなので、押しても反応しない（inert・pointer-events: none）。読み上げには短い説明だけを渡す（role="img" の aria-label）。
- * - スマホの枠は CSS で描く。画像ファイルや、実在の機種の形・ロゴは使わない。
+ * - スマホの枠は CSS と inline SVG で描く。画像ファイルや、実在の機種の形・ボタン・ロゴは使わない。
+ *   今どきの洗練された見た目にする（書き手の指摘 2026-12-03「スマホの枠がひと昔前な感じ」）: 細く均一な縁、画面と縁で丸みをそろえた大きめの角、
+ *   金属のような明暗の細い帯とハイライト、上の中央の小さな横長の丸いカメラ、画面の上の状態の帯、数段の柔らかい影。
+ *   パソコンでは少し斜めに傾けて立体感を出す。スマホの幅では読みやすさを優先して傾けない。
  *
  * 動きの決まり（書き手の指摘 2026-12-03）:
- * - 1周は「全部閉じた一覧を見せる → 1行を開いて図が動く → 閉じて一覧に戻る → 次の行を開く → ……」。
- *   閉じた一覧（ヘッダー・「練習メニュー」・合計・見出しと行・休憩）を、区画が見えた最初と、行と行の間に必ず見せる。
+ * - 1周は「全部閉じた一覧を見せる → 一覧を一番下まで流す → 1行を開いて図が動く → 閉じて一覧に戻る → 次の行を開く → ……」。
+ *   閉じた一覧（ヘッダー・「練習メニュー」・テーマ・合計・見出しと行・休憩）を、区画が見えた最初と、行と行の間に必ず見せる。
  *   なぜ: 前は区画が近づくとすぐ1行目を開き、開いた行を上へ送っていたので、見る人の目に入るのは開いたドリルの中身ばかりで、
  *   練習メニューなのか、ドリルが1つ表示されているだけなのかが分からなかった。最初に一覧を見せて、練習メニューだと一目で分かるようにする。
- * - 閉じた一覧は、スマホの枠の中にほぼ全部収まる大きさにする（中の画面の高さ --vh で決める）。
- * - 行の開閉は練習メニューの開閉と同じ 300ms の動きで、開く前に行の上に波紋を出す。開いた行は画面の上へ送り、本物のコート図が動く。閉じるときは一覧の先頭へ戻す。
+ * - 見本のメニューは 120分あり、閉じた一覧が枠に収まらない。文字を読める大きさ（縮める倍率 --s）は変えずに、最初は一覧の上の部分
+ *   （合計・テーマ・アップ・3rdドロップで上がる）を見せ、そのあと一覧をゆっくり上へ流して、ゲームまでの全体を見せる。
+ *   たっぷり 120分ある本格的なメニューだと伝えるため（書き手の指摘 2026-12-03「120分とかで組んで、やりごたえがあり、しっかり上達できそう」）。
+ * - 開くのは全部の行ではなく、図の違いが伝わる4行（OPEN_IDS）だけ。開く前に、その行が見える所まで一覧を動かしてから、閉じた一覧を見せる。
+ * - 行の開閉は練習メニューの開閉と同じ 300ms の動きで、開く前に行の上に波紋を出す。開いた行は画面の上へ送り、本物のコート図が動く。
+ *   閉じるときは閉じた行をその場に残して一覧に戻す。最後の行を閉じたら、一覧の先頭へ戻して最初から。
  *
  * 重さの決まり（docs/decisions.md 2026-12-03「トップページに図を足すときは、最初に見える1枚のほかは HTML に入れず、あとから読み込む」）:
  * - トップページの HTML には図を書き出さない。図は、練習メニューが使う断片（/fragments/<id>/。pages/fragments/[id].astro）を、
  *   この区画が画面に近づいてから読み込む（IntersectionObserver）。見張りを始めるのも、ページを読み込み終えて手が空いてから（帯の1枚目の図の邪魔をしない）。
- * - 図は、最初の行から順に、手が空いたときに1行ずつ読み込み、閉じたまま準備して止めておく。一覧を見せ終えても次の行の図がまだなら、一覧のまま待つ。
- * - データセーバーの端末では、最初の行の図だけを読み込み、その行だけを開いては閉じる。
+ * - 図は開く4行の分だけ、上の行から順に、手が空いたときに1行ずつ読み込み、閉じたまま準備して止めておく。一覧を見せ終えても次の行の図がまだなら、一覧のまま待つ。
+ * - データセーバーの端末では最初に開く行の図だけを読み込み、その行だけを開いては閉じる。
  * - 区画が画面の外に出たら、図は court-anim.ts の決まり（見えていない図は止める）で止まり、行を開いたり閉じたりするのも止める。
- * - 動きを減らす設定では、閉じた一覧を見せたまま止める（行を開かないので、図の断片も読まない）。
+ * - 動きを減らす設定では閉じた一覧の先頭を見せたまま止める（一覧を流さず、行を開かないので、図の断片も読まない）。
  * - 練習メニューの表示（html.menu-mode）では、この区画は隠れているので何も読み込まない。
  */
 import { getCollection } from 'astro:content';
@@ -40,21 +47,38 @@ const HEADLINE = '練習メニューを組んで、参加者に URL で共有で
 
 /**
  * 「見本のメニューを開く」の行き先と、スマホの見本の中身。練習会の情報（日付・会場・団体・参加者）を含まない一般的な並びにする。
- * 合計 60 分: 練習（dnk003・vly002・drp003 を 2分×5 ずつ = 30分）+ 休憩 5分 + ゲーム（gam006 を 25分×1）。派生形は既定のまま。
+ * 見た人が「やりごたえがあって、しっかり上達できそう」と思える、120分の本格的なメニューにする（書き手の指摘 2026-12-03）。
+ * テーマは「キッチンを取って、ディンクで崩す」。アップ（dnk001 1分×5・dnk003・vly002 = 25分）→ 3rdドロップで上がる（drp002・rst003・drp007 = 30分）
+ * → 休憩 5分 → ディンクで崩す（4th003・dnk012・spd002 = 30分）→ ゲーム（gam002 2分×5・gam006 20分×1 = 30分）。数のないものは 2分×5。派生形は既定のまま。
  * URL の組み立ては、ビルダーが使う menuToQuery（src/lib/menu.ts）に任せる（日本語の見出しのエンコードも URLSearchParams がする）
  */
 const SAMPLE_MENU: Menu = {
-	total: 60,
+	theme: 'キッチンを取って、ディンクで崩す',
+	total: 120,
 	items: [
-		{ kind: 'heading', text: '練習' },
+		{ kind: 'heading', text: 'アップ' },
+		{ kind: 'drill', id: 'dnk001', min: 1, sets: 5 },
 		{ kind: 'drill', id: 'dnk003', min: 2, sets: 5 },
 		{ kind: 'drill', id: 'vly002', min: 2, sets: 5 },
-		{ kind: 'drill', id: 'drp003', min: 2, sets: 5 },
+		{ kind: 'heading', text: '3rdドロップで上がる' },
+		{ kind: 'drill', id: 'drp002', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'rst003', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'drp007', min: 2, sets: 5 },
 		{ kind: 'break', min: 5 },
+		{ kind: 'heading', text: 'ディンクで崩す' },
+		{ kind: 'drill', id: '4th003', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'dnk012', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'spd002', min: 2, sets: 5 },
 		{ kind: 'heading', text: 'ゲーム' },
-		{ kind: 'drill', id: 'gam006', min: 25, sets: 1 },
+		{ kind: 'drill', id: 'gam002', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'gam006', min: 20, sets: 1 },
 	],
 };
+/**
+ * スマホの見本で開く行（この順に開く）。全部の行は開かず、図の違いが伝わる4行にする（ディンク・3rdドロップ・スピードアップ・ゲーム）。
+ * 図の断片もこの4行の分だけ読み込む
+ */
+const OPEN_IDS = ['dnk003', 'drp007', 'spd002', 'gam006'];
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const sampleMenuUrl = `${base}/?${menuToQuery(SAMPLE_MENU)}`;
@@ -82,6 +106,10 @@ const byId = new Map<string, CatalogDrill>(
 type DrillItem = Extract<MenuItem, { kind: 'drill' }>;
 const drillRows = SAMPLE_MENU.items.filter((it): it is DrillItem => it.kind === 'drill');
 for (const it of drillRows) if (!byId.has(it.id)) throw new Error(`トップページの見本のメニュー: ${it.id} がない`);
+for (const id of OPEN_IDS) if (!drillRows.some((it) => it.id === id)) throw new Error(`トップページの見本のメニュー: 開く行 ${id} がメニューにない`);
+// 開く行は、メニューの上から順に並べる（スクリプトは上の行から順に開き、最後の行のあと一覧の先頭へ戻る）
+if (OPEN_IDS.some((id, i) => i > 0 && drillRows.findIndex((it) => it.id === id) < drillRows.findIndex((it) => it.id === OPEN_IDS[i - 1])))
+	throw new Error('トップページの見本のメニュー: 開く行はメニューの上から順に並べる');
 const menuBlocks = blocks(SAMPLE_MENU);
 /** 開いた中身の一番下の「前のメニューへ」「次のメニューへ」（練習メニューの panelFoot と同じ決まり。端は「閉じる」） */
 const navOf = (it: DrillItem) => {
@@ -106,65 +134,92 @@ const navOf = (it: DrillItem) => {
 		<div class="sc-phone">
 			<div class="sc-screen" inert>
 				<div class="sc-viewport">
-					<div class="sc-page" data-sc-page>
-						<div class="sc-bar">
-							<img src={logo.src} alt="" width="22" height="22" loading="lazy" decoding="async" />
-							<span>ピックルボール ドリル集</span>
-						</div>
-						<div class="sc-body">
-							<p class="sc-h1">練習メニュー</p>
-							<p class="sc-summary"><span>{`合計 ${fmtMin(totalMinutes(SAMPLE_MENU))}`}</span></p>
-							{
-								menuBlocks.map((b) => (
-									<div class="sc-block">
-										{b.heading !== undefined && (
-											<p class="sc-heading">
-												<span>{`■ ${b.heading}`}</span>
-												<span class="min">{b.minutes ? fmtMin(b.minutes) : ''}</span>
-											</p>
-										)}
-										{b.items.map((it) =>
-											it.kind === 'drill' ? (
-												<div class="sc-item" data-sc-row data-src={byId.get(it.id)!.fragment}>
-													<div class="sc-drill">
-														<span class="name">{drillName(it, byId)}</span>
-														<span class="time">{`${fmtMin(it.min)}×${it.sets}`}</span>
-														<span class="chev" />
-													</div>
-													{drillRows.indexOf(it) === 0 && (
-														<p class="sc-hint" data-sc-hint>
-															<span class="hint-tag">
-																<span class="hint-arrow">↑</span>
-																<span>タップすると、図とやり方が開きます</span>
-															</span>
-														</p>
-													)}
-													<div class="sc-panel">
-														<div class="sc-panel-in">
-															<div data-sc-slot />
-															<div class="sc-foot">
-																<div class="sc-nav">
-																	{navOf(it).map(([icon, label, cls]) => (
-																		<span class={`sc-nav-btn ${cls}`}>
-																			<span class="nav-icon">{icon}</span>
-																			{label}
-																		</span>
-																	))}
-																</div>
-																<span class="sc-open-page">試合で活かすコツを見る ↗</span>
-															</div>
+					{/* 画面の上の状態の帯（時刻・電波・電池を簡単な図形で）と、上の中央の小さなカメラ。どの機種とも決めない形・時刻にする */}
+					<div class="sc-status">
+						<span class="sc-clock">18:00</span>
+						<span class="sc-camera" />
+						<span class="sc-icons">
+							<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor">
+								<rect x="0" y="8" width="3" height="4" rx="0.8" />
+								<rect x="5" y="5.5" width="3" height="6.5" rx="0.8" />
+								<rect x="10" y="3" width="3" height="9" rx="0.8" />
+								<rect x="15" y="0" width="3" height="12" rx="0.8" />
+							</svg>
+							<svg width="26" height="12" viewBox="0 0 26 12" fill="none">
+								<rect x="0.6" y="0.6" width="22" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2" />
+								<rect x="2.4" y="2.4" width="15.5" height="7.2" rx="1.8" fill="currentColor" />
+								<rect x="24" y="4" width="1.6" height="4" rx="0.8" fill="currentColor" fill-opacity="0.45" />
+							</svg>
+						</span>
+					</div>
+					<div class="sc-scroll" data-sc-scroll>
+						<div class="sc-page" data-sc-page>
+							<div class="sc-bar">
+								<img src={logo.src} alt="" width="22" height="22" loading="lazy" decoding="async" />
+								<span>ピックルボール ドリル集</span>
+							</div>
+							<div class="sc-body">
+								<p class="sc-h1">練習メニュー</p>
+								{/* 練習メニューの画面（index.astro の .menu-summary）と同じく、テーマを左、合計を右に置く */}
+								<p class="sc-summary">
+									{SAMPLE_MENU.theme && <span>{`テーマ：${SAMPLE_MENU.theme}`}</span>}
+									<span>{`合計 ${fmtMin(totalMinutes(SAMPLE_MENU))}`}</span>
+								</p>
+								{
+									menuBlocks.map((b) => (
+										<div class="sc-block">
+											{b.heading !== undefined && (
+												<p class="sc-heading">
+													<span>{`■ ${b.heading}`}</span>
+													<span class="min">{b.minutes ? fmtMin(b.minutes) : ''}</span>
+												</p>
+											)}
+											{b.items.map((it) =>
+												it.kind === 'drill' ? (
+													<div class="sc-item" data-sc-open={OPEN_IDS.includes(it.id) ? '' : undefined} data-src={OPEN_IDS.includes(it.id) ? byId.get(it.id)!.fragment : undefined}>
+														<div class="sc-drill">
+															<span class="name">{drillName(it, byId)}</span>
+															<span class="time">{`${fmtMin(it.min)}×${it.sets}`}</span>
+															<span class="chev" />
 														</div>
+														{drillRows.indexOf(it) === 0 && (
+															<p class="sc-hint" data-sc-hint>
+																<span class="hint-tag">
+																	<span class="hint-arrow">↑</span>
+																	<span>タップすると、図とやり方が開きます</span>
+																</span>
+															</p>
+														)}
+														{/* 開いた中身の枠は、開く行（OPEN_IDS）にだけ置く */}
+														{OPEN_IDS.includes(it.id) && (
+															<div class="sc-panel">
+																<div class="sc-panel-in">
+																	<div data-sc-slot />
+																	<div class="sc-foot">
+																		<div class="sc-nav">
+																			{navOf(it).map(([icon, label, cls]) => (
+																				<span class={`sc-nav-btn ${cls}`}>
+																					<span class="nav-icon">{icon}</span>
+																					{label}
+																				</span>
+																			))}
+																		</div>
+																		<span class="sc-open-page">試合で活かすコツを見る ↗</span>
+																	</div>
+																</div>
+															</div>
+														)}
 													</div>
-												</div>
-											) : it.kind === 'break' ? (
-												<div class="sc-item kind-break">{`休憩 ${fmtMin(it.min)}`}</div>
-											) : it.kind === 'note' ? (
-												<div class="sc-item kind-note">{it.min ? `${it.text}（${fmtMin(it.min)}）` : it.text}</div>
-											) : null,
-										)}
-									</div>
-								))
-							}
+												) : it.kind === 'break' ? (
+													<div class="sc-item kind-break">{`休憩 ${fmtMin(it.min)}`}</div>
+												) : it.kind === 'note' ? (
+													<div class="sc-item kind-note">{it.min ? `${it.text}（${fmtMin(it.min)}）` : it.text}</div>
+												) : null,
+											)}
+										</div>
+									))
+								}
+							</div>
 						</div>
 					</div>
 				</div>
@@ -179,24 +234,30 @@ const navOf = (it: DrillItem) => {
 
 	/*
 	 * スマホの見本を動かす（上のコメントの「動きの決まり」と「重さの決まり」）。
-	 * - 1周の流れ: 閉じた一覧を LIST_FIRST_MS 見せる → 1行を開いて図を見せる → 閉じて一覧に戻り LIST_GAP_MS 見せる → 次の行を開く → ……
-	 *   → 最後の行を閉じたら、また一覧を LIST_FIRST_MS 見せて最初の行から。
-	 * - 行の開閉は、練習メニューの開閉（index.astro の transition）と同じ 300ms・同じ速さの付け方（sin の形）にする。
-	 *   開く行は、練習メニューの「次のメニューへ」と同じく画面の上へ送る（ページ全体を上へずらす）。閉じるときは、ページの一番上（一覧の先頭）に戻す。
+	 * - 1周の流れ: 一覧の先頭を LIST_FIRST_MS 見せる → 一覧を REVEAL_MS かけて一番下（ゲーム）まで流し、LIST_END_MS 見せる
+	 *   → 開く行が見える所まで一覧を動かし、LIST_GAP_MS 見せる → 行を開いて図を見せる → 閉じて一覧に戻す → 次の開く行が見える所まで動かす → ……
+	 *   → 最後の行を閉じたら、一覧の先頭へ戻して最初から。
+	 * - 行の開閉は練習メニューの開閉（index.astro の transition）と同じ 300ms・同じ速さの付け方（sin の形）にする。一覧を動かすときも同じ形にする
+	 *   （動き出しと止まりぎわがゆっくりなので、続けて動かしても速さが飛ばない）。
+	 *   開く行は、練習メニューの「次のメニューへ」と同じく画面の上へ送る（ページ全体を上へずらす）。閉じるときは閉じた行をその場に残し、下の行が上がってくる。
 	 * - 開く前に、行を指で押したような丸い波紋を一瞬出す（読む人に「行を押すと開く」と伝える）。
 	 * - 開いた行を閉じるのは、その行の図が1周したとき（court-anim:loopend）か、MAX_MS たったとき。ただし MIN_MS はその行を見せる。
-	 *   区画が画面に見えていないあいだと、タブが裏にあるあいだは時間を数えない（一覧を見せている時間も同じ）。
+	 *   区画が画面に見えていないあいだと、タブが裏にあるあいだは時間を数えず、次の動きも始めない（一覧を見せている時間も同じ）。
 	 * - 高さや位置は offsetHeight・offsetTop で読む（見本は transform で縮めているので、getBoundingClientRect では縮んだ大きさになる）
 	 */
 	const ANIM_MS = 300;
 	const TAP_MS = 220;
 	const MIN_MS = 4500;
 	const MAX_MS = 10000;
-	/** 閉じた一覧を見せる時間。区画が見えた最初と、最後の行を閉じたあと（1周の始め）は長め、行と行の間は短め */
+	/** 一覧の先頭を見せる時間（区画が見えた最初と、1周の始め） */
 	const LIST_FIRST_MS = 2500;
+	/** 一覧を一番下まで流す時間と、一番下を見せる時間。ゆっくり流して「たっぷり 120分ある」ことを見せる */
+	const REVEAL_MS = 3200;
+	const LIST_END_MS = 1500;
+	/** 行を開く前に、閉じた一覧を見せる時間 */
 	const LIST_GAP_MS = 1500;
-	/** 開く行を画面の上から何 px（見本の中の、縮める前の px）の所へ送るか。上の小さな丸（カメラ）に重ならず、前の行の端が少し見える所 */
-	const TOP_PAD = 44;
+	/** 開く行を画面の上から何 px（見本の中の、縮める前の px）の所へ送るか。前の行の端が少し見える所 */
+	const TOP_PAD = 28;
 
 	const root = document.querySelector<HTMLElement>('[data-showcase]');
 	if (root && !document.documentElement.classList.contains('menu-mode')) watch(root);
@@ -224,13 +285,16 @@ const navOf = (it: DrillItem) => {
 
 	function start(root: HTMLElement, idle: () => Promise<void>) {
 		const page = root.querySelector<HTMLElement>('[data-sc-page]')!;
-		const screen = root.querySelector<HTMLElement>('.sc-viewport')!;
-		const rows = [...root.querySelectorAll<HTMLElement>('[data-sc-row]')];
+		/** ページが流れる窓（状態の帯の下）。高さは見える部分の高さ */
+		const screen = root.querySelector<HTMLElement>('[data-sc-scroll]')!;
+		/** 開く行（上から順。OPEN_IDS の行） */
+		const rows = [...root.querySelectorAll<HTMLElement>('[data-sc-open]')];
 		const panels = rows.map((r) => r.querySelector<HTMLElement>('.sc-panel')!);
 		const inners = rows.map((r) => r.querySelector<HTMLElement>('.sc-panel-in')!);
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 		const ease = (p: number) => (1 - Math.cos(Math.PI * p)) / 2;
+		const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 		/** 行ごとの、読み込んだ断片（同じ行は1回だけ読む。失敗したら次に要るときに読み直す） */
 		const texts: (Promise<string | undefined> | undefined)[] = [];
@@ -245,10 +309,8 @@ const navOf = (it: DrillItem) => {
 		/** 行ごとの、準備した図（いま見せている派生形の図）。まだなら undefined */
 		const anims: (HTMLElement | undefined)[] = [];
 		let current = -1;
-		/** いまの行を見せている時間（見えているあいだだけ数える）と、図が1周したか */
-		let shownMs = 0;
+		/** 開いた行の図が1周したか */
 		let looped = false;
-		let busy = false;
 
 		/**
 		 * 閉じたまま（高さ 0 の枠の中で）断片を入れ、図を準備して止めておく。練習メニューの先の組み立て（index.astro の prebuild）と同じ順:
@@ -269,11 +331,54 @@ const navOf = (it: DrillItem) => {
 			if (k !== current) a.dispatchEvent(new Event('court-anim:pause'));
 		}
 
-		/** 開いた行を画面の上へ送るときの、ページのずらし量 */
+		/** ページのずらし量（見本の中の、縮める前の px）。0 が一覧の先頭 */
 		let offset = 0;
+		const put = (y: number) => {
+			offset = y;
+			page.style.transform = `translateY(${-y}px)`;
+		};
+		/**
+		 * 0 から 1 まで ms かけて進め、毎フレーム step に速さを付けた値を渡す。
+		 * 動かしているあいだだけ、ページを別の層にする（will-change）。止まっているときも層のままだと、
+		 * パソコンで見本を傾けたときに、層が粗い解像度のまま傾けられて文字がぼやけるため
+		 */
+		const run = (ms: number, step: (e: number) => void) =>
+			new Promise<void>((resolve) => {
+				let t0: number | undefined;
+				page.style.willChange = 'transform';
+				const frame = (now: number) => {
+					t0 ??= now;
+					const p = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+					step(ease(p));
+					if (p < 1) requestAnimationFrame(frame);
+					else {
+						page.style.willChange = '';
+						resolve();
+					}
+				};
+				requestAnimationFrame(frame);
+			});
+		/** 一覧を流せる一番下 */
+		const bottom = () => Math.max(0, page.offsetHeight - screen.offsetHeight);
+		/** 一覧（行を閉じたまま）を goal まで動かす。ms を決めなければ、動かす量に合わせる */
+		function scrollTo(goal: number, ms?: number) {
+			const from = offset;
+			if (Math.abs(goal - from) < 1) return Promise.resolve();
+			return run(ms ?? clamp(Math.abs(goal - from) * 2.5, 600, 1600), (e) => put(from + (goal - from) * e));
+		}
+		/** 閉じた一覧で、行 k が見える所。もう上下に余裕を持って見えていれば動かさない。見えていなければ、画面の上から 4 割ほどの所に置く */
+		function listGoal(k: number) {
+			const top = rows[k].offsetTop;
+			const h = rows[k].offsetHeight;
+			const H = screen.offsetHeight;
+			const room = 48;
+			if (top - room >= offset && top + h + room <= offset + H) return offset;
+			return clamp(top - H * 0.4, 0, bottom());
+		}
+
 		/**
 		 * from の行を閉じ、to の行を開く（-1 は「どの行も開いていない」= 閉じた一覧）。ページのずらし量も同じ時間で動かす。
-		 * 閉じて一覧に戻るとき（to が -1）は、ページの一番上（一覧の先頭）へ戻す
+		 * 開くときは、開く行を画面の上（TOP_PAD）へ送る。閉じるときは、閉じた行をその場に残す（一番下を越えるときだけ戻す）
 		 */
 		function swap(from: number, to: number): Promise<void> {
 			const fromH = from >= 0 ? panels[from].offsetHeight : 0;
@@ -282,10 +387,15 @@ const navOf = (it: DrillItem) => {
 			// 最初の行の下の案内は、はじめて行を開くときに消す（練習メニューと同じく、そのページでは二度と出さない）
 			const hint = to >= 0 ? root.querySelector<HTMLElement>('[data-sc-hint]:not(.leaving)') : null;
 			const hintH = hint?.offsetHeight ?? 0;
-			// 開き終えたときの、開く行の位置（上で閉じる行の中身と案内の分だけ上がる）。最初の行と一覧はページの一番上を見せる
-			const rowTop = to >= 0 ? rows[to].offsetTop - (from >= 0 && from < to ? fromH : 0) : 0;
 			const pageH = page.offsetHeight - fromH - hintH + toH - toFrom;
-			const goal = to <= 0 ? 0 : Math.max(0, Math.min(rowTop - TOP_PAD, pageH - screen.offsetHeight));
+			const maxGoal = Math.max(0, pageH - screen.offsetHeight);
+			let goal: number;
+			if (to >= 0) {
+				// 開き終えたときの、開く行の位置（上で閉じる行の中身と、上にある案内の分だけ上がる）
+				const toTop = rows[to].offsetTop;
+				const rowTop = toTop - (from >= 0 && rows[from].offsetTop < toTop ? fromH : 0) - (hint && hint.offsetTop < toTop ? hintH : 0);
+				goal = clamp(rowTop - TOP_PAD, 0, maxGoal);
+			} else goal = clamp(offset, 0, maxGoal);
 			const start = offset;
 			if (from >= 0) {
 				rows[from].classList.remove('open');
@@ -296,67 +406,58 @@ const navOf = (it: DrillItem) => {
 				anims[to]?.dispatchEvent(new Event('court-anim:restart'));
 			}
 			current = to;
-			shownMs = 0;
 			looped = false;
-			const put = (e: number) => {
+			if (hint) hint.classList.add('leaving');
+			return run(ANIM_MS, (e) => {
 				if (from >= 0) panels[from].style.height = `${fromH * (1 - e)}px`;
 				if (to >= 0) panels[to].style.height = `${toFrom + (toH - toFrom) * e}px`;
 				if (hint) hint.style.height = `${hintH * (1 - e)}px`;
-				offset = start + (goal - start) * e;
-				page.style.transform = `translateY(${-offset}px)`;
-			};
-			const end = () => {
+				put(start + (goal - start) * e);
+			}).then(() => {
 				// 開いた行は高さを決めない（中身が伸び縮みしても付いていく）
 				if (to >= 0) panels[to].style.height = 'auto';
 				hint?.remove();
-			};
-			if (hint) hint.classList.add('leaving');
-			return new Promise((resolve) => {
-				let t0: number | undefined;
-				const frame = (now: number) => {
-					t0 ??= now;
-					const p = Math.min(1, (now - t0) / ANIM_MS);
-					put(ease(p));
-					if (p < 1) requestAnimationFrame(frame);
-					else {
-						end();
-						resolve();
-					}
-				};
-				requestAnimationFrame(frame);
 			});
 		}
 
 		/** 行を指で押したような波紋を出してから、行を開く */
 		async function tapAndOpen(to: number) {
-			busy = true;
 			const btn = rows[to].querySelector<HTMLElement>('.sc-drill')!;
 			btn.classList.remove('tap');
 			void btn.offsetWidth;
 			btn.classList.add('tap');
 			await new Promise((r) => setTimeout(r, TAP_MS));
 			await swap(current, to);
-			busy = false;
-		}
-		/** 開いている行を閉じて、一覧の先頭へ戻る */
-		async function closeToList() {
-			busy = true;
-			await swap(current, -1);
-			busy = false;
 		}
 
-		// 動きを減らす設定では、閉じた一覧を見せたまま止める（行を開かないので、図の断片も読まない）
+		// 動きを減らす設定では、閉じた一覧（先頭）を見せたまま止める（行を開かないので、図の断片も読まない）
 		if (reduce) return;
 
 		// 区画が見えているか（見えているあいだだけ、一覧や行を見せている時間を数える）
 		let inView = true;
 		new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.25 }).observe(root);
+		/**
+		 * 区画が見えているあいだだけ時間を数え、done(数えた時間) が true になるまで待つ。
+		 * 次の動きは、区画が見えていて、タブが表にあるときにだけ始まる
+		 */
+		const hold = (done: (ms: number) => boolean) =>
+			new Promise<void>((resolve) => {
+				let shown = 0;
+				let last = performance.now();
+				const id = setInterval(() => {
+					const now = performance.now();
+					const dt = now - last;
+					last = now;
+					if (!inView || document.hidden) return;
+					shown += dt;
+					if (!done(shown)) return;
+					clearInterval(id);
+					resolve();
+				}, 250);
+			});
 
 		/** 開く行の数。データセーバーの端末では最初の行だけを読み込み、その行だけを開き直す */
 		const count = saveData ? 1 : rows.length;
-		/** 次に開く行と、閉じた一覧をあと何ミリ秒見せるか（最初と、最後の行のあとは LIST_FIRST_MS、行の間は LIST_GAP_MS） */
-		let next = 0;
-		let listMs = LIST_FIRST_MS;
 
 		// 図の断片を読み込み、閉じたまま準備しておく（最初の行から順に、手が空いたときに1行ずつ）
 		void (async () => {
@@ -368,25 +469,25 @@ const navOf = (it: DrillItem) => {
 			}
 		})();
 
-		// 一覧を見せる → 行を開く → 閉じて一覧に戻る → 次の行を開く …… の時を見る
-		let last = performance.now();
-		setInterval(() => {
-			const now = performance.now();
-			const dt = now - last;
-			last = now;
-			if (busy || !inView || document.hidden) return;
-			shownMs += dt;
-			if (current < 0) {
-				// 閉じた一覧を見せている。次の行の図がまだ準備できていなければ、一覧のまま待つ
-				if (shownMs < listMs || !anims[next]) return;
-				void tapAndOpen(next);
-				return;
+		// 一覧の先頭 → 一番下まで流す → 開く行ごとに「見える所へ動かす → 一覧を見せる → 開く → 閉じる」→ 先頭へ戻す、を繰り返す
+		void (async () => {
+			for (;;) {
+				await hold((ms) => ms >= LIST_FIRST_MS);
+				await scrollTo(bottom(), REVEAL_MS);
+				await hold((ms) => ms >= LIST_END_MS);
+				for (let k = 0; k < count; k++) {
+					await hold(() => true);
+					await scrollTo(listGoal(k));
+					// 図がまだ準備できていなければ、一覧のまま待つ
+					await hold((ms) => ms >= LIST_GAP_MS && !!anims[k]);
+					await tapAndOpen(k);
+					await hold((ms) => ms >= MIN_MS && (looped || ms >= MAX_MS));
+					await swap(k, -1);
+				}
+				await hold(() => true);
+				await scrollTo(0);
 			}
-			if (shownMs < MIN_MS || (!looped && shownMs < MAX_MS)) return;
-			next = (current + 1) % count;
-			listMs = next === 0 ? LIST_FIRST_MS : LIST_GAP_MS;
-			void closeToList();
-		}, 250);
+		})();
 	}
 </script>
 
@@ -414,8 +515,8 @@ const navOf = (it: DrillItem) => {
 	 * スマホの見本の中に入れる断片（ドリルの中身）には、練習メニューと同じく Starlight の決まりを効かせる。
 	 * 下の要素ごとの余白が勝つよう、:where で詳しさを下げる
 	 */
-	:where(.sc-text, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
-	:where(.sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-page) {
+	:where(.sc-text, .sc-viewport, .sc-status, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
+	:where(.sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-scroll, .sc-page) {
 		margin: 0;
 	}
 	.sc-text {
@@ -485,13 +586,20 @@ const navOf = (it: DrillItem) => {
 	}
 
 	/*
-	 * スマホの見本。中の画面は幅 360px・高さ 620px の画面として作り、--s 倍に縮めて入れる（スマホの幅では 0.7 倍、パソコンでは 0.8 倍）。
-	 * 枠は CSS だけで描く（角の丸い黒い縁と、上の小さな丸）。実在の機種の形にはしない
+	 * スマホの見本。中の画面は幅 360px・高さ 780px（今どきのスマホの縦横の比）の画面として作り、--s 倍に縮めて入れる（スマホの幅では 0.7 倍、パソコンでは 0.8 倍）。
+	 * 枠は CSS で描き、状態の帯の図形だけを inline SVG にする。実在の機種の形・ボタン・ロゴにはしない（書き手の指摘 2026-12-03「スマホの枠がひと昔前な感じ」）。
+	 * - 縁は細く均一にする。外側に金属のような明暗の細い帯（--band）、その内側に黒い縁（--bz）。
+	 * - 画面の角は大きめに丸め、縁の外側の角は「画面の角 + 縁の幅」にして、丸みを同じ中心でそろえる。
+	 * - 外側の輪郭に細いハイライト（上が明るい）を重ね、影は数段に分けて柔らかく広げる（帯の深い緑の上で浮いて見えるように）。
+	 * - 画面の上に、状態の帯（時刻・電波・電池）と、中央の小さな横長の丸いカメラを描く（.sc-status）。
 	 */
 	.sc-device {
 		--s: 0.7;
 		--vw: 360px;
-		--vh: 620px;
+		--vh: 780px;
+		--r: calc(46px * var(--s));
+		--bz: calc(9px * var(--s));
+		--band: 2px;
 		position: relative;
 		justify-self: center;
 	}
@@ -500,44 +608,66 @@ const navOf = (it: DrillItem) => {
 		content: '';
 		position: absolute;
 		inset: 10% -20%;
-		background: radial-gradient(closest-side, rgba(198, 223, 74, 0.32), transparent);
+		background: radial-gradient(closest-side, rgba(198, 223, 74, 0.3), transparent);
 		filter: blur(12px);
 		pointer-events: none;
 	}
 	.sc-phone {
 		position: relative;
-		padding: 9px;
-		border-radius: calc(1.6rem + 9px);
-		background: linear-gradient(150deg, #22302a, #070b09 55%);
+		padding: var(--bz);
+		border: var(--band) solid transparent;
+		border-radius: calc(var(--r) + var(--bz) + var(--band));
+		background:
+			linear-gradient(#060807, #060807) padding-box,
+			linear-gradient(135deg, #b9c2bd 0%, #59625d 14%, #1f2623 34%, #121715 52%, #2c3430 72%, #7d8782 90%, #c3ccc7 100%) border-box;
 		box-shadow:
-			0 0 0 1px rgba(244, 241, 230, 0.22),
-			inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-			0 24px 48px -18px rgba(0, 0, 0, 0.75);
+			inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+			0 0 0 0.5px rgba(0, 0, 0, 0.55),
+			0 1px 2px rgba(2, 18, 10, 0.3),
+			0 6px 12px -4px rgba(2, 18, 10, 0.35),
+			0 18px 32px -12px rgba(2, 18, 10, 0.5),
+			0 42px 70px -28px rgba(2, 18, 10, 0.65);
 	}
-	/* 画面の上の小さな丸（カメラ）。どの機種とも決めない形にする */
-	.sc-phone::after {
+	/* 外側の輪郭の細いハイライト。上と左上が明るく、下へいくほど消える */
+	.sc-phone::before {
 		content: '';
 		position: absolute;
-		top: 15px;
-		left: 50%;
-		width: 7px;
-		height: 7px;
-		margin-left: -3.5px;
-		border-radius: 50%;
-		background: #050806;
-		box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+		inset: calc(-1 * var(--band));
+		padding: 1px;
+		border-radius: inherit;
+		background: linear-gradient(170deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.12) 22%, transparent 45%, transparent 80%, rgba(255, 255, 255, 0.22));
+		-webkit-mask:
+			linear-gradient(#000 0 0) content-box,
+			linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask:
+			linear-gradient(#000 0 0) content-box exclude,
+			linear-gradient(#000 0 0);
+		pointer-events: none;
 	}
 	.sc-screen {
 		position: relative;
 		width: calc(var(--vw) * var(--s));
 		height: calc(var(--vh) * var(--s));
 		overflow: hidden;
-		border-radius: 1.6rem;
+		border-radius: var(--r);
 		background: var(--sl-color-bg);
 		pointer-events: none;
 		user-select: none;
 	}
+	/* 画面のガラスの映り込み（左上からごく薄く） */
+	.sc-screen::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: linear-gradient(120deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 32%, transparent 46%);
+		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+		pointer-events: none;
+	}
 	.sc-viewport {
+		display: flex;
+		flex-direction: column;
 		width: var(--vw);
 		height: var(--vh);
 		overflow: hidden;
@@ -547,9 +677,61 @@ const navOf = (it: DrillItem) => {
 		font-size: 16px;
 		line-height: var(--sl-line-height);
 	}
+	/* 画面の上の状態の帯。ページの上のサイト名と同じ色にし、ページが流れてもここは動かない */
+	.sc-status {
+		position: relative;
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		height: 46px;
+		padding: 4px 30px 0 34px;
+		box-sizing: border-box;
+		background: var(--sl-color-bg-nav);
+		color: var(--sl-color-white);
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.01em;
+	}
+	.sc-icons {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.sc-icons svg {
+		display: block;
+	}
+	/* 上の中央の小さな横長の丸いカメラ */
+	.sc-camera {
+		position: absolute;
+		top: 14px;
+		left: 50%;
+		width: 62px;
+		height: 20px;
+		margin-left: -31px;
+		border-radius: 999px;
+		background: #000;
+	}
+	.sc-camera::after {
+		content: '';
+		position: absolute;
+		top: 6px;
+		right: 9px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 35%, #2a3b4a, #0a0f14 60%);
+	}
+	/* ページが流れる窓（状態の帯の下）。スクリプトはこの高さを、見える部分の高さとして読む */
+	.sc-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
 	.sc-page {
 		position: relative;
-		will-change: transform;
 	}
 	/* 画面の上のサイト名（サイトのヘッダーと同じ色。スマホの幅では固定せず、ページと一緒に流れる） */
 	.sc-bar {
@@ -557,7 +739,7 @@ const navOf = (it: DrillItem) => {
 		align-items: center;
 		gap: 0.5rem;
 		height: 3.5rem;
-		padding: 0.4rem 1rem 0;
+		padding: 0 1rem;
 		box-sizing: border-box;
 		border-bottom: 1px solid var(--sl-color-hairline-shade);
 		background: var(--sl-color-bg-nav);
@@ -584,7 +766,9 @@ const navOf = (it: DrillItem) => {
 	}
 	.sc-summary {
 		display: flex;
-		justify-content: flex-end;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
 		margin-top: 1.75rem;
 		font-weight: 600;
 	}
@@ -819,8 +1003,23 @@ const navOf = (it: DrillItem) => {
 			min-width: 16rem;
 			margin-top: 1.75rem;
 		}
+		/*
+		 * パソコンでは、見本を少し斜めに傾けて立体感を出す（文のほうへ少し向ける）。影も傾けた向きに合わせて右下へずらす。
+		 * スマホの幅では傾けない（小さい画面では、まっすぐのほうが読みやすいため）
+		 */
 		.sc-device {
 			--s: 0.8;
+			perspective: 1800px;
+		}
+		.sc-phone {
+			transform: rotateY(-13deg) rotateX(4deg) rotateZ(1deg);
+			box-shadow:
+				inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+				0 0 0 0.5px rgba(0, 0, 0, 0.55),
+				1px 2px 2px rgba(2, 18, 10, 0.3),
+				4px 8px 14px -4px rgba(2, 18, 10, 0.35),
+				14px 24px 38px -12px rgba(2, 18, 10, 0.5),
+				30px 54px 80px -28px rgba(2, 18, 10, 0.7);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

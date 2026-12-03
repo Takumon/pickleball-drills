@@ -1,4 +1,5 @@
 import { bendSide, solveElbow } from './arm-ik';
+import { consolidatedMatrix, getAttr, setAttr } from './attr-store';
 
 /**
  * 腕の形: 関節から関節まで、太さが変わる台形（元の太さ w1 → 先の太さ w2）の path。
@@ -32,14 +33,14 @@ export function syncArm(side: Element | null | undefined) {
 		const line = side.querySelector<SVGLineElement>(lineSel);
 		const shape = side.querySelector<SVGPathElement>(shapeSel);
 		if (!line || !shape) continue;
-		const n = (a: string) => Number(line.getAttribute(a));
-		shape.setAttribute('d', taper(n('x1'), n('y1'), n('x2'), n('y2'), Number(shape.dataset.w1), Number(shape.dataset.w2)));
+		const n = (a: string) => Number(getAttr(line, a));
+		setAttr(shape, 'd', taper(n('x1'), n('y1'), n('x2'), n('y2'), Number(shape.dataset.w1), Number(shape.dataset.w2)));
 	}
 	const up = side.querySelector<SVGLineElement>('.side-upperarm');
 	const elbow = side.querySelector<SVGCircleElement>('.side-elbow');
 	if (up && elbow) {
-		elbow.setAttribute('cx', up.getAttribute('x2') ?? '0');
-		elbow.setAttribute('cy', up.getAttribute('y2') ?? '0');
+		setAttr(elbow, 'cx', getAttr(up, 'x2') ?? '0');
+		setAttr(elbow, 'cy', getAttr(up, 'y2') ?? '0');
 	}
 	syncLeftArm(side);
 }
@@ -68,14 +69,17 @@ export function leftArm(
 	const e2 = solveElbow(s2[0], s2[1], h2[0], h2[1], upper, lower, side);
 	return { shoulder: s2, elbow: e2, hand: h2 };
 }
-/** 線の両端に、その線の transform（打つ動きでパドルを動かした分）を当てた座標 */
+/**
+ * 線の両端に、その線の transform（打つ動きでパドルを動かした分）を当てた座標。
+ * transform は DOM の consolidate で読む（前と同じ。読んだあとも transform をそのまま描くので、中の変換のまとまり方も前と同じにする。lib/attr-store.ts）
+ */
 function lineEnds(el: SVGLineElement): [[number, number], [number, number]] {
-	const n = (a: string) => Number(el.getAttribute(a));
+	const n = (a: string) => Number(getAttr(el, a));
 	const pts: [number, number][] = [
 		[n('x1'), n('y1')],
 		[n('x2'), n('y2')],
 	];
-	const m = el.transform?.baseVal?.consolidate()?.matrix;
+	const m = consolidatedMatrix(el);
 	const f = m ? pts.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f] as [number, number]) : pts;
 	return [f[0], f[1]];
 }
@@ -86,17 +90,21 @@ function syncLeftArm(side: Element) {
 	const fore = side.querySelector<SVGLineElement>('.side-arm');
 	const grip = side.querySelector<SVGLineElement>('.side-grip');
 	if (!g2 || !up || !fore || !grip) return;
-	const n = (el: Element, a: string) => Number(el.getAttribute(a));
+	const n = (el: Element, a: string) => Number(getAttr(el, a));
 	const shift = (g2.dataset.shift ?? '0,0').split(',').map(Number) as [number, number];
 	const a = leftArm([n(up, 'x1'), n(up, 'y1')], [n(up, 'x2'), n(up, 'y2')], [n(fore, 'x2'), n(fore, 'y2')], lineEnds(grip)[1], shift);
 	const u = g2.querySelector<SVGPathElement>('.side-upperarm2-shape');
 	const f = g2.querySelector<SVGPathElement>('.side-forearm2-shape');
 	const e = g2.querySelector<SVGCircleElement>('.side-elbow2');
 	const h = side.querySelector<SVGCircleElement>('.side-hand2');
-	if (u) u.setAttribute('d', taper(...a.shoulder, ...a.elbow, Number(u.dataset.w1), Number(u.dataset.w2)));
-	if (f) f.setAttribute('d', taper(...a.elbow, ...a.hand, Number(f.dataset.w1), Number(f.dataset.w2)));
-	e?.setAttribute('cx', String(a.elbow[0]));
-	e?.setAttribute('cy', String(a.elbow[1]));
-	h?.setAttribute('cx', String(a.hand[0]));
-	h?.setAttribute('cy', String(a.hand[1]));
+	if (u) setAttr(u, 'd', taper(...a.shoulder, ...a.elbow, Number(u.dataset.w1), Number(u.dataset.w2)));
+	if (f) setAttr(f, 'd', taper(...a.elbow, ...a.hand, Number(f.dataset.w1), Number(f.dataset.w2)));
+	if (e) {
+		setAttr(e, 'cx', String(a.elbow[0]));
+		setAttr(e, 'cy', String(a.elbow[1]));
+	}
+	if (h) {
+		setAttr(h, 'cx', String(a.hand[0]));
+		setAttr(h, 'cy', String(a.hand[1]));
+	}
 }

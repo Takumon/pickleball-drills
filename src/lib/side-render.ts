@@ -4,6 +4,7 @@
  */
 import { sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from './side-figure';
 import { syncArm, taper } from './arm-shape';
+import { removeAttr, setAttr } from './attr-store';
 import { JOINT_RANGES } from './joint-range';
 import { JUDGE_FINGER, KITCHEN_SWING, keyPoseFor, type JudgePose } from '../config/court';
 
@@ -36,21 +37,22 @@ export function renderJudge(g: Element, input: SideFigureInput, pose: JudgePose)
 	renderSide(g, j.fig);
 	const shape = (sel: string, [x1, y1, x2, y2]: number[]) => {
 		const el = g.querySelector<SVGPathElement>(sel);
-		if (el) el.setAttribute('d', taper(x1, y1, x2, y2, Number(el.dataset.w1), Number(el.dataset.w2)));
+		if (el) setAttr(el, 'd', taper(x1, y1, x2, y2, Number(el.dataset.w1), Number(el.dataset.w2)));
 	};
 	shape('.side-judge-arm2 .side-upperarm2-shape', j.arm2.upperArm);
 	shape('.side-judge-arm2 .side-forearm2-shape', j.arm2.forearm);
 	const circle = (sel: string, cx: number, cy: number) => {
 		const el = g.querySelector(sel);
-		el?.setAttribute('cx', String(cx));
-		el?.setAttribute('cy', String(cy));
+		if (!el) return;
+		setAttr(el, 'cx', String(cx));
+		setAttr(el, 'cy', String(cy));
 	};
 	circle('.side-judge-arm2 .side-elbow2', j.arm2.upperArm[2], j.arm2.upperArm[3]);
 	circle('.side-judge-arm2 .side-hand2', j.arm2.hand.cx, j.arm2.hand.cy);
 	const f = g.querySelector('.side-finger');
 	if (f) {
 		const [x1, y1, x2, y2] = j.finger;
-		for (const [k, v] of Object.entries({ x1, y1, x2, y2, opacity: +j.fingerOn.toFixed(3) })) f.setAttribute(k, String(v));
+		for (const [k, v] of Object.entries({ x1, y1, x2, y2, opacity: +j.fingerOn.toFixed(3) })) setAttr(f, k, String(v));
 	}
 }
 
@@ -58,8 +60,8 @@ export function renderSide(g: Element, fig: SideFigure) {
 	const set = (sel: string, attrs: Record<string, string | number>) => {
 		const el = g.querySelector(sel);
 		if (!el) return;
-		for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-		el.removeAttribute('transform');
+		for (const [k, v] of Object.entries(attrs)) setAttr(el, k, String(v));
+		removeAttr(el, 'transform');
 	};
 	const line = ([x1, y1, x2, y2]: number[]) => ({ x1, y1, x2, y2 });
 	set('.side-shoe2', { points: fig.shoe2 });

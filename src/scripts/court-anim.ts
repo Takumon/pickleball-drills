@@ -7,6 +7,7 @@ import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib
 import { JOINT_RANGES } from '../lib/joint-range';
 import { COURT, SWING_TIMING, TOP_BALL_R, type JudgePose } from '../config/court';
 import { unpackScope } from '../lib/frame-pack';
+import { batch, consolidatedMatrix, getAttr, removeAttr, setAttr } from '../lib/attr-store';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -113,17 +114,17 @@ const HERE: Vec3 = [0, 0, 0];
 const NEXT: Vec3 = [0, 0, 0];
 /** 線を引き直す（元の端を data-o* に覚えておき、restoreLine で戻す）。3次元で動かすフリックで使う */
 function setLine(el: SVGLineElement, [x1, y1, x2, y2]: number[]) {
-	if (el.dataset.ox1 === undefined) for (const k of ['x1', 'y1', 'x2', 'y2']) el.dataset[`o${k}`] = el.getAttribute(k) ?? '0';
-	el.removeAttribute('transform');
-	el.setAttribute('x1', String(x1));
-	el.setAttribute('y1', String(y1));
-	el.setAttribute('x2', String(x2));
-	el.setAttribute('y2', String(y2));
+	if (el.dataset.ox1 === undefined) for (const k of ['x1', 'y1', 'x2', 'y2']) el.dataset[`o${k}`] = getAttr(el, k) ?? '0';
+	removeAttr(el, 'transform');
+	setAttr(el, 'x1', String(x1));
+	setAttr(el, 'y1', String(y1));
+	setAttr(el, 'x2', String(x2));
+	setAttr(el, 'y2', String(y2));
 }
 function restoreLine(el: Element) {
 	const d = (el as SVGElement).dataset;
 	if (d.ox1 === undefined) return;
-	for (const k of ['x1', 'y1', 'x2', 'y2']) el.setAttribute(k, d[`o${k}`]!);
+	for (const k of ['x1', 'y1', 'x2', 'y2']) setAttr(el, k, d[`o${k}`]!);
 	for (const k of ['ox1', 'oy1', 'ox2', 'oy2']) delete d[k];
 }
 /** 上から見た1人の腕とパドルの線の端を、体の中心からの距離で覚える（パドルは打つ動きで動かした分も足す） */
@@ -132,13 +133,13 @@ function topOf(g: Element) {
 	const arm = g.querySelector('.arm');
 	const paddle = g.querySelector('.paddle');
 	if (!body || !arm || !paddle) return undefined;
-	const c = [Number(body.getAttribute('cx')), Number(body.getAttribute('cy'))];
-	const m = paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+	const c = [Number(getAttr(body, 'cx')), Number(getAttr(body, 'cy'))];
+	const m = getAttr(paddle, 'transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 	const t = m ? [Number(m[1]), Number(m[2])] : [0, 0];
-	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(el.getAttribute(k)) + d[i % 2] - c[i % 2]);
+	const ends = (el: Element, d = [0, 0]) => ['x1', 'y1', 'x2', 'y2'].map((k, i) => Number(getAttr(el, k)) + d[i % 2] - c[i % 2]);
 	// 両手でパドルを持つ人の左腕（.arm2 に opacity があるもの。素手の人の左腕には opacity がない）
 	const arm2 = g.querySelector<SVGLineElement>('.arm2[opacity]');
-	return { c, arm: ends(arm), paddle: ends(paddle, t), arm2: arm2 ? ends(arm2) : undefined, arm2Op: arm2 ? Number(arm2.getAttribute('opacity')) : undefined };
+	return { c, arm: ends(arm), paddle: ends(paddle, t), arm2: arm2 ? ends(arm2) : undefined, arm2Op: arm2 ? Number(getAttr(arm2, 'opacity')) : undefined };
 }
 type TopSnap = Map<string, NonNullable<ReturnType<typeof topOf>>>;
 function snapshotTop(frame: Element): TopSnap {
@@ -175,12 +176,12 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>)
 			if (same('arm') && same('paddle')) continue;
 			const arm = g.querySelector<SVGLineElement>('.arm')!;
 			const paddle = g.querySelector<SVGLineElement>('.paddle')!;
-			const ends = (el: Element) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(el.getAttribute(k)));
+			const ends = (el: Element) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(getAttr(el, k)));
 			hits.push({
 				arm,
 				paddle,
 				// 腕の手の先は、打つ動きが「元の端（data-x2）＋パドルを動かした分」に置き直すので、元の端から足す
-				arm0: ['x1', 'y1', 'x2', 'y2'].map((k) => Number(arm.dataset[k] ?? arm.getAttribute(k))),
+				arm0: ['x1', 'y1', 'x2', 'y2'].map((k) => Number(arm.dataset[k] ?? getAttr(arm, k))),
 				paddle0: ends(paddle),
 				dArm: old.arm.map((v, i) => v - now.arm[i]),
 				dPaddle: old.paddle.map((v, i) => v - now.paddle[i]),
@@ -204,18 +205,18 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>)
 		for (const f of fades) {
 			if (t >= 1) restoreLine(f.el);
 			else setLine(f.el, f.from.map((v, i) => v + (f.to[i] - v) * e));
-			f.el.setAttribute('opacity', String(t >= 1 ? f.op[1] : +(f.op[0] + (f.op[1] - f.op[0]) * e).toFixed(3)));
+			setAttr(f.el, 'opacity', String(t >= 1 ? f.op[1] : +(f.op[0] + (f.op[1] - f.op[0]) * e).toFixed(3)));
 		}
 		let all = t >= 1;
 		for (const h of hits) {
 			const th = Math.min(1, ms / h.ms);
 			const left = 1 - eased(th);
 			if (th < 1) all = false;
-			const m = h.paddle.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+			const m = getAttr(h.paddle, 'transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 			const tr = m ? [Number(m[1]), Number(m[2])] : [0, 0];
 			['x1', 'y1', 'x2', 'y2'].forEach((k, i) => {
-				h.paddle.setAttribute(k, String(h.paddle0[i] + h.dPaddle[i] * left));
-				h.arm.setAttribute(k, String(h.arm0[i] + (i >= 2 ? tr[i % 2] : 0) + h.dArm[i] * left));
+				setAttr(h.paddle, k, String(h.paddle0[i] + h.dPaddle[i] * left));
+				setAttr(h.arm, k, String(h.arm0[i] + (i >= 2 ? tr[i % 2] : 0) + h.dArm[i] * left));
 			});
 		}
 		return all;
@@ -241,8 +242,8 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	// 横から見た図: パドル（グリップと面）は手のまわりに回し、手は動かすだけ
 	const sidePaddle = side ? [...side.querySelectorAll<SVGElement>('.side-paddle, .side-grip')] : [];
 	const sideHand = side?.querySelector<SVGCircleElement>('.side-hand');
-	const hx = Number(sideHand?.getAttribute('cx') ?? 0);
-	const hy = Number(sideHand?.getAttribute('cy') ?? 0);
+	const hx = Number((sideHand ? getAttr(sideHand, 'cx') : undefined) ?? 0);
+	const hy = Number((sideHand ? getAttr(sideHand, 'cy') : undefined) ?? 0);
 	const forearm = side?.querySelector<SVGLineElement>('.side-arm');
 	const upperArm = side?.querySelector<SVGLineElement>('.side-upperarm');
 	// 3次元で動かす振り（フォアのフリック）: 横から見たグリップと面の線を、毎こま引き直す
@@ -253,11 +254,11 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	const gripFront = ball.dataset.gripFront?.split(',').map(Number);
 	const sideGrip = side?.querySelector<SVGLineElement>('.side-grip');
 	const sideFace = side?.querySelector<SVGLineElement>('.side-paddle');
-	const ftK = Number(sideFace?.getAttribute('stroke-width')) / 0.078 || 1;
+	const ftK = Number(sideFace ? getAttr(sideFace, 'stroke-width') : undefined) / 0.078 || 1;
 	// 線の元の端を覚えておく（途中で止めても戻せるように）
 	const keep = (el?: SVGLineElement | null) => {
 		if (!el) return;
-		for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= el.getAttribute(a) ?? '0';
+		for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= getAttr(el, a) ?? '0';
 	};
 	[arm, forearm, upperArm].forEach(keep);
 	const d = (el: SVGLineElement | null | undefined) => (el ? Math.hypot(Number(el.dataset.x2) - Number(el.dataset.x1), Number(el.dataset.y2) - Number(el.dataset.y1)) : 0);
@@ -277,7 +278,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	let follow: Vec3 = [v[2], v[3], v[5] ?? 0];
 	// 回る向き: 前から上へ（+）は、図ではネットの向きによって時計回りか反時計回りになる
 	const turnSign = -Math.sign(uy || 1);
-	const set = (el: SVGLineElement, k: 'x1' | 'y1' | 'x2' | 'y2', d: number) => el.setAttribute(k, String(Number(el.dataset[k]) + d));
+	const set = (el: SVGLineElement, k: 'x1' | 'y1' | 'x2' | 'y2', d: number) => setAttr(el, k, String(Number(el.dataset[k]) + d));
 	// 横から見た図の手の位置: 構えの手からのずれ（届かない所なら、届く所で止める）
 	const sx0 = n0(upperArm, 'x1');
 	const sy0 = n0(upperArm, 'y1');
@@ -393,7 +394,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 		const turn = p[2] + (q[2] - p[2]) * t;
 		const dx = ux * fwd;
 		const dy = uy * fwd;
-		paddle.setAttribute('transform', fwd ? `translate(${dx} ${dy})` : '');
+		setAttr(paddle, 'transform', fwd ? `translate(${dx} ${dy})` : '');
 		set(arm, 'x2', dx);
 		set(arm, 'y2', dy);
 		let sx = 0;
@@ -429,9 +430,9 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 		} else {
 			[sideGrip, sideFace].forEach((el) => el && restoreLine(el));
 			if (sideHand && sideFace && sideHand.compareDocumentPosition(sideFace) & Node.DOCUMENT_POSITION_FOLLOWING) sideFace.after(sideHand);
-			sidePaddle.forEach((el) => el.setAttribute('transform', sx || sy || rot ? `translate(${sx} ${sy}) rotate(${rot} ${hx} ${hy})` : ''));
+			sidePaddle.forEach((el) => setAttr(el, 'transform', sx || sy || rot ? `translate(${sx} ${sy}) rotate(${rot} ${hx} ${hy})` : ''));
 		}
-		sideHand?.setAttribute('transform', sx || sy ? `translate(${sx} ${sy})` : '');
+		if (sideHand) setAttr(sideHand, 'transform', sx || sy ? `translate(${sx} ${sy})` : '');
 		// 腕は、肩から動いた手まで、上腕と前腕の長さを変えずに曲げ直す
 		if (forearm && upperArm) {
 			const n = (el: SVGLineElement, k: string) => Number(el.dataset[k]);
@@ -440,12 +441,12 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 			const bendS = Math.max(0, Math.min(1, 0.5 + turn / 200));
 			const bend = lateral && elbowBend ? elbowBend[0] + (elbowBend[1] - elbowBend[0]) * bendS : 1;
 			const [ex, ey] = solveElbow(n(upperArm, 'x1'), n(upperArm, 'y1'), hxx, hyy, armLen.upper, armLen.lower, armSide * bend);
-			forearm.setAttribute('x2', String(hxx));
-			forearm.setAttribute('y2', String(hyy));
-			forearm.setAttribute('x1', String(ex));
-			forearm.setAttribute('y1', String(ey));
-			upperArm.setAttribute('x2', String(ex));
-			upperArm.setAttribute('y2', String(ey));
+			setAttr(forearm, 'x2', String(hxx));
+			setAttr(forearm, 'y2', String(hyy));
+			setAttr(forearm, 'x1', String(ex));
+			setAttr(forearm, 'y1', String(ey));
+			setAttr(upperArm, 'x2', String(ex));
+			setAttr(upperArm, 'y2', String(ey));
 			syncArm(side);
 		}
 	};
@@ -487,7 +488,7 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	// 素手の人の左腕（.arm2）も、右腕と同じだけ手の先を動かす
 	// 片手で投げ下ろす球（tossOver）は右手だけで投げるので、左腕は動かさない
 	const arm2 = ball.dataset.type === 'tossOver' ? undefined : (arm.parentElement?.querySelector<SVGLineElement>('.arm2') ?? undefined);
-	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= el.getAttribute(a) ?? '0';
+	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= getAttr(el, a) ?? '0';
 	// 最後に描いた形の、面の真ん中（素手なら手のひらに乗った球の真ん中）。横から見た図の座標（運ぶ球を手に乗せて描くのに使う）
 	let lastFig: SideFigure = contactFig;
 	const len = lengthOf(ball);
@@ -511,11 +512,11 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 		if (leaving && restShape) blendGroup(side, restShape, t);
 		// 上から見た図: 手が打つ瞬間より前に出たぶんだけ、パドルを打球の向きへ動かす
 		const fwd = (fig.hand.cy - contactFig.hand.cy) * Math.sign(uy || 1);
-		paddle.setAttribute('transform', fwd ? `translate(${ux * fwd} ${uy * fwd})` : '');
+		setAttr(paddle, 'transform', fwd ? `translate(${ux * fwd} ${uy * fwd})` : '');
 		for (const el of [arm, arm2]) {
 			if (!el) continue;
-			el.setAttribute('x2', String(Number(el.dataset.x2) + ux * fwd));
-			el.setAttribute('y2', String(Number(el.dataset.y2) + uy * fwd));
+			setAttr(el, 'x2', String(Number(el.dataset.x2) + ux * fwd));
+			setAttr(el, 'y2', String(Number(el.dataset.y2) + uy * fwd));
 		}
 	};
 	const palm = (): [number, number] => {
@@ -640,9 +641,9 @@ function lengthOf(path: SVGPathElement): number {
 	if (len > 0) pathLengths.set(path, len);
 	return len;
 }
-/** 線の要素の点 (x, y) に、その要素の transform をかけた位置 */
+/** 線の要素の点 (x, y) に、その要素の transform をかけた位置（transform は前と同じく DOM の consolidate で読む。lib/attr-store.ts） */
 const transformed = (el: SVGGraphicsElement, x: number, y: number): [number, number] => {
-	const m = el.transform.baseVal.consolidate()?.matrix;
+	const m = consolidatedMatrix(el);
 	return m ? [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f] : [x, y];
 };
 /**
@@ -656,18 +657,18 @@ function syncHeld(frame?: Element) {
 	frame.querySelectorAll<SVGGElement>('.held-ball').forEach((b) => {
 		const [x, y, hx, hy, r] = b.dataset.held!.split(',').map(Number);
 		const arm = b.closest('.arm-set')?.querySelector<SVGLineElement>(b.dataset.heldArm === 'arm2' ? '.arm2' : '.arm:not(.arm2)');
-		const [ax, ay] = arm ? transformed(arm, Number(arm.getAttribute('x2')), Number(arm.getAttribute('y2'))) : [hx, hy];
-		b.setAttribute('transform', `translate(${x + ax - hx} ${y + ay - hy}) scale(${r})`);
+		const [ax, ay] = arm ? transformed(arm, Number(getAttr(arm, 'x2')), Number(getAttr(arm, 'y2'))) : [hx, hy];
+		setAttr(b, 'transform', `translate(${x + ax - hx} ${y + ay - hy}) scale(${r})`);
 	});
 	// 横から見た図の球は、人のまとまり（すぐ前の要素。薄く描く）の外に置いてあるので、まとまりの transform（前後の動き）もかける
 	frame.querySelectorAll<SVGCircleElement>('.side-held-ball').forEach((c) => {
 		const sg = c.previousElementSibling as SVGGElement | null;
 		const pad = sg?.querySelector<SVGLineElement>('.side-paddle');
 		if (!sg || !pad) return;
-		const n = (a: string) => Number(pad.getAttribute(a));
+		const n = (a: string) => Number(getAttr(pad, a));
 		const [mx, my] = transformed(sg, ...transformed(pad, (n('x1') + n('x2')) / 2, (n('y1') + n('y2')) / 2));
-		c.setAttribute('cx', String(mx));
-		c.setAttribute('cy', String(my + Number(c.dataset.dy)));
+		setAttr(c, 'cx', String(mx));
+		setAttr(c, 'cy', String(my + Number(c.dataset.dy)));
 	});
 }
 
@@ -736,6 +737,60 @@ function decorateLabels(frame: SVGSVGElement) {
 	});
 }
 
+/**
+ * 図のアニメーションのコマを、1つの requestAnimationFrame にまとめて回す（書き手の指示 2026-12-03: 無駄に重い処理を直す）。
+ * どの図の、どの動き（手の動き・手の切り替わりの混ぜ・判定役のサイン・ループで戻る動き）も requestFrame で予約し、
+ * 1つのコマの中で、予約した順に呼ぶ（ブラウザの requestAnimationFrame と同じ順）。呼んでいる間の属性の書き込みは控えにため
+ * （lib/attr-store.ts の batch）、全部呼び終えてから、DOM と違う値だけを書く。1コマの中で描き直して元に戻る属性を DOM に書かず、
+ * ほかの図の線の長さなどを読む前に、DOM を書き換えないため
+ */
+type FrameJob = { id: number; cb: FrameRequestCallback; live: boolean };
+let frameJobs: FrameJob[] = [];
+const frameIds = new Map<number, FrameJob>();
+let frameSeq = 0;
+let frameRaf = 0;
+function runFrame(now: number) {
+	frameRaf = 0;
+	const jobs = frameJobs;
+	frameJobs = [];
+	batch(() => {
+		for (const j of jobs) {
+			frameIds.delete(j.id);
+			if (!j.live) continue;
+			j.live = false;
+			// 1つの動きで失敗しても、ほかの動きは続ける（ブラウザの requestAnimationFrame と同じ）
+			try {
+				j.cb(now);
+			} catch (e) {
+				if (typeof reportError === 'function') reportError(e);
+				else console.error(e);
+			}
+		}
+	});
+}
+/** 次のコマで cb を呼ぶ（返す番号は cancelFrame に渡す） */
+function requestFrame(cb: FrameRequestCallback): number {
+	const id = ++frameSeq;
+	const j = { id, cb, live: true };
+	frameIds.set(id, j);
+	frameJobs.push(j);
+	// requestAnimationFrame はそのとき決まっているものを呼ぶ（開発用のチェックが、測る図の時計をあとから差し替えるため）
+	if (!frameRaf) frameRaf = requestAnimationFrame(runFrame);
+	return id;
+}
+/** 予約を取り消す。次のコマに呼ぶものがなくなったら、requestAnimationFrame も取り消す（時計を差し替える前の予約を残さないため） */
+function cancelFrame(id: number) {
+	const j = frameIds.get(id);
+	if (!j) return;
+	j.live = false;
+	frameIds.delete(id);
+	if (frameRaf && !frameJobs.some((x) => x.live)) {
+		cancelAnimationFrame(frameRaf);
+		frameRaf = 0;
+		frameJobs = [];
+	}
+}
+
 function setup(root: HTMLElement) {
 	// 書き出しで前のコマと同じ要素を印にしたもの（lib/frame-pack.ts）を、元の要素の写しに戻す。コマを読むどの処理よりも先に行う
 	unpackScope(root);
@@ -776,7 +831,7 @@ function setup(root: HTMLElement) {
 	let signRaf = 0;
 	/** 次の描画で cb を呼び、そのあとで手に持った球を手に合わせる（syncHeld。どの動かし方のあとでも手から離れないように） */
 	const nextFrame = (cb: FrameRequestCallback) =>
-		requestAnimationFrame((now) => {
+		requestFrame((now) => {
 			cb(now);
 			syncHeld(frames[current]);
 		});
@@ -788,10 +843,10 @@ function setup(root: HTMLElement) {
 	let timer = 0;
 
 	const stop = () => {
-		cancelAnimationFrame(raf);
-		cancelAnimationFrame(blendRaf);
-		cancelAnimationFrame(topRaf);
-		cancelAnimationFrame(signRaf);
+		cancelFrame(raf);
+		cancelFrame(blendRaf);
+		cancelFrame(topRaf);
+		cancelFrame(signRaf);
 		clearTimeout(timer);
 	};
 	/** 判定役（data-judge-poses）を、構えからサインの形へ動かす（instant: すぐにサインの形にする。止まった図） */
@@ -811,9 +866,9 @@ function setup(root: HTMLElement) {
 				renderJudge(j.g, j.input, mixJudge(j.ready, j.sign, easeInOut(u)));
 				j.g.dataset.signU = String(u);
 			});
-			if (u < 1) signRaf = requestAnimationFrame(step);
+			if (u < 1) signRaf = requestFrame(step);
 		};
-		signRaf = requestAnimationFrame(step);
+		signRaf = requestFrame(step);
 	};
 	/**
 	 * サインの形から構えへ戻す（出すときと同じ SIGN_MS、関節の角度で）。前の手 from でサインを出していた判定役を、今の手 frame で構えへ動かす。
@@ -835,9 +890,9 @@ function setup(root: HTMLElement) {
 		const step = (now: number) => {
 			const u = Math.min(1, (now - t0) / SIGN_MS);
 			draw(u);
-			if (u < 1) signRaf = requestAnimationFrame(step);
+			if (u < 1) signRaf = requestFrame(step);
 		};
-		signRaf = requestAnimationFrame(step);
+		signRaf = requestFrame(step);
 	};
 
 	/** 場面 i を表示し、その手を動かす。終わったら done を呼ぶ */
@@ -886,8 +941,14 @@ function setup(root: HTMLElement) {
 	 */
 	let prepared: ((done?: () => void) => void) | undefined;
 
-	/** 手 i を見せる。animate なら動かす（hold なら、動かす準備をして形を見せるだけにし、動かし始めは prepared に任せる） */
+	/**
+	 * 手 i を見せる。animate なら動かす（hold なら、動かす準備をして形を見せるだけにし、動かし始めは prepared に任せる）。
+	 * 準備の間の属性の書き込みは控えにため、最後にまとめて DOM に書く（lib/attr-store.ts。線の長さなどを読む前に DOM を書き換えない）
+	 */
 	function show(i: number, animate: boolean, done?: () => void, hold = false) {
+		batch(() => showNow(i, animate, done, hold));
+	}
+	function showNow(i: number, animate: boolean, done?: () => void, hold = false) {
 		stop();
 		prepared = undefined;
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
@@ -898,7 +959,8 @@ function setup(root: HTMLElement) {
 		// 前の手の終わりのボールの位置（トラップは、球が届いた所から始める。線の先はパドルの少し手前で終わるため）
 		const prevBall = (() => {
 			if (!animate || current === i) return undefined;
-			const m = frames[current]?.querySelector('.ball')?.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+			const cur = frames[current]?.querySelector('.ball');
+			const m = (cur ? getAttr(cur, 'transform') : undefined)?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 			return m ? { x: Number(m[1]), y: Number(m[2]) } : undefined;
 		})();
 		// 前の混ぜ途中で止めた残り（data-blend-ty）を消す
@@ -967,7 +1029,7 @@ function setup(root: HTMLElement) {
 			const n = Math.round(ratio * 40);
 			for (const t of traces) {
 				const pts = t.pts.slice(0, n + 1);
-				t.el?.setAttribute('d', pts.length > 1 ? 'M' + pts.map((p) => `${sideX(p.h)} ${p.y}`).join(' L') : '');
+				if (t.el) setAttr(t.el, 'd', pts.length > 1 ? 'M' + pts.map((p) => `${sideX(p.h)} ${p.y}`).join(' L') : '');
 			}
 		};
 		const moves = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="move"]')];
@@ -1041,14 +1103,16 @@ function setup(root: HTMLElement) {
 		const drawBall = (pos?: BallPos, k = 0) => {
 			const el = ballEls[k] ?? { b: ball, s: sideBall };
 			if (!pos) {
-				el.b.setAttribute('transform', 'translate(-10 -10) scale(0.55)');
-				el.s?.setAttribute('cx', '-10');
+				setAttr(el.b, 'transform', 'translate(-10 -10) scale(0.55)');
+				if (el.s) setAttr(el.s, 'cx', '-10');
 				return;
 			}
 			const r = Math.min(BALL_R_MAX, BALL_R_GROUND + pos.h * BALL_R_PER_FT);
-			el.b.setAttribute('transform', `translate(${pos.x} ${pos.y}) scale(${r})`);
-			el.s?.setAttribute('cx', `${sideX(pos.h)}`);
-			el.s?.setAttribute('cy', `${pos.y}`);
+			setAttr(el.b, 'transform', `translate(${pos.x} ${pos.y}) scale(${r})`);
+			if (el.s) {
+				setAttr(el.s, 'cx', `${sideX(pos.h)}`);
+				setAttr(el.s, 'cy', `${pos.y}`);
+			}
 		};
 		/** 球 k の打つ前（手から落とす・トラップ）の位置と、地面までの落ち方 */
 		const preOf = (k: number) => {
@@ -1082,12 +1146,12 @@ function setup(root: HTMLElement) {
 			showMarks(animate ? -1 : 1);
 			balls.forEach((_, k) => setReveal(k, animate ? 0 : 1));
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
-			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => g.setAttribute('transform', ''));
+			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => setAttr(g, 'transform', ''));
 			// 打つ動きの途中で止めたパドルと腕も元に戻す
-			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => p.removeAttribute('transform'));
+			frame.querySelectorAll<SVGElement>('.paddle, .side-paddle, .side-grip, .side-hand, .arm-set').forEach((p) => removeAttr(p, 'transform'));
 			frame.querySelectorAll<SVGElement>('.side-paddle, .side-grip, .arm, .paddle').forEach(restoreLine);
 			// 両手でパドルを持つ人の左腕の見え方（topBlender が混ぜる）も元に戻す（混ぜている途中で手を切り替えたとき）
-			frame.querySelectorAll<SVGElement>('.arm2[data-op]').forEach((a) => a.setAttribute('opacity', a.dataset.op!));
+			frame.querySelectorAll<SVGElement>('.arm2[data-op]').forEach((a) => setAttr(a, 'opacity', a.dataset.op!));
 			// グリップを見せるために手より前に動かしたパドル（data-grip-front）を、元の順（手が上）に戻す（コードレビューの指摘）
 			frame.querySelectorAll('[data-side-player]').forEach((g) => {
 				const hand = g.querySelector('.side-hand');
@@ -1095,7 +1159,7 @@ function setup(root: HTMLElement) {
 				if (hand && face && hand.compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING) face.after(hand);
 			});
 			frame.querySelectorAll<SVGLineElement>('.arm, .side-arm, .side-upperarm').forEach((a) => {
-				for (const k of ['x1', 'y1', 'x2', 'y2']) if (a.dataset[k]) a.setAttribute(k, a.dataset[k]!);
+				for (const k of ['x1', 'y1', 'x2', 'y2']) if (a.dataset[k]) setAttr(a, k, a.dataset[k]!);
 			});
 			frame.querySelectorAll('[data-side-player]').forEach((g) => syncArm(g));
 			// 決めのポーズで動かしたが、止まった形が決めのポーズでない人は、もとの止まった形に描き直す
@@ -1125,8 +1189,8 @@ function setup(root: HTMLElement) {
 		reset();
 		if (!animate) {
 			movers.forEach(({ g, sg, dx, dy }) => {
-				g?.setAttribute('transform', `translate(${dx} ${dy})`);
-				sg?.setAttribute('transform', `translate(0 ${dy})`);
+				if (g) setAttr(g, 'transform', `translate(${dx} ${dy})`);
+				if (sg) setAttr(sg, 'transform', `translate(0 ${dy})`);
 			});
 			signUp(frame, true);
 			return;
@@ -1217,7 +1281,7 @@ function setup(root: HTMLElement) {
 				trackT = now;
 				// 見えているボールだけ（ループで消している間、まだ出していない球は数えない）
 				const shown = targets.flatMap((tg) => {
-					if (tg.el.style.opacity === '0' || /translate\(-10 -10\)/.test(tg.el.getAttribute('transform') ?? '')) return [];
+					if (tg.el.style.opacity === '0' || /translate\(-10 -10\)/.test(getAttr(tg.el, 'transform') ?? '')) return [];
 					const [x, y] = translateOf(tg.el);
 					return [{ ...tg, x, y }];
 				});
@@ -1232,12 +1296,12 @@ function setup(root: HTMLElement) {
 					const w = weightOf(id, s, t);
 					const [gx, gy] = translateOf(g);
 					const [px, py] = translateOf(paddle);
-					const cx = Number(body.getAttribute('cx'));
-					const cy = Number(body.getAttribute('cy'));
-					const sx = Number(arm.getAttribute('x1'));
-					const sy = Number(arm.getAttribute('y1'));
-					const tx = Number(paddle.getAttribute('x2')) + px;
-					const ty = Number(paddle.getAttribute('y2')) + py;
+					const cx = Number(getAttr(body, 'cx'));
+					const cy = Number(getAttr(body, 'cy'));
+					const sx = Number(getAttr(arm, 'x1'));
+					const sy = Number(getAttr(arm, 'y1'));
+					const tx = Number(getAttr(paddle, 'x2')) + px;
+					const ty = Number(getAttr(paddle, 'y2')) + py;
 					const dist = (b: { x: number; y: number }) => Math.hypot(b.x - gx - cx, b.y - gy - cy);
 					const nearest = (bs: typeof shown) => bs.reduce<(typeof shown)[number] | undefined>((a, b) => (!a || dist(b) < dist(a) ? b : a), undefined);
 					// ペアの人の球は追わない決まり（1・2）は、この手で打ちも受けもしない人（bystander）で、ペアがいる人だけが使う。
@@ -1307,8 +1371,8 @@ function setup(root: HTMLElement) {
 					twoK.set(id, two);
 					const armD = g.classList.contains('bare') ? 0 : aim[1] * w * two;
 					// 変換は右から: 肩を軸に腕を回してから、体の中心を軸に上体ごと回す
-					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) set.removeAttribute('transform');
-					else set.setAttribute('transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
+					if (Math.abs(torso) < 0.01 && Math.abs(armD) < 0.01) removeAttr(set, 'transform');
+					else setAttr(set, 'transform', `rotate(${torso} ${cx} ${cy}) rotate(${armD} ${sx} ${sy})`);
 				}
 			};
 		})();
@@ -1342,6 +1406,8 @@ function setup(root: HTMLElement) {
 					return { g, id: g.dataset.sidePlayer ?? '', depth, figAt };
 				})
 			: [];
+		// 止まった形に戻す・打つ動き・ホームポジション・切り替わりの混ぜは、どれも属性の控え（lib/attr-store.ts）の上で描く。
+		// DOM に書くのはコマの終わりに1回、前のコマと違う値だけ（requestFrame）
 		const restoreSide = () => homes.forEach((h) => restoreBase(h.g));
 		const homeOf = (id: string) => homes.find((h) => h.id === id);
 		const homeMix = (s: number, t: number) => {
@@ -1378,10 +1444,6 @@ function setup(root: HTMLElement) {
 		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでの長いほう（tick が手を終える時刻）
 		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0);
 		const fill = fills[i];
-		/** 人の transform を、値が変わるときだけ書く（着いた人は、球が飛び終わるまで毎こま同じ値になる。2026-12-03） */
-		const setIf = (el: Element, v: string) => {
-			if (el.getAttribute('transform') !== v) el.setAttribute('transform', v);
-		};
 		let t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
@@ -1464,12 +1526,12 @@ function setup(root: HTMLElement) {
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
 				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
 				const [mx, my] = along ? along(tm) : [dx * em, dy * em];
-				if (g) setIf(g, `translate(${mx} ${my})`);
+				if (g) setAttr(g, 'transform', `translate(${mx} ${my})`);
 				// 手の切り替わりで形を混ぜている間は、前の手で動いた分の残り（data-blend-ty。lib/side-blend.ts）も足す。
 				// 混ぜる側も同じ式で書けるように、動いた量を data-move-ty に残す
 				if (sg) {
 					if (sg.dataset.moveTy !== String(my)) sg.dataset.moveTy = String(my);
-					setIf(sg, `translate(0 ${my + Number(sg.dataset.blendTy ?? 0)})`);
+					setAttr(sg, 'transform', `translate(0 ${my + Number(sg.dataset.blendTy ?? 0)})`);
 				}
 				// 走る人: 走り出すこまでは、ホームポジションを重ねた形を先に描いてから走る形へ移す（runnerRig がその形を覚えて、そこから混ぜる）
 				const id = sg?.dataset.sidePlayer ?? '';
@@ -1503,7 +1565,7 @@ function setup(root: HTMLElement) {
 		};
 		if (!hold) raf = nextFrame(tick);
 		else
-			prepared = (d) => {
+			prepared = (d) => batch(() => {
 				// 準備したときと同じに、今から動かし始める（上から見た人の向きを追う速さの上限も、今から数える）
 				prepared = undefined;
 				done = d;
@@ -1514,7 +1576,7 @@ function setup(root: HTMLElement) {
 				t0 = performance.now();
 				trackT = t0;
 				raf = nextFrame(tick);
-			};
+			});
 		// 横から見た人: 切り替えた瞬間から、ホームポジションを重ねた形で見せる（前の手の終わりの形とつなぐ前に重ねる）
 		homeMix(-Infinity, 0);
 		// 横から見た人: 前の手の終わりの形から、この手の形へ BLEND_MS でつなぐ（打つ動きのあとに混ぜるので、tick より後に呼ぶ）
@@ -1551,7 +1613,7 @@ function setup(root: HTMLElement) {
 
 	/** 要素の translate(x y) を読む */
 	const translateOf = (el: Element | null): [number, number] => {
-		const m = el?.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+		const m = (el ? getAttr(el, 'transform') : undefined)?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 		return m ? [Number(m[1]), Number(m[2])] : [0, 0];
 	};
 	/** 最初の手で、最初のボールが出る位置（手から弾ませる球なら弾む位置）。ループのつながりを見るのに使う */
@@ -1570,6 +1632,9 @@ function setup(root: HTMLElement) {
 	 * 最後の手 i から最初の手へ戻る: 人を最初の立ち位置まで動かし、ボールが最初の手の始まりとつながらなければ消す
 	 */
 	function rewind(i: number, done: () => void) {
+		batch(() => rewindNow(i, done));
+	}
+	function rewindNow(i: number, done: () => void) {
 		const frame = frames[i];
 		const first = frames[0];
 		const moves: { g: Element; from: [number, number]; to: [number, number] }[] = [];
@@ -1579,8 +1644,8 @@ function setup(root: HTMLElement) {
 			const body0 = first.querySelector(`[data-player-id="${id}"] circle.body`);
 			if (!body || !body0) return;
 			const to: [number, number] = [
-				Number(body0.getAttribute('cx')) - Number(body.getAttribute('cx')),
-				Number(body0.getAttribute('cy')) - Number(body.getAttribute('cy')),
+				Number(getAttr(body0, 'cx')) - Number(getAttr(body, 'cx')),
+				Number(getAttr(body0, 'cy')) - Number(getAttr(body, 'cy')),
 			];
 			moves.push({ g, from: translateOf(g), to });
 			const sg = frame.querySelector(`[data-side-player="${id}"]`);
@@ -1617,7 +1682,7 @@ function setup(root: HTMLElement) {
 		const tick = (now: number) => {
 			const t = Math.min(1, (now - t0) / REWIND_MS);
 			const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-			for (const m of moves) m.g.setAttribute('transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * e} ${m.from[1] + (m.to[1] - m.from[1]) * e})`);
+			for (const m of moves) setAttr(m.g, 'transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * e} ${m.from[1] + (m.to[1] - m.from[1]) * e})`);
 			if (fade) balls.forEach((b) => (b.style.opacity = String(Math.max(0, 1 - (now - t0) / BALL_FADE_MS))));
 			holds0.forEach((r) => r.apply(r.follow, REST, e));
 			// 最後の手で打った人は、もう最初の手の止まった形にいる（hitterRig の mode 'home'）ので、そこから振りかぶる（REST は次の形の止まった形）

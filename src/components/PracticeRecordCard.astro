@@ -1,29 +1,36 @@
 ---
 /**
- * 練習の記録の1回分のカード。練習の記録のページ（/history/）の一覧の1行（li）。データは src/lib/practice-records.ts で作る。
+ * 練習の記録の1回分のカード。練習の記録のページ（/history/）と月ごとのページ（/history/YYYY-MM/）の一覧の1行（li）。データは src/lib/practice-records.ts で作る。
  * トップページには「練習の記録」の区画を置かない（大抵の人には関係がないため。書き手の指摘 2026-12-03）。前はトップでも一番新しい1回分をこの部品で出していた。
  *
  * - 開催日（曜日つき）・練習の長さ・面数と人数の目安・閉じた練習メニューの一覧（練習メニューのページと同じ見出し・ドリル名・分。行は開かず、図は読み込まない）を出し、
  *   「このメニューを開く」で練習メニューのページ（/?v=1&…。行をタップすると図が開く）へ行く。
  * - 見た目はトップページ（index.astro）に合わせる: 深い緑・生成り・ライム、角の丸いカード。
  * - 開催日は h2、メニューの見出しはその1つ下の h3 にする。
+ * - li に回の id（record.key）を付ける。/history/#<id> で開くと、その回までスクロールする（ヘッダーに隠れない余白は Starlight の scroll-padding-top が取る）。
+ * - 「今日」「予定」の印（.when）は、ページの台本（practice-records.ts の historyScript）が見た人の今日から付ける。HTML では隠しておく。
+ * - 見出しの横の「#」で、その回のリンク（/history/#<id>）をコピーする。/history/ の範囲の外になった回も、そのリンクから月のページへ移るので、
+ *   どのページで押しても /history/#<id> を渡す。JS が動かないときは、ふつうのリンクとしてその回へ移る。
  */
 import type { PracticeRecord } from '../lib/practice-records';
 
 interface Props {
 	record: PracticeRecord;
-	/** ページの中の印（/history/#<key>） */
-	id?: string;
 }
 
-const { record: s, id } = Astro.props;
+const { record: s } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
-<li class="session not-content" id={id}>
+<li class="session not-content" id={s.key} data-date={s.date}>
 	<div class="head">
 		<h2 class="date">
 			<time datetime={s.date}>{s.dateLabel}</time>
 			{s.part && <span class="part">{s.part}</span>}
+			{s.level && <span class="part">{s.level}</span>}
+			<span class="part when" hidden></span>
+			<a class="copy" href={`${base}/history/#${s.key}`} aria-label={`${s.dateLabel}${s.part ?? ''}${s.level ?? ''}の回のリンクをコピー`} title="この回のリンクをコピー">#</a>
+			<span class="copied" role="status" aria-live="polite"></span>
 		</h2>
 		<p class="meta">
 			{s.meta.map((m) => (
@@ -62,6 +69,25 @@ const { record: s, id } = Astro.props;
 	</a>
 </li>
 
+<script>
+	// 見出しの横の「#」: その回のリンク（/history/#<id>）を、ページの場所を付けてコピーする。コピーできないときは、ふつうのリンクとして移る
+	document.addEventListener('click', async (e) => {
+		const a = (e.target as Element).closest?.('.session .copy');
+		if (!(a instanceof HTMLAnchorElement) || !navigator.clipboard) return;
+		e.preventDefault();
+		const status = a.parentElement?.querySelector('.copied');
+		try {
+			await navigator.clipboard.writeText(a.href);
+		} catch {
+			location.href = a.href;
+			return;
+		}
+		if (!status) return;
+		status.textContent = 'コピーしました';
+		setTimeout(() => (status.textContent = ''), 2000);
+	});
+</script>
+
 <style>
 	/* 配色はトップページ（index.astro）と共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム。どのページに置いても同じ色になるよう、ここで決める */
 	/* カードはトップの「運営しているサークル」のカードと同じ色と角: ライトは生成り、ダークは緑 */
@@ -76,7 +102,9 @@ const { record: s, id } = Astro.props;
 		border-radius: 1.1rem;
 		background: var(--brand-paper);
 		color: var(--brand-ink);
-		scroll-margin-top: 5rem;
+		/* # で開いたときにヘッダーに隠れないための余白は、Starlight が html の scroll-padding-top（ヘッダーの高さ + 1.5rem）で取っている。
+		   ここでも足すと二重になり、カードの上が大きく空くので 0 にする */
+		scroll-margin-top: 0;
 	}
 	:global(:root[data-theme='dark']) .session {
 		background: var(--brand-tile);
@@ -119,6 +147,51 @@ const { record: s, id } = Astro.props;
 	:global(:root[data-theme='dark']) .part {
 		background: var(--brand-lime);
 		color: var(--brand-ink);
+	}
+	/* 「今日」「予定」は「後半」と同じ形の札。今日はライムで目立たせ、予定は枠だけにして、前半・後半と見分ける */
+	.when[hidden] {
+		display: none;
+	}
+	.when.is-today,
+	:global(:root[data-theme='dark']) .when.is-today {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.when.is-planned,
+	:global(:root[data-theme='dark']) .when.is-planned {
+		background: transparent;
+		color: inherit;
+		box-shadow: inset 0 0 0 1.5px currentColor;
+	}
+	/* その回のリンクをコピーする「#」。小さく薄くし、触れたときとキーボードで選んだときに濃くする。指で押せるよう、押せる所は広めにとる */
+	.copy {
+		display: inline-grid;
+		place-items: center;
+		min-width: 2rem;
+		min-height: 2rem;
+		margin-left: -0.25rem;
+		border-radius: 0.5rem;
+		font-size: var(--sl-text-base);
+		font-weight: 700;
+		color: inherit;
+		opacity: 0.45;
+		text-decoration: none;
+	}
+	.copy:hover,
+	.copy:focus-visible {
+		opacity: 1;
+		background: rgba(18, 53, 33, 0.1);
+	}
+	:global(:root[data-theme='dark']) .copy:hover,
+	:global(:root[data-theme='dark']) .copy:focus-visible {
+		background: rgba(244, 241, 230, 0.14);
+	}
+	.copied {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+	}
+	.copied:empty {
+		display: none;
 	}
 	.meta {
 		display: flex;

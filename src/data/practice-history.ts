@@ -1,5 +1,5 @@
 /**
- * 練習の記録（/history/。src/pages/history.astro）のデータ。練馬ピックルの練習会で、書き手が事前に送った練習メニューを、
+ * 練習の記録（/history/ と月ごとの /history/YYYY-MM/。src/pages/history/）のデータ。練馬ピックルの練習会で、書き手が事前に送った練習メニューを、
  * サイトのドリルに置き換えたもの（書き手が決めた 2026-12-03）。
  *
  * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数の目安・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
@@ -13,6 +13,12 @@
  * - メニューの total は練習の長さ（hours × 60）。ページで付ける（ここには書かない）。
  *
  * 並びは新しい順。同じ日に2回あるときは、後半を上に置く。ビルドのときに validateHistory で確かめる。
+ *
+ * 回の id（ページの中のリンク /history/#<id>。書き手が決めた 2026-12-03）は、ここには書かず sessionIds で作る:
+ * - 日付だけ（2026-12-10）。同じ日の2回目から -2・-3 を足す（その日の何回目かは、part の違う回を古い順に数える）。
+ * - レベルで分けた回は、level.id を後ろに足す（2026-12-10-mid、2回目なら 2026-12-10-2-adv）。同じ時間帯にレベルで分けた回は、同じ part にして level だけ変える。
+ * - 一度配った id は変えない（共有されたリンクが切れるため）。回は古い順に足していくので、あとから同じ日の前の回を足すことはない。足すときは、前からある回の id が変わらないかを確かめる。
+ * - id が重なったらビルドを止める。
  */
 import { parseMenu, menuToQuery, totalMinutes, type Menu, type MenuItem } from '../lib/menu';
 
@@ -21,6 +27,8 @@ export interface PracticeSession {
 	date: string;
 	/** 同じ日に2回あるときだけ、前半か後半か（時刻は書かない） */
 	part?: '前半' | '後半';
+	/** レベルで分けた回だけ。id は回の id の後ろに足す印（英小文字。例: mid・adv）、label はページに出す名前（例: 中級） */
+	level?: { id: string; label: string };
 	/** 練習の長さ（時間） */
 	hours: number;
 	/** 面数。分からないときは null（ページに出さない） */
@@ -431,8 +439,22 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 /** 1回分のメニュー（total に練習の長さを入れたもの） */
 export const sessionMenu = (s: PracticeSession): Menu => ({ ...s.menu, total: s.hours * 60 });
 
-/** カードの id とページ内のリンク（例: 2026-11-21-2。後半は -2） */
-export const sessionKey = (s: PracticeSession) => `${s.date}${s.part === '後半' ? '-2' : ''}`;
+/** 同じ日の中の順（前半・part なしが先、後半があと） */
+const PART_ORDER = { 前半: 0, 後半: 1 } as const;
+const partRank = (s: PracticeSession) => (s.part ? PART_ORDER[s.part] : 0);
+
+/**
+ * 回の id（カードの id とページの中のリンク /history/#<id>）を、並びと同じ順に返す。決まりはファイルの先頭。
+ * 例: 2026-11-21（前半）、2026-11-21-2（後半）、2026-12-10-mid、2026-12-10-2-adv
+ */
+export function sessionIds(sessions: PracticeSession[]): string[] {
+	return sessions.map((s) => {
+		// その日の時間帯（part の違い）を古い順に並べ、何番目かを数える
+		const slots = [...new Set(sessions.filter((o) => o.date === s.date).map(partRank))].sort((a, b) => a - b);
+		const nth = slots.indexOf(partRank(s)) + 1;
+		return [s.date, nth > 1 ? String(nth) : '', s.level?.id ?? ''].filter(Boolean).join('-');
+	});
+}
 
 /** ドリルの ID → 派生形の一覧（派生形のないドリルは空）。default は図で描いている派生形 */
 export type DrillVariants = Map<string, { key: string; default?: boolean }[]>;
@@ -442,19 +464,23 @@ export type DrillVariants = Map<string, { key: string; default?: boolean }[]>;
  * - 全部の回のメニューが、URL にして parseMenu で読み直したときに同じ中身になる
  * - ドリルの ID と派生形が実在する（図で描いている派生形は書かない）
  * - メニューの合計が練習の長さを超えない
- * - 新しい順に並んでいて、同じ回が重ならない
+ * - 新しい順に並んでいて、回の id が重ならない
  */
 export function validateHistory(sessions: PracticeSession[], drills: DrillVariants): void {
 	const errors: string[] = [];
 	const keys = new Set<string>();
+	const ids = sessionIds(sessions);
 	sessions.forEach((s, i) => {
-		const key = sessionKey(s);
+		const key = ids[i];
 		const where = `練習の記録 ${key}`;
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date) || Number.isNaN(Date.parse(s.date))) errors.push(`${where}: 開催日の形が違う`);
-		if (keys.has(key)) errors.push(`${where}: 同じ回が2つある（同じ日に2回なら part を付ける）`);
+		if (s.level && (!/^[a-z][a-z0-9]*$/.test(s.level.id) || !s.level.label)) errors.push(`${where}: level の id は英小文字で始まる英数字、label は空にしない`);
+		if (keys.has(key)) errors.push(`${where}: 同じ id の回が2つある（同じ日に2回なら part を、レベルで分けたなら level を付ける）`);
 		keys.add(key);
 		const prev = sessions[i - 1];
-		if (prev && (prev.date < s.date || (prev.date === s.date && !(prev.part === '後半' && s.part === '前半')))) errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
+		// 同じ日は後半を上に。同じ時間帯にレベルで分けた回は、どちらも level を付けて並べる
+		if (prev && (prev.date < s.date || (prev.date === s.date && !(partRank(prev) > partRank(s) || (partRank(prev) === partRank(s) && prev.level && s.level)))))
+			errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
 		if (!(s.hours > 0)) errors.push(`${where}: 練習の長さがない`);
 		const menu = sessionMenu(s);
 		const back = parseMenu(`?${menuToQuery(menu)}`);

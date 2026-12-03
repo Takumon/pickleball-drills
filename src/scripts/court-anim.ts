@@ -891,10 +891,32 @@ function staticFigureOf(g: SVGGElement): SideFigure {
 	return f;
 }
 
+/** 範囲だけを再生する図で、終わりの手のあとに止めて見せる最短の時間（その手の印を見せる時間が長ければ、そちら。pauseBefore） */
+const RANGE_END_MS = 400;
+/**
+ * 図の手のうち、決めた範囲だけを1回再生する図（トップページの帯。書き手と決めた 2026-12-03。src/config/hero.ts・HeroCarousel.astro）。
+ * 図を含む要素の data-anim-range="開始の手-終わりの手"（1から数える）で決める。書いていない図（ドリルのページ・練習メニュー）は、今までどおり全部の手を繰り返す。
+ * - 動かす前は、開始の手の始まりの形で見せる（前の手からつながない。人と球は、その手の始まりの位置から動き出す）。
+ * - 終わりの手が終わったら、その手の印を見せきるまで止めてから court-anim:rangeend を知らせ、終わりの形のまま止まる（最初の手へは戻らない）。
+ * - court-anim:restart を受けたら、開始の手の始まりの形から、もう一度範囲を再生する。
+ * - 「視差効果を減らす」設定では、終わりの手の止まった図（その手の印まで描いた形）を見せる。
+ * 戻り値は 0 から数えた手の番号。範囲が図の手の数を超えるときは、図の中に収める
+ */
+function rangeOf(root: HTMLElement, n: number): { from: number; to: number } | undefined {
+	const holder = root.closest('[data-anim-range]');
+	const m = (holder ? getAttr(holder, 'data-anim-range') : null)?.match(/^(\d+)-(\d+)$/);
+	if (!m || n === 0) return undefined;
+	const from = Math.min(n - 1, Math.max(0, Number(m[1]) - 1));
+	return { from, to: Math.min(n - 1, Math.max(from, Number(m[2]) - 1)) };
+}
+
 function setup(root: HTMLElement) {
 	// 書き出しで前のコマと同じ要素を印にしたもの（lib/frame-pack.ts）を、元の要素の写しに戻す。コマを読むどの処理よりも先に行う
 	unpackScope(root);
 	const frames = [...root.querySelectorAll<SVGSVGElement>('svg.frame')];
+	// 範囲だけを再生する図（トップページの帯）。ほかの図では undefined で、最初の手（home = 0）から全部の手を繰り返す
+	const range = rangeOf(root, frames.length);
+	const home = range?.from ?? 0;
 	// ワンバウンドさせるために下がる人のすばやい1歩（Court.astro の quickStep）: 「手の番号:線の番号（data-i）」の組
 	const quickMoves = new Set((root.dataset.quickMoves ?? '').split(',').filter(Boolean));
 	// 横から見た人の止まった形を、動かす前に覚えておく（ホームポジションを毎コマこの形の上に重ねる）
@@ -917,7 +939,7 @@ function setup(root: HTMLElement) {
 		marker.style.setProperty('--pos', String((v + scoreTo) / (scoreTo * 2)));
 	};
 	const scoreOf = (f: SVGSVGElement, k: 'scoreBefore' | 'scoreAfter') => (f.dataset[k] !== undefined ? Number(f.dataset[k]) : undefined);
-	let current = 0;
+	let current = home;
 	// 「視差効果を減らす」設定のときは自動再生せず、コマのバーで1手ずつ切り替えて静止した図を見せる
 	const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// 動かしてよいか。見る人が止める操作はない（書き手と決めた 2026-11-30: 止める必要はない）。
@@ -1800,6 +1822,15 @@ function setup(root: HTMLElement) {
 		const start = prepared && i === current ? prepared : (cb: () => void) => show(i, true, cb);
 		start(() => {
 			if (!playing) return;
+			// 範囲だけを再生する図（rangeOf）: 終わりの手の印を見せきったら知らせて、そのまま止める
+			if (range && i >= range.to) {
+				timer = window.setTimeout(() => {
+					if (!playing) return;
+					playing = false;
+					root.dispatchEvent(new Event('court-anim:rangeend'));
+				}, Math.max(RANGE_END_MS, pauseBefore(i + 1)));
+				return;
+			}
 			const last = i === frames.length - 1;
 			if (!last) {
 				const pause = pauseBefore(i + 1);
@@ -1968,6 +1999,17 @@ function setup(root: HTMLElement) {
 	root.addEventListener('court-anim:restart', () => {
 		if (reduce) return;
 		playing = true;
+		// 範囲だけを再生する図（rangeOf）: 開始の手へ、前の手からつながずに移る（その手の始まりの形を見せる）。
+		// 開始の手を準備したまま待っているなら、そのまま使う。見えていないときは準備して待つ（見える所に入ったら io が動かす）
+		if (range) {
+			if (!(prepared && current === home)) {
+				stop();
+				current = home;
+				show(home, true, undefined, true);
+			}
+			if (visible) playFrom(home);
+			return;
+		}
 		if (visible) playFrom(0);
 		// 見えていないときは、最初の手を準備して待つ（見える所に入ったら playFrom がそこから動かす）。
 		// 最初の手を準備したまま待っているなら、そのままでよい（図を用意した直後に、選んだ派生形の図へ送られる合図など）。
@@ -1997,11 +2039,12 @@ function setup(root: HTMLElement) {
 	});
 	io.observe(root);
 	if (reduce) {
-		show(0, false);
+		// 範囲だけを再生する図は、終わりの手（見どころ）の止まった図を見せる
+		show(range ? range.to : 0, false);
 	} else {
-		// 動かす前は、最初の手の始まりの形で見せる（終わりの形から始めると、再生が始まる瞬間に人やボールが跳ぶため）。
+		// 動かす前は、最初の手（範囲だけを再生する図は開始の手）の始まりの形で見せる（終わりの形から始めると、再生が始まる瞬間に人やボールが跳ぶため）。
 		// 見える所に入ったら、この準備のまま動かし始める（playFrom）
-		show(0, true, undefined, true);
+		show(home, true, undefined, true);
 	}
 }
 

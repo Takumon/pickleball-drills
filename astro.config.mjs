@@ -137,7 +137,7 @@ export default defineConfig({
 				{ label: '大原則', slug: 'principles' },
 				{ label: '用語集', slug: 'glossary' },
 				// 練習の記録も、図の見方・大原則・用語集と同じく、ほとんどの人には関係がないので、カテゴリのあと・一番下に置く（書き手の指摘 2026-12-03。前は「ドリル一覧」のすぐ下）。
-				// src/pages/history.astro は docs のコレクションではないので link で書く。Starlight が base（/pickleball-drills）を付ける
+				// src/pages/history/index.astro は docs のコレクションではないので link で書く。Starlight が base（/pickleball-drills）を付ける
 				{ label: '練習の記録', link: '/history/' },
 			],
 		}),

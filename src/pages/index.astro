@@ -31,8 +31,8 @@ const MENU_MODE_SCRIPT = `if ([...new URLSearchParams(location.search).keys()].s
 
 const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs.map((e) => e.data.drill!);
-// 帯の動く図のカルーセルに並べるドリル（HERO_IDS）と並べる順のねらいは、pages/fragments/hero/_slides.ts。
-// 2枚目からの図はあとから読み込む断片（/fragments/hero/<id>/）でも使うので、そちらに置いた
+// 帯の動く図に流すドリル・見せる手の範囲と、その決まりは src/config/hero.ts（HERO_STORIES）。
+// ドリルのデータを読むのは pages/fragments/hero/_slides.ts（2枚目からの図をあとから読み込む断片（/fragments/hero/<id>/）でも使う）
 const slides = await heroSlides();
 // カテゴリのタイル: メインカテゴリのドリルだけを数える（サブカテゴリまで含めると、かさ増しに見えるため。書き手の指摘 2026-11-30。
 // ドリル一覧の見出しの数と同じ）。タイルは、サブカテゴリで入るドリルしかないカテゴリも「0本」で出す（今は開発中で、そのうち足すため。書き手と決めた）。
@@ -59,10 +59,15 @@ const tiles = categories
 	</script>
 	<div id="top-page">
 		{/* デザイン: 深い緑の帯（練馬ピックルのロゴの緑。共有の画像と同じ配色）に、大きな見出しと動く図を載せる */}
+		{/*
+		  帯の中身（見出し・今の図の題名・動く図）の組み方は HeroCarousel.astro。見出しは部品の中の左（スマホの幅では上）に入る。
+		  帯の見た目（色・角・影・余白）は、下の「練習メニューを組んで…」の帯（MenuShowcase.astro）にそろえる（書き手と決めた 2026-12-03）
+		*/}
 		<section class="hero">
-			{/* 見出しは1行だけ。図を見れば分かることを先に文で書かない（書き手と決めた） */}
-			<p class="tagline">動く図でわかる<br class="br" />練習方法</p>
-			<HeroCarousel slides={slides} />
+			<HeroCarousel slides={slides}>
+				{/* 見出しは1行だけ。図を見れば分かることを先に文で書かない（書き手と決めた） */}
+				<p class="tagline">動く図でわかる<br class="br" />練習方法</p>
+			</HeroCarousel>
 		</section>
 
 		<section class="block">
@@ -917,9 +922,14 @@ const tiles = categories
 	:global(html.menu-mode main) .builder-link {
 		display: none;
 	}
+	/*
+	 * 一番上の帯。見た目は「練習メニューを組んで…」の帯（MenuShowcase.astro の .showcase）にそろえる: 同じ深い緑のグラデーション・角・影・余白・見出しの大きさ
+	 * （書き手と決めた 2026-12-03）。中身の幅も、ほかの区画と同じ #top-page の幅（64rem）にする。
+	 * 前は図を3枚並べるために帯だけを 90rem まで広げていて、ほかの区画と幅がそろわず、統一感がなかった（書き手の指摘 2026-12-03）
+	 */
 	.hero {
 		margin: 0.5rem 0 0;
-		padding: 1.5rem 1rem 1rem;
+		padding: 1.75rem 1rem 2rem;
 		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
@@ -936,43 +946,27 @@ const tiles = categories
 		color: var(--brand-paper);
 	}
 	/*
-	 * スマホでは、帯を画面の左右の端まで広げて角丸をなくし、図の内側の枠も外す。
-	 * 枠が重なって線が増え、図に使える横幅が減っていたため（書き手の指摘）。枠は帯の色の境目とコートの線だけにする
+	 * スマホでは、帯を画面の左右の端まで広げて角丸をなくす（MenuShowcase の帯と同じ）。
+	 * 枠が重なって線が増え、図に使える横幅が減っていたため（書き手の指摘）
 	 */
 	@media (max-width: 49.99rem) {
 		.hero {
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
-			padding: 1.25rem 0.75rem 0.75rem;
+			padding: 1.75rem 1rem 2.25rem;
 			border-radius: 0;
 			box-shadow: none;
 		}
 		.hero .tagline {
 			padding-inline: 0.25rem;
 		}
-		/* 動く図のカルーセル（HeroCarousel.astro）。カードの並びは、部品の中で帯の左右の端まで広げる */
-		.hero :global(.carousel) {
-			margin-top: 1rem;
-		}
 	}
-	/*
-	 * 広い画面では、見出しを上に1行で置き、その下に動く図のカルーセルを帯の幅いっぱいに並べる（スマホと同じ縦の並び）。
-	 * 前は見出しを左、図を右に並べていたが、図が右半分に収まり、図が何枚もあることが伝わりにくかった（書き手の指摘 2026-11-30）。
-	 * とても広い画面では、図を3枚並べられるよう、帯だけを下の中身より広げる（画面の左右に 2rem ずつ残し、90rem まで）
-	 */
+	/* パソコンの幅では、左に見出しと今の図の題名、右に図（HeroCarousel.astro。MenuShowcase の帯と同じ組み方と余白） */
 	@media (min-width: 50rem) {
 		.hero {
-			--hero-w: max(100%, min(90rem, 100vw - 4rem));
-			margin-inline: calc((100% - var(--hero-w)) / 2);
-			padding: 2.5rem 2.5rem 1.5rem;
+			padding: 2.5rem 2.5rem 2.5rem 3rem;
 		}
 		.hero .tagline {
 			font-size: clamp(2.4rem, 4.2vw, 3.4rem);
-		}
-		.hero .br {
-			display: none;
-		}
-		.hero :global(.carousel) {
-			margin: 1.75rem 0 0;
 		}
 	}
 	.block {

@@ -8,16 +8,24 @@
  * - 区画はトップの帯（index.astro の .hero）と同じ深い緑の帯にし、大きな見出しと、スマホの枠に入れた本物の練習メニューの画面を並べる。
  *   帯の中はスマホでは縦（文 → スマホの見本）、パソコン（50rem 以上。帯と同じ区切り）では横（文が左、スマホの見本が右）に並べる。
  * - スマホの見本の中身は、練習メニューの画面（index.astro の menu-mode）と同じ見た目を、幅 360px の画面として作り、縮めて入れる。
- *   並びは「見本のメニューを開く」の行き先（SAMPLE_MENU）と同じ。行が順に開き（練習メニューの開閉と同じ 300ms の動き）、開いた行では本物のコート図が動く。
- *   見本は飾りなので、押しても反応しない（inert・pointer-events: none）。読み上げには短い説明だけを渡す（role="img" の aria-label）。
+ *   並びは「見本のメニューを開く」の行き先（SAMPLE_MENU）と同じ。見本は飾りなので、押しても反応しない（inert・pointer-events: none）。読み上げには短い説明だけを渡す（role="img" の aria-label）。
  * - スマホの枠は CSS で描く。画像ファイルや、実在の機種の形・ロゴは使わない。
+ *
+ * 動きの決まり（書き手の指摘 2026-12-03）:
+ * - 1周は「全部閉じた一覧を見せる → 1行を開いて図が動く → 閉じて一覧に戻る → 次の行を開く → ……」。
+ *   閉じた一覧（ヘッダー・「練習メニュー」・合計・見出しと行・休憩）を、区画が見えた最初と、行と行の間に必ず見せる。
+ *   なぜ: 前は区画が近づくとすぐ1行目を開き、開いた行を上へ送っていたので、見る人の目に入るのは開いたドリルの中身ばかりで、
+ *   練習メニューなのか、ドリルが1つ表示されているだけなのかが分からなかった。最初に一覧を見せて、練習メニューだと一目で分かるようにする。
+ * - 閉じた一覧は、スマホの枠の中にほぼ全部収まる大きさにする（中の画面の高さ --vh で決める）。
+ * - 行の開閉は練習メニューの開閉と同じ 300ms の動きで、開く前に行の上に波紋を出す。開いた行は画面の上へ送り、本物のコート図が動く。閉じるときは一覧の先頭へ戻す。
  *
  * 重さの決まり（docs/decisions.md 2026-12-03「トップページに図を足すときは、最初に見える1枚のほかは HTML に入れず、あとから読み込む」）:
  * - トップページの HTML には図を書き出さない。図は、練習メニューが使う断片（/fragments/<id>/。pages/fragments/[id].astro）を、
  *   この区画が画面に近づいてから読み込む（IntersectionObserver）。見張りを始めるのも、ページを読み込み終えて手が空いてから（帯の1枚目の図の邪魔をしない）。
- * - 最初の行の図を読み込んで準備したら、その行を開く。ほかの行の図は、手が空いたときに1行ずつ読み込み、閉じたまま準備して止めておく。
- * - 区画が画面の外に出たら、図は court-anim.ts の決まり（見えていない図は止める）で止まり、行を開き直すのも止める。
- * - 動きを減らす設定では、最初の行を開いたまま、行を自動で開き直さない（図も court-anim.ts の決まりで動かない）。
+ * - 図は、最初の行から順に、手が空いたときに1行ずつ読み込み、閉じたまま準備して止めておく。一覧を見せ終えても次の行の図がまだなら、一覧のまま待つ。
+ * - データセーバーの端末では、最初の行の図だけを読み込み、その行だけを開いては閉じる。
+ * - 区画が画面の外に出たら、図は court-anim.ts の決まり（見えていない図は止める）で止まり、行を開いたり閉じたりするのも止める。
+ * - 動きを減らす設定では、閉じた一覧を見せたまま止める（行を開かないので、図の断片も読まない）。
  * - 練習メニューの表示（html.menu-mode）では、この区画は隠れているので何も読み込まない。
  */
 import { getCollection } from 'astro:content';
@@ -170,18 +178,23 @@ const navOf = (it: DrillItem) => {
 	import { showVariant } from '../scripts/variant-now';
 
 	/*
-	 * スマホの見本を動かす（上のコメントの「重さの決まり」）。
+	 * スマホの見本を動かす（上のコメントの「動きの決まり」と「重さの決まり」）。
+	 * - 1周の流れ: 閉じた一覧を LIST_FIRST_MS 見せる → 1行を開いて図を見せる → 閉じて一覧に戻り LIST_GAP_MS 見せる → 次の行を開く → ……
+	 *   → 最後の行を閉じたら、また一覧を LIST_FIRST_MS 見せて最初の行から。
 	 * - 行の開閉は、練習メニューの開閉（index.astro の transition）と同じ 300ms・同じ速さの付け方（sin の形）にする。
-	 *   開く行は、練習メニューの「次のメニューへ」と同じく画面の上へ送る（ページ全体を上へずらす）。最初の行へ戻るときは、ページの一番上に戻す。
+	 *   開く行は、練習メニューの「次のメニューへ」と同じく画面の上へ送る（ページ全体を上へずらす）。閉じるときは、ページの一番上（一覧の先頭）に戻す。
 	 * - 開く前に、行を指で押したような丸い波紋を一瞬出す（読む人に「行を押すと開く」と伝える）。
-	 * - 次の行へ移るのは、開いた行の図が1周したとき（court-anim:loopend）か、MAX_MS たったとき。ただし MIN_MS はその行を見せる。
-	 *   区画が画面に見えていないあいだと、タブが裏にあるあいだは時間を数えない。
+	 * - 開いた行を閉じるのは、その行の図が1周したとき（court-anim:loopend）か、MAX_MS たったとき。ただし MIN_MS はその行を見せる。
+	 *   区画が画面に見えていないあいだと、タブが裏にあるあいだは時間を数えない（一覧を見せている時間も同じ）。
 	 * - 高さや位置は offsetHeight・offsetTop で読む（見本は transform で縮めているので、getBoundingClientRect では縮んだ大きさになる）
 	 */
 	const ANIM_MS = 300;
 	const TAP_MS = 220;
 	const MIN_MS = 4500;
 	const MAX_MS = 10000;
+	/** 閉じた一覧を見せる時間。区画が見えた最初と、最後の行を閉じたあと（1周の始め）は長め、行と行の間は短め */
+	const LIST_FIRST_MS = 2500;
+	const LIST_GAP_MS = 1500;
 	/** 開く行を画面の上から何 px（見本の中の、縮める前の px）の所へ送るか。上の小さな丸（カメラ）に重ならず、前の行の端が少し見える所 */
 	const TOP_PAD = 44;
 
@@ -258,44 +271,45 @@ const navOf = (it: DrillItem) => {
 
 		/** 開いた行を画面の上へ送るときの、ページのずらし量 */
 		let offset = 0;
-		/** from の行を閉じ、to の行を開く。ページのずらし量も同じ時間で動かす */
+		/**
+		 * from の行を閉じ、to の行を開く（-1 は「どの行も開いていない」= 閉じた一覧）。ページのずらし量も同じ時間で動かす。
+		 * 閉じて一覧に戻るとき（to が -1）は、ページの一番上（一覧の先頭）へ戻す
+		 */
 		function swap(from: number, to: number): Promise<void> {
 			const fromH = from >= 0 ? panels[from].offsetHeight : 0;
-			const toFrom = panels[to].offsetHeight;
-			const toH = inners[to].offsetHeight;
-			const hint = from < 0 ? root.querySelector<HTMLElement>('[data-sc-hint]') : null;
+			const toFrom = to >= 0 ? panels[to].offsetHeight : 0;
+			const toH = to >= 0 ? inners[to].offsetHeight : 0;
+			// 最初の行の下の案内は、はじめて行を開くときに消す（練習メニューと同じく、そのページでは二度と出さない）
+			const hint = to >= 0 ? root.querySelector<HTMLElement>('[data-sc-hint]:not(.leaving)') : null;
 			const hintH = hint?.offsetHeight ?? 0;
-			// 開き終えたときの、開く行の位置（上で閉じる行の中身と案内の分だけ上がる）。最初の行はページの一番上を見せる
-			const rowTop = rows[to].offsetTop - (from >= 0 && from < to ? fromH : 0);
+			// 開き終えたときの、開く行の位置（上で閉じる行の中身と案内の分だけ上がる）。最初の行と一覧はページの一番上を見せる
+			const rowTop = to >= 0 ? rows[to].offsetTop - (from >= 0 && from < to ? fromH : 0) : 0;
 			const pageH = page.offsetHeight - fromH - hintH + toH - toFrom;
-			const goal = to === 0 ? 0 : Math.max(0, Math.min(rowTop - TOP_PAD, pageH - screen.offsetHeight));
+			const goal = to <= 0 ? 0 : Math.max(0, Math.min(rowTop - TOP_PAD, pageH - screen.offsetHeight));
 			const start = offset;
 			if (from >= 0) {
 				rows[from].classList.remove('open');
 				anims[from]?.dispatchEvent(new Event('court-anim:pause'));
 			}
-			rows[to].classList.add('open');
+			if (to >= 0) {
+				rows[to].classList.add('open');
+				anims[to]?.dispatchEvent(new Event('court-anim:restart'));
+			}
 			current = to;
 			shownMs = 0;
 			looped = false;
-			anims[to]?.dispatchEvent(new Event('court-anim:restart'));
 			const put = (e: number) => {
 				if (from >= 0) panels[from].style.height = `${fromH * (1 - e)}px`;
-				panels[to].style.height = `${toFrom + (toH - toFrom) * e}px`;
+				if (to >= 0) panels[to].style.height = `${toFrom + (toH - toFrom) * e}px`;
 				if (hint) hint.style.height = `${hintH * (1 - e)}px`;
 				offset = start + (goal - start) * e;
 				page.style.transform = `translateY(${-offset}px)`;
 			};
 			const end = () => {
 				// 開いた行は高さを決めない（中身が伸び縮みしても付いていく）
-				panels[to].style.height = 'auto';
+				if (to >= 0) panels[to].style.height = 'auto';
 				hint?.remove();
 			};
-			if (reduce) {
-				put(1);
-				end();
-				return Promise.resolve();
-			}
 			if (hint) hint.classList.add('leaving');
 			return new Promise((resolve) => {
 				let t0: number | undefined;
@@ -316,56 +330,63 @@ const navOf = (it: DrillItem) => {
 		/** 行を指で押したような波紋を出してから、行を開く */
 		async function tapAndOpen(to: number) {
 			busy = true;
-			if (!reduce) {
-				const btn = rows[to].querySelector<HTMLElement>('.sc-drill')!;
-				btn.classList.remove('tap');
-				void btn.offsetWidth;
-				btn.classList.add('tap');
-				await new Promise((r) => setTimeout(r, TAP_MS));
-			}
+			const btn = rows[to].querySelector<HTMLElement>('.sc-drill')!;
+			btn.classList.remove('tap');
+			void btn.offsetWidth;
+			btn.classList.add('tap');
+			await new Promise((r) => setTimeout(r, TAP_MS));
 			await swap(current, to);
 			busy = false;
 		}
+		/** 開いている行を閉じて、一覧の先頭へ戻る */
+		async function closeToList() {
+			busy = true;
+			await swap(current, -1);
+			busy = false;
+		}
 
-		// 区画が見えているか（見えているあいだだけ、次の行へ移るまでの時間を数える）
+		// 動きを減らす設定では、閉じた一覧を見せたまま止める（行を開かないので、図の断片も読まない）
+		if (reduce) return;
+
+		// 区画が見えているか（見えているあいだだけ、一覧や行を見せている時間を数える）
 		let inView = true;
 		new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.25 }).observe(root);
 
-		const run = async () => {
-			// 最初の行: 読み込んで準備し、開く
-			const first = await load(0);
-			if (first === undefined) return;
-			await idle();
-			build(0, first);
-			await new Promise((r) => requestAnimationFrame(r));
-			await tapAndOpen(0);
-			// 動きを減らす設定では、最初の行を開いたままにする（行を自動で開き直さない）。データセーバーの端末でも、ほかの行は読み込まない
-			if (reduce || saveData) return;
-			// ほかの行: 手が空いたときに1行ずつ読み込み、閉じたまま準備しておく
-			void (async () => {
-				for (let k = 1; k < rows.length; k++) {
-					const t = await load(k);
-					if (t === undefined) continue;
-					await idle();
-					build(k, t);
-				}
-			})();
-			// 次の行へ移る時を見る
-			let last = performance.now();
-			setInterval(() => {
-				const now = performance.now();
-				const dt = now - last;
-				last = now;
-				if (busy || !inView || document.hidden) return;
-				shownMs += dt;
-				if (shownMs < MIN_MS || (!looped && shownMs < MAX_MS)) return;
-				const next = (current + 1) % rows.length;
-				// 次の行の図がまだ準備できていなければ、いまの行のまま待つ
-				if (!anims[next]) return;
+		/** 開く行の数。データセーバーの端末では最初の行だけを読み込み、その行だけを開き直す */
+		const count = saveData ? 1 : rows.length;
+		/** 次に開く行と、閉じた一覧をあと何ミリ秒見せるか（最初と、最後の行のあとは LIST_FIRST_MS、行の間は LIST_GAP_MS） */
+		let next = 0;
+		let listMs = LIST_FIRST_MS;
+
+		// 図の断片を読み込み、閉じたまま準備しておく（最初の行から順に、手が空いたときに1行ずつ）
+		void (async () => {
+			for (let k = 0; k < count; k++) {
+				const t = await load(k);
+				if (t === undefined) continue;
+				await idle();
+				build(k, t);
+			}
+		})();
+
+		// 一覧を見せる → 行を開く → 閉じて一覧に戻る → 次の行を開く …… の時を見る
+		let last = performance.now();
+		setInterval(() => {
+			const now = performance.now();
+			const dt = now - last;
+			last = now;
+			if (busy || !inView || document.hidden) return;
+			shownMs += dt;
+			if (current < 0) {
+				// 閉じた一覧を見せている。次の行の図がまだ準備できていなければ、一覧のまま待つ
+				if (shownMs < listMs || !anims[next]) return;
 				void tapAndOpen(next);
-			}, 250);
-		};
-		void run();
+				return;
+			}
+			if (shownMs < MIN_MS || (!looped && shownMs < MAX_MS)) return;
+			next = (current + 1) % count;
+			listMs = next === 0 ? LIST_FIRST_MS : LIST_GAP_MS;
+			void closeToList();
+		}, 250);
 	}
 </script>
 

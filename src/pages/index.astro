@@ -11,6 +11,7 @@ import { heroSlides } from './fragments/hero/_slides';
 import ShareButtons from '../components/ShareButtons.astro';
 import { categories } from '../config/categories';
 import { circle } from '../config/circle';
+import { menuToQuery, type Menu } from '../lib/menu';
 import { Image } from 'astro:assets';
 // 練馬ピックルのロゴ（テニスベアのサークルの画像を丸く切り出したもの。書き手が渡した画像）
 import circleLogo from '../assets/circle-logo.jpg';
@@ -27,6 +28,25 @@ const MENU_MODE_SCRIPT = `if ([...new URLSearchParams(location.search).keys()].s
 
 // トップページは、サークルのメンバー（B）とサークルの外の人（C）のためのページ（docs/principles.md の「読者」）。
 // 最初に「練習がたくさんあって、図が動くから分かりやすそう」と感じてもらう（書き手と決めた並び: 案A）
+/**
+ * 「見本のメニューを開く」の行き先。練習会の情報（日付・会場・団体・参加者）を含まない一般的な並びにする。
+ * 合計 60 分: 練習（dnk003・vly002・drp003 を 2分×5 ずつ = 30分）+ 休憩 5分 + ゲーム（gam006 を 25分×1）。派生形は既定のまま。
+ * URL の組み立ては、ビルダーが使う menuToQuery（src/lib/menu.ts）に任せる（日本語の見出しのエンコードも URLSearchParams がする）
+ */
+const SAMPLE_MENU: Menu = {
+	total: 60,
+	items: [
+		{ kind: 'heading', text: '練習' },
+		{ kind: 'drill', id: 'dnk003', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'vly002', min: 2, sets: 5 },
+		{ kind: 'drill', id: 'drp003', min: 2, sets: 5 },
+		{ kind: 'break', min: 5 },
+		{ kind: 'heading', text: 'ゲーム' },
+		{ kind: 'drill', id: 'gam006', min: 25, sets: 1 },
+	],
+};
+const sampleMenuUrl = `${base}/?${menuToQuery(SAMPLE_MENU)}`;
+
 const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs.map((e) => e.data.drill!);
 // 帯の動く図のカルーセルに並べるドリル（HERO_IDS）と並べる順のねらいは、pages/fragments/hero/_slides.ts。
@@ -81,6 +101,21 @@ const tiles = categories
 			<a class="all-drills" href={`${base}/drills/`}>すべてのドリルを見る（全{docs.length}本）<span aria-hidden="true">→</span></a>
 		</section>
 
+		{/*
+		  「練習メニューを作る」の紹介。「すべてのドリルを見る」のすぐ下、サークルの紹介の上に置く（書き手と決めた 2026-12-03）。
+		  スマホで来る人がいちばん使う「カテゴリから探す」を下へ押し出さないため、その後ろにする。
+		  ドリルを見る → 組み合わせてメニューにできる、の順に読める。スマホでも同じ区画を出す（横幅で隠さない）。
+		  ビルダーはパソコン向けなので、注記で伝える。#top-page の中なので、練習メニューの表示（menu-mode）では出ない
+		*/}
+		<section class="block make-menu">
+			<h2>練習メニューを作る</h2>
+			<div class="make-card">
+				<p>ドリルを並べて時間を決めると、その日の練習メニューができます。メニューの URL を送れば、参加する人はスマホで図を見ながら練習できます。</p>
+				<a class="make-button" href={`${base}/builder/`}>練習メニューを作る</a>
+				<p class="make-note">メニューの作成はパソコン向けです（ブラウザの横幅が 900px 以上）。</p>
+				<a class="make-sample" href={sampleMenuUrl}>見本のメニューを開く<span aria-hidden="true">→</span></a>
+			</div>
+		</section>
 	</div>
 
 	<div id="menu-view" hidden data-base={base}>
@@ -95,7 +130,7 @@ const tiles = categories
 	  （書き手と決めた 2026-12-02。一番下の紋章と名前で、このサイトを練馬ピックルが作っていると伝わる。外の人も、その名前からテニスベアのページへ行ける）。
 	  練習メニューの見出しの横に、サークルの名前（透かし）は出さない。書き手がほかのサークルの練習のメニューを組んで共有することもあり、
 	  名前があると、その日の練習が練馬ピックルの練習だと勘違いされるため（書き手の指摘 2026-12-02）。
-	  シェアは、見ているページの URL（練習メニューならそのメニューの URL）を渡す。「練習メニューを作る」はトップページだけ
+	  シェアは、見ているページの URL（練習メニューならそのメニューの URL）を渡す。
 	*/}
 	<div class="site-foot">
 		{/* 「練習会での使い方」は出さない。外の人には通じず、メンバーは周知で知っていて、当日の参加者はメニューのページに直接着くため（書き手の指摘）。
@@ -116,12 +151,12 @@ const tiles = categories
 		{/* 「ほかのページ」（ドリル一覧・図の見方・大原則・用語集）は出さない。ドリル一覧はカテゴリのタイルから、ほかはサイドバーから行ける。
 		    トップで見せても、読み手にしてほしい行動がないため（書き手の指摘） */}
 		<ShareButtons text="ピックルボール ドリル集" current />
-		{/* サイドバーのない形（splash）なので、図の見方・大原則・用語集へは、ここから小さく行けるようにする（ほぼ書き手しか見ないので目立たせない） */}
+		{/* サイドバーのない形（splash）なので、図の見方・大原則・用語集へは、ここから小さく行けるようにする（目立たせない）。
+		    「練習メニューを作る」は、トップの「すべてのドリルを見る」の下に区画を作ったので、ここには置かない */}
 		<p class="builder-link">
 			<a href={`${base}/legend/`}>図の見方</a>
 			<a href={`${base}/principles/`}>大原則</a>
 			<a href={`${base}/glossary/`}>用語集</a>
-			<a href={`${base}/builder/`}>練習メニューを作る</a>
 		</p>
 	</div>
 </StarlightPage>
@@ -869,7 +904,7 @@ const tiles = categories
 		max-width: 64rem;
 		margin-inline: auto;
 	}
-	/* 練習メニューを表示しているときは、足もともメニューと同じ幅にし、「練習メニューを作る」は出さない */
+	/* 練習メニューを表示しているときは、足もともメニューと同じ幅にし、図の見方などのリンクは出さない */
 	/*
 	 * 練習メニューの下は、ページの足もと（フッター）に見せる: 間を大きく空け、画面の横いっぱいに背景の色を変えた帯にする。
 	 * 細い線で区切ると、メニューの行の線や区切りと見分けがつかなかった。見出しもメニューの見出しより小さくする（書き手の指摘）
@@ -1046,6 +1081,62 @@ const tiles = categories
 	.all-drills:hover {
 		border-color: var(--sl-color-accent);
 	}
+	/* 「練習メニューを作る」の区画。見出しは「カテゴリから探す」と同じ（.block h2）。カードは .circle-card と同じ色の組み合わせ（ライト・ダーク） */
+	.make-card {
+		margin-top: 1rem;
+		padding: 1.25rem;
+		border-radius: 1.1rem;
+		background: var(--brand-paper);
+		color: var(--brand-ink);
+	}
+	:global(:root[data-theme='dark']) .make-card {
+		background: var(--brand-tile);
+		color: var(--brand-paper);
+	}
+	.make-card p {
+		margin: 0;
+		color: inherit;
+		line-height: 1.75;
+	}
+	.make-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		min-height: 3rem;
+		margin-top: 1rem;
+		padding: 0.6rem 1.1rem;
+		border-radius: 999px;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
+		font-weight: 700;
+		font-size: var(--sl-text-base);
+		text-decoration: none;
+	}
+	:global(:root[data-theme='dark']) .make-button {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.make-button:hover {
+		filter: brightness(1.1);
+	}
+	.make-card .make-note {
+		margin-top: 0.6rem;
+		font-size: var(--sl-text-xs);
+		line-height: 1.6;
+		opacity: 0.8;
+	}
+	.make-sample {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		min-height: 2.75rem;
+		margin-top: 0.25rem;
+		color: inherit;
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		text-underline-offset: 0.2em;
+	}
 	/* カードの幅は、トップの中身の幅（カテゴリのタイルなど）とそろえる。別の最大幅を付けない（書き手の指摘） */
 	.circle-card {
 		margin-top: 1rem;
@@ -1099,7 +1190,7 @@ const tiles = categories
 	.circle-link:hover {
 		filter: brightness(1.1);
 	}
-	/* 作り手向けの入口は目立たせない */
+	/* 図の見方・大原則・用語集へのリンクは目立たせない */
 	.builder-link {
 		margin-top: 3rem;
 		font-size: var(--sl-text-xs);

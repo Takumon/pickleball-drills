@@ -1,5 +1,6 @@
 import { syncArm } from './arm-shape';
-import { getAttr, parsedMatrix, removeAttr, setAttr } from './attr-store';
+import { getAttr, parsedMatrix, part, removeAttr, setAttr } from './attr-store';
+import { poseInputOf } from './side-render';
 import type { SideFigure } from './side-figure';
 /**
  * 手が切り替わるときに、横から見た人の形をなめらかにつなぐ（書き手と決めた: 切り替わりでパドルや腕が跳ばないように）。
@@ -39,7 +40,7 @@ const moved = (g: Element) => {
 	return m ? Number(m[2]) : 0;
 };
 /** 人の立つ奥行き（data-pose-input の y に、人ごと動かした量を足す） */
-const baseY = (g: HTMLElement) => Number(JSON.parse(g.dataset.poseInput ?? '{}').y) + moved(g);
+const baseY = (g: HTMLElement) => Number(poseInputOf(g)?.y) + moved(g);
 
 /** 横から見た人の形を、人ごとに覚える */
 export function snapshotSide(frame: Element): Snap {
@@ -49,7 +50,7 @@ export function snapshotSide(frame: Element): Snap {
 		m.set('y', String(baseY(g)));
 		m.set('ty', String(moved(g)));
 		for (const [sel, attrs] of PARTS) {
-			const el = g.querySelector(sel);
+			const el = part(g, sel);
 			if (el) for (const a of attrs) m.set(`${sel}|${a}`, getAttr(el, a) ?? '');
 		}
 		snap.set(g.dataset.sidePlayer ?? '', m);
@@ -166,7 +167,7 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 		const dur = durOf(g.dataset.sidePlayer ?? '');
 		if (ty) groups.push({ g, ty, mover: skip.has(g.dataset.sidePlayer ?? ''), dur });
 		for (const [sel, attrs] of PARTS) {
-			const el = g.querySelector(sel);
+			const el = part(g, sel);
 			if (!el) continue;
 			for (const a of attrs) items.push({ el, attr: a, key: `${sel}|${a}`, old: old.get(`${sel}|${a}`) ?? '', dur });
 		}
@@ -213,7 +214,7 @@ export function keepBase(g: Element) {
 	if (bases.has(g)) return;
 	const list: [Element, string, string][] = [];
 	for (const [sel, attrs] of BASE_PARTS) {
-		const el = g.querySelector<SVGElement>(sel);
+		const el = part<SVGElement>(g, sel);
 		if (!el) continue;
 		for (const a of attrs) {
 			const v = getAttr(el, a) ?? '';
@@ -225,7 +226,7 @@ export function keepBase(g: Element) {
 }
 /** 止まった形の属性の値（覚えていなければ undefined）。別の手の人の止まった形を読むときに使う（その手が前に動いて書き換わっていても読める） */
 export function baseValue(g: Element, sel: string, attr: string): string | undefined {
-	const el = g.querySelector(sel);
+	const el = part(g, sel);
 	return bases.get(g)?.find(([e, a]) => e === el && a === attr)?.[2];
 }
 /** 止まった形に戻す */
@@ -272,14 +273,14 @@ export function towardHome(g: Element, home: SideFigure, w: number) {
 		['.side-hair', 'd', home.hair],
 	];
 	for (const [sel, a, v] of shapes) {
-		const el = g.querySelector(sel);
+		const el = part(g, sel);
 		if (el) setAttr(el, a, mix(getAttr(el, a) ?? '', v, w));
 	}
-	const up = g.querySelector<SVGLineElement>('.side-upperarm');
-	const fore = g.querySelector<SVGLineElement>('.side-arm');
-	const grip = g.querySelector<SVGLineElement>('.side-grip');
-	const face = g.querySelector<SVGLineElement>('.side-paddle');
-	const hand = g.querySelector<SVGCircleElement>('.side-hand');
+	const up = part<SVGLineElement>(g, '.side-upperarm');
+	const fore = part<SVGLineElement>(g, '.side-arm');
+	const grip = part<SVGLineElement>(g, '.side-grip');
+	const face = part<SVGLineElement>(g, '.side-paddle');
+	const hand = part<SVGCircleElement>(g, '.side-hand');
 	if (!up || !fore || !grip || !face || !hand) return;
 	type V = [number, number];
 	const [s0, e0] = endsOf(up);
@@ -338,7 +339,7 @@ export function towardHome(g: Element, home: SideFigure, w: number) {
 export function snapshotGroup(g: Element): Map<string, string> {
 	const m = new Map<string, string>();
 	for (const [sel, attrs] of PARTS) {
-		const el = g.querySelector(sel);
+		const el = part(g, sel);
 		if (el) for (const a of attrs) m.set(`${sel}|${a}`, getAttr(el, a) ?? '');
 	}
 	return m;
@@ -348,7 +349,7 @@ export function snapshotGroup(g: Element): Map<string, string> {
 export function blendGroup(g: Element, old: Map<string, string>, t: number) {
 	if (t >= 1) return;
 	for (const [sel, attrs] of PARTS) {
-		const el = g.querySelector(sel);
+		const el = part(g, sel);
 		if (!el) continue;
 		for (const a of attrs) {
 			const v = mix(old.get(`${sel}|${a}`) ?? '', getAttr(el, a) ?? '', t);

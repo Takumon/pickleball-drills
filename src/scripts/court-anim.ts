@@ -2,12 +2,12 @@ import { swingPath, flickLines } from '../lib/swing-path';
 import { syncArm } from '../lib/arm-shape';
 import { BLEND_MS, baseValue, blendGroup, forgetHome, keepBase, restoreBase, sideBlender, snapshotGroup, snapshotSide, towardHome } from '../lib/side-blend';
 import { holdsShotStance, homePoseAt, sideFigure, type PoseAngles, type SideFigure, type SideFigureInput } from '../lib/side-figure';
-import { fitPoses, kitchenSwingPoses, mixJudge, mixPose, renderJudge, renderSide } from '../lib/side-render';
+import { fitPoses, kitchenSwingPoses, mixJudge, mixPose, poseInputOf, renderJudge, renderSide, stillFigureOf } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
 import { COURT, SWING_TIMING, TOP_BALL_R, type JudgePose } from '../config/court';
 import { unpackScope } from '../lib/frame-pack';
-import { batch, consolidatedMatrix, getAttr, removeAttr, setAttr } from '../lib/attr-store';
+import { batch, consolidatedMatrix, getAttr, part, removeAttr, setAttr } from '../lib/attr-store';
 /**
  * コート図のアニメーション。場面（.frame）を1つずつ表示し、
  * 打球はボールを線に沿って動かし（線も伸ばして描く）、人の動きは人を移動先まで動かす。
@@ -129,9 +129,9 @@ function restoreLine(el: Element) {
 }
 /** 上から見た1人の腕とパドルの線の端を、体の中心からの距離で覚える（パドルは打つ動きで動かした分も足す） */
 function topOf(g: Element) {
-	const body = g.querySelector('circle.body');
-	const arm = g.querySelector('.arm');
-	const paddle = g.querySelector('.paddle');
+	const body = part(g, 'circle.body');
+	const arm = part(g, '.arm');
+	const paddle = part(g, '.paddle');
 	if (!body || !arm || !paddle) return undefined;
 	const c = [Number(getAttr(body, 'cx')), Number(getAttr(body, 'cy'))];
 	const m = getAttr(paddle, 'transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
@@ -174,8 +174,8 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>)
 		const same = (k: 'arm' | 'paddle') => old[k].every((v, i) => Math.abs(v - now[k][i]) < 0.05);
 		if (hitters.has(id)) {
 			if (same('arm') && same('paddle')) continue;
-			const arm = g.querySelector<SVGLineElement>('.arm')!;
-			const paddle = g.querySelector<SVGLineElement>('.paddle')!;
+			const arm = part<SVGLineElement>(g, '.arm')!;
+			const paddle = part<SVGLineElement>(g, '.paddle')!;
 			const ends = (el: Element) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(getAttr(el, k)));
 			hits.push({
 				arm,
@@ -191,7 +191,7 @@ function topBlender(frame: Element, prev: TopSnap, hitters: Map<string, number>)
 		}
 		for (const k of ['arm', 'paddle'] as const) {
 			if (same(k)) continue;
-			items.push({ el: g.querySelector<SVGLineElement>(`.${k}`)!, from: old[k].map((v, i) => v + c[i % 2]), to: now[k].map((v, i) => v + c[i % 2]) });
+			items.push({ el: part<SVGLineElement>(g, `.${k}`)!, from: old[k].map((v, i) => v + c[i % 2]), to: now[k].map((v, i) => v + c[i % 2]) });
 		}
 	}
 	const eased = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -236,7 +236,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	const side = frame.querySelector<SVGGElement>(`[data-side-player="${id}"]`);
 	// キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance）は、腕を大きく振らずに下半身で打つ（決めのポーズのない打ち方も、
 	// 止まった形を打つ瞬間のポーズにして poseRig で動かす）。3次元で動かす振り（フリック）と関節を軸に回す振り（ロールボレー）は今までどおり
-	const kitchen = !!side?.dataset.poseInput && holdsShotStance(JSON.parse(side.dataset.poseInput)) && ball.dataset.lateral === undefined && !ball.dataset.pivot;
+	const kitchen = !!side?.dataset.poseInput && holdsShotStance(poseInputOf(side)!) && ball.dataset.lateral === undefined && !ball.dataset.pivot;
 	// 決めのポーズ（data-keyposes）がある打ち方は、関節の角度のあいだを動かす（案A）
 	if ((ball.dataset.keyposes || kitchen) && side?.dataset.poseInput) return poseRig(ball, paddle, arm, side, kitchen);
 	// 横から見た図: パドル（グリップと面）は手のまわりに回し、手は動かすだけ
@@ -265,12 +265,7 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
 	const armLen = { upper: d(upperArm), lower: d(forearm) };
 	const n0 = (el: SVGLineElement | null | undefined, k: string) => Number(el?.dataset[k]);
 	const armSide = bendSide(n0(upperArm, 'x1'), n0(upperArm, 'y1'), n0(upperArm, 'x2'), n0(upperArm, 'y2'), n0(forearm, 'x2'), n0(forearm, 'y2'));
-	const len = lengthOf(ball);
-	const a = ball.getPointAtLength(0);
-	const z = ball.getPointAtLength(Math.min(len, 3));
-	const n = Math.hypot(z.x - a.x, z.y - a.y) || 1;
-	const ux = (z.x - a.x) / n;
-	const uy = (z.y - a.y) / n;
+	const [ux, uy] = ballGeo(ball).dir;
 	const sideK = Number(frame.dataset.sideK) || 0.8;
 	const v = (ball.dataset.swing ?? '0,-0.5,0.3,0.6,0,0').split(',').map((x) => Number(x) * SWING_SCALE);
 	// [上へ, 前へ, パドルの回り（度）]
@@ -469,19 +464,36 @@ function hitterRig(frame: SVGSVGElement, ball: SVGPathElement, base?: SVGGElemen
  * 毎コマ横から見た人を組み立て直す（lib/side-figure.ts の angles）。体の前後の位置は打つ瞬間のまま動かさない。
  * ほかの打ち方の道具と同じ形で使えるように、ポーズを点 [番号, 0, 0] で表す（0 = 打つ瞬間、1 = 引き切り、2 = 振り抜き、3 = 構え）
  */
-function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineElement, side: SVGGElement, kitchen = false) {
-	const input = JSON.parse(side.dataset.poseInput!) as SideFigureInput;
+/**
+ * 決めのポーズで動かす道具の、変わらない部分（打つ高さに合わせたポーズと、打つ瞬間の形）。球の線と横から見た人の組ごとに1回だけ作って覚える
+ * （手が切り替わるたびに作り直していた。2026-12-03）
+ */
+type PoseFit = { poses: Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>; bodyBack: number; contactFig: SideFigure };
+const poseFits = new WeakMap<SVGPathElement, WeakMap<Element, PoseFit>>();
+function poseFit(ball: SVGPathElement, side: SVGGElement, kitchen: boolean): PoseFit {
+	let bySide = poseFits.get(ball);
+	if (!bySide) poseFits.set(ball, (bySide = new WeakMap()));
+	const known = bySide.get(side);
+	if (known) return known;
+	const input = poseInputOf(side)!;
 	// ポーズは打つ高さに合わせる（fitPoses）。決めのポーズのない打ち方（キッチンの中で打つ人だけがここへ来る）は、止まった形（打つ所の形）を
 	// 打つ瞬間のポーズと構えにし、引き切りは上腕を少し後ろへ、振り抜きは少し前へ回した形にする（KITCHEN_SWING の arm の割合をさらに掛ける）
 	const fit = (() => {
 		if (ball.dataset.keyposes) return fitPoses(input, JSON.parse(ball.dataset.keyposes) as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>);
-		const still = sideFigure(input);
+		const still = stillFigureOf(side);
 		const c = still.angles;
 		return { poses: { ready: c, back: { ...c, shoulder: c.shoulder - 10 }, contact: c, finish: { ...c, shoulder: c.shoulder + 15 } } as Record<'ready' | 'back' | 'contact' | 'finish', PoseAngles>, bodyBack: still.bodyBack };
 	})();
 	// キッチンの中で打つ人は、腕を大きく振らずに下半身で打つ（lib/side-render.ts の kitchenSwingPoses）
 	const poses = kitchen ? kitchenSwingPoses(fit.poses) : fit.poses;
-	const contactFig = sideFigure({ ...input, angles: poses.contact, bodyBack: fit.bodyBack });
+	const r = { poses, bodyBack: fit.bodyBack, contactFig: sideFigure({ ...input, angles: poses.contact, bodyBack: fit.bodyBack }) };
+	bySide.set(side, r);
+	return r;
+}
+function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineElement, side: SVGGElement, kitchen = false) {
+	const input = poseInputOf(side)!;
+	const { poses, contactFig, bodyBack } = poseFit(ball, side, kitchen);
+	const fit = { bodyBack };
 	// 4 = 受ける形（catch。手で投げる球だけ）。球を待つ人は、構えからこの形へ移って受け（prepTo）、投げる手の初めにこの形から引き切りへ下がる
 	const catchPose = (poses as { catch?: PoseAngles }).catch;
 	const order = [poses.contact, poses.back, poses.finish, poses.ready, ...(catchPose ? [catchPose] : [])];
@@ -491,12 +503,7 @@ function poseRig(ball: SVGPathElement, paddle: SVGLineElement, arm: SVGLineEleme
 	for (const el of [arm, arm2]) if (el) for (const a of ['x1', 'y1', 'x2', 'y2']) el.dataset[a] ??= getAttr(el, a) ?? '0';
 	// 最後に描いた形の、面の真ん中（素手なら手のひらに乗った球の真ん中）。横から見た図の座標（運ぶ球を手に乗せて描くのに使う）
 	let lastFig: SideFigure = contactFig;
-	const len = lengthOf(ball);
-	const a0 = ball.getPointAtLength(0);
-	const z = ball.getPointAtLength(Math.min(len, 3));
-	const n = Math.hypot(z.x - a0.x, z.y - a0.y) || 1;
-	const ux = (z.x - a0.x) / n;
-	const uy = (z.y - a0.y) / n;
+	const [ux, uy] = ballGeo(ball).dir;
 	const at = (v: Vec3) => order[Math.round(v[0])] ?? poses.contact;
 	// 構え（3）から引き始めるときは、そのとき描いてある形（止まった形や、別の打ち方の構え）からなめらかにつなぐ。
 	// 形は引き始めの最初の呼び出しで覚える（道具を作った後に、ほかの道具が形を変えることがあるため）
@@ -561,6 +568,8 @@ function viaPath(legs: [number, number][], fromHit: boolean) {
 		return pts[pts.length - 1];
 	};
 }
+/** 走る人の踏み込んだ形（人ごとに1回だけ組み立てて覚える） */
+const stepFigs = new WeakMap<Element, SideFigure>();
 /** 走るときの1歩の時間（ミリ秒） */
 const RUN_STEP_MS = 260;
 /** 走る人が後ろへ向きを変える割合（動きのはじめ）。この間に、ホームポジションから走る形へ移る */
@@ -572,7 +581,7 @@ const RUN_TURN = 0.15;
  * tm は動きの進み（0〜1）、ms は動き出してからの時間
  */
 function runnerRig(side: SVGGElement) {
-	const input = JSON.parse(side.dataset.poseInput!) as SideFigureInput;
+	const input = poseInputOf(side)!;
 	// 後ろを向いた形は、ネットの向きを逆にして描く（立つ位置を軸に左右が入れ替わる）
 	const away: SideFigureInput = { ...input, toNet: -input.toNet };
 	// 足: [ももの向き, ひざの曲げ]。前へ出す足はひざを伸ばし、後ろへ蹴った足はひざを曲げる
@@ -584,7 +593,8 @@ function runnerRig(side: SVGGElement) {
 	};
 	// 踏み込んだ形の腕は、次に打つ球（ドロップ）の引いた形に近づける（腕を下ろしてパドルを体の横で低く引く）。
 	// 構えの形（パドルを前に立てる）で止めると、次の手で振りかぶるときにパドルが一気に動いて跳ぶ
-	const stepFig = sideFigure({ ...input, bodyBack: 0, angles: { knee: 35, lean: 20, shoulder: -5, elbow: 20, paddle: -25 }, legs: { near: [28, 25], far: [-18, 12] } });
+	let stepFig = stepFigs.get(side);
+	if (!stepFig) stepFigs.set(side, (stepFig = sideFigure({ ...input, bodyBack: 0, angles: { knee: 35, lean: 20, shoulder: -5, elbow: 20, paddle: -25 }, legs: { near: [28, 25], far: [-18, 12] } })));
 	// 向きを変える割合（はじめ）と、踏み込んで前を向き直り始める割合（おわり）
 	const TURN = RUN_TURN;
 	const STEP = 0.8;
@@ -641,6 +651,64 @@ function lengthOf(path: SVGPathElement): number {
 	if (len > 0) pathLengths.set(path, len);
 	return len;
 }
+/** 線の長さの割合 ratio の位置にあるボール（地面の位置と高さ ft） */
+type BallPos = { x: number; y: number; h: number };
+const ballAt = (path: SVGPathElement, ratio: number): BallPos => {
+	const p = path.getPointAtLength(lengthOf(path) * ratio);
+	// 高さ（data-h: 線に沿った高さ ft の列）を補間する
+	const hs = path.dataset.h?.split(',').map(Number);
+	let h = 0;
+	if (hs) {
+		const x = ratio * (hs.length - 1);
+		const i = Math.min(Math.floor(x), hs.length - 2);
+		h = hs[i] + (hs[i + 1] - hs[i]) * (x - i);
+	}
+	return { x: p.x, y: p.y, h };
+};
+/**
+ * 球の線の形: 線の長さを 40 等分した 41 点（横から見た帯に描く通り道。0 が打つ所、40 が手の終わりの位置）と、打ち出す向き。
+ * 線の形は動かしても変わらないので、1本につき1回だけ測って覚える（前は手が切り替わるたびに 41 点を測り直していた。2026-12-03）。
+ * 隠れている手の線もそのまま測る（Chrome は見えている線と同じ値を返す）。測れなかったとき（長さ 0。隠れた線を測れないブラウザ）は覚えず、
+ * 見えたときに測り直す（lengthOf と同じ）
+ */
+type BallGeo = { pts: BallPos[]; dir: [number, number] };
+const ballGeos = new WeakMap<SVGPathElement, BallGeo>();
+function ballGeo(path: SVGPathElement): BallGeo {
+	const known = ballGeos.get(path);
+	if (known) return known;
+	const len = lengthOf(path);
+	const pts = Array.from({ length: 41 }, (_, j) => ballAt(path, j / 40));
+	// 打ち出す向き: 線の始まりから 3（図の単位）先までの向き（打つ人の道具が、パドルを打球の向きへ動かすのに使う）
+	const a = pts[0];
+	const z = path.getPointAtLength(Math.min(len, 3));
+	const n = Math.hypot(z.x - a.x, z.y - a.y) || 1;
+	const geo: BallGeo = { pts, dir: [(z.x - a.x) / n, (z.y - a.y) / n] };
+	if (len > 0) ballGeos.set(path, geo);
+	return geo;
+}
+/** 隠れている手の線でも測れるように、測れなかったときだけ、測る間その手を見せて測る（前の startBall と同じ） */
+function ballGeoShown(path: SVGPathElement): BallGeo {
+	const geo = ballGeo(path);
+	if (ballGeos.has(path)) return geo;
+	const f = path.closest<SVGSVGElement>('svg.frame');
+	if (!f || f.style.display !== 'none') return geo;
+	f.style.display = '';
+	const shown = ballGeo(path);
+	f.style.display = 'none';
+	return shown;
+}
+/** 人の動きの線（data-shift のないもの）の、始まりから終わりへの差。1本につき1回だけ測って覚える（0 は覚えない） */
+const moveDeltas = new WeakMap<SVGPathElement, [number, number]>();
+function moveDelta(m: SVGPathElement): [number, number] {
+	const known = moveDeltas.get(m);
+	if (known) return known;
+	const len = m.getTotalLength();
+	const start = m.getPointAtLength(0);
+	const end = m.getPointAtLength(len);
+	const d: [number, number] = [end.x - start.x, end.y - start.y];
+	if (len > 0) moveDeltas.set(m, d);
+	return d;
+}
 /** 線の要素の点 (x, y) に、その要素の transform をかけた位置（transform は前と同じく DOM の consolidate で読む。lib/attr-store.ts） */
 const transformed = (el: SVGGraphicsElement, x: number, y: number): [number, number] => {
 	const m = consolidatedMatrix(el);
@@ -652,18 +720,33 @@ const transformed = (el: SVGGraphicsElement, x: number, y: number): [number, num
  * 横から見た図: 手のひら（素手の見えない面 .side-paddle の真ん中。投げる手の球が乗る所）から data-dy（体の側）ずらした所に置く。
  * 人や腕を動かす処理のあと（毎こまの最後）に呼ぶ
  */
+/** 手ごとの、手に持った球と、それを合わせる腕・パドル（変わらないので、手ごとに1回だけ探して覚える。毎コマ探していた） */
+type Held = { top: { b: SVGGElement; v: number[]; arm: SVGLineElement | null | undefined }[]; side: { c: SVGCircleElement; sg: SVGGElement | null; pad: SVGLineElement | null | undefined }[] };
+const helds = new WeakMap<Element, Held>();
 function syncHeld(frame?: Element) {
 	if (!frame) return;
-	frame.querySelectorAll<SVGGElement>('.held-ball').forEach((b) => {
-		const [x, y, hx, hy, r] = b.dataset.held!.split(',').map(Number);
-		const arm = b.closest('.arm-set')?.querySelector<SVGLineElement>(b.dataset.heldArm === 'arm2' ? '.arm2' : '.arm:not(.arm2)');
+	let h = helds.get(frame);
+	if (!h) {
+		h = {
+			top: [...frame.querySelectorAll<SVGGElement>('.held-ball')].map((b) => ({
+				b,
+				v: b.dataset.held!.split(',').map(Number),
+				arm: b.closest('.arm-set')?.querySelector<SVGLineElement>(b.dataset.heldArm === 'arm2' ? '.arm2' : '.arm:not(.arm2)'),
+			})),
+			side: [...frame.querySelectorAll<SVGCircleElement>('.side-held-ball')].map((c) => {
+				const sg = c.previousElementSibling as SVGGElement | null;
+				return { c, sg, pad: sg?.querySelector<SVGLineElement>('.side-paddle') };
+			}),
+		};
+		helds.set(frame, h);
+	}
+	h.top.forEach(({ b, v, arm }) => {
+		const [x, y, hx, hy, r] = v;
 		const [ax, ay] = arm ? transformed(arm, Number(getAttr(arm, 'x2')), Number(getAttr(arm, 'y2'))) : [hx, hy];
 		setAttr(b, 'transform', `translate(${x + ax - hx} ${y + ay - hy}) scale(${r})`);
 	});
 	// 横から見た図の球は、人のまとまり（すぐ前の要素。薄く描く）の外に置いてあるので、まとまりの transform（前後の動き）もかける
-	frame.querySelectorAll<SVGCircleElement>('.side-held-ball').forEach((c) => {
-		const sg = c.previousElementSibling as SVGGElement | null;
-		const pad = sg?.querySelector<SVGLineElement>('.side-paddle');
+	h.side.forEach(({ c, sg, pad }) => {
 		if (!sg || !pad) return;
 		const n = (a: string) => Number(getAttr(pad, a));
 		const [mx, my] = transformed(sg, ...transformed(pad, (n('x1') + n('x2')) / 2, (n('y1') + n('y2')) / 2));
@@ -791,6 +874,23 @@ function cancelFrame(id: number) {
 	}
 }
 
+/** 判定役の構えとサインの形（data-judge-poses を読み解いた結果。人ごとに覚える） */
+const judgePoses = new WeakMap<Element, { ready: JudgePose; sign: JudgePose }>();
+function judgePosesOf(g: HTMLElement | SVGElement) {
+	let p = judgePoses.get(g);
+	if (!p) judgePoses.set(g, (p = JSON.parse(g.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose }));
+	return p;
+}
+/** ホームポジションの形（奥行きで決まる角度ごと）を、人ごとに1つ覚える（手が切り替わっても、同じ角度なら組み立て直さない） */
+const homeFigs = new WeakMap<Element, { key: string; fig: SideFigure }>();
+/** 決めのポーズで描いた止まった形（data-pose-static。人ごとに1回だけ組み立てて覚える） */
+const staticFigs = new WeakMap<Element, SideFigure>();
+function staticFigureOf(g: SVGGElement): SideFigure {
+	let f = staticFigs.get(g);
+	if (!f) staticFigs.set(g, (f = sideFigure({ ...poseInputOf(g)!, angles: JSON.parse(g.dataset.poseStatic!) as PoseAngles, bodyBack: Number(g.dataset.poseBodyBack) })));
+	return f;
+}
+
 function setup(root: HTMLElement) {
 	// 書き出しで前のコマと同じ要素を印にしたもの（lib/frame-pack.ts）を、元の要素の写しに戻す。コマを読むどの処理よりも先に行う
 	unpackScope(root);
@@ -853,8 +953,8 @@ function setup(root: HTMLElement) {
 	const signUp = (frame: Element, instant: boolean) => {
 		const judges = [...frame.querySelectorAll<SVGGElement>('[data-judge-poses]')].map((g) => ({
 			g,
-			input: JSON.parse(g.dataset.poseInput!) as SideFigureInput,
-			...(JSON.parse(g.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose }),
+			input: poseInputOf(g)!,
+			...judgePosesOf(g),
 		}));
 		if (judges.length === 0) return;
 		// signU: サインの形へどこまで動かしたか（0〜1）。次の手へ移るときに、そこから構えへ戻す（signDown）
@@ -880,8 +980,8 @@ function setup(root: HTMLElement) {
 			delete g0.dataset.signU;
 			const g = frame.querySelector<SVGGElement>(`[data-judge][data-side-player="${g0.dataset.sidePlayer}"]`);
 			if (!g || !(u0 > 0)) return [];
-			const { ready, sign } = JSON.parse(g0.dataset.judgePoses!) as { ready: JudgePose; sign: JudgePose };
-			return [{ g, input: JSON.parse(g.dataset.poseInput!) as SideFigureInput, ready, start: mixJudge(ready, sign, easeInOut(Math.min(1, u0))) }];
+			const { ready, sign } = judgePosesOf(g0);
+			return [{ g, input: poseInputOf(g)!, ready, start: mixJudge(ready, sign, easeInOut(Math.min(1, u0))) }];
 		});
 		if (judges.length === 0) return;
 		const draw = (u: number) => judges.forEach((j) => renderJudge(j.g, j.input, mixJudge(j.start, j.ready, easeInOut(u))));
@@ -895,21 +995,6 @@ function setup(root: HTMLElement) {
 		signRaf = requestFrame(step);
 	};
 
-	/** 場面 i を表示し、その手を動かす。終わったら done を呼ぶ */
-	/** 線 path の長さの割合 ratio の位置にあるボール（地面の位置と高さ ft） */
-	type BallPos = { x: number; y: number; h: number };
-	const ballAt = (path: SVGPathElement, ratio: number): BallPos => {
-		const p = path.getPointAtLength(lengthOf(path) * ratio);
-		// 高さ（data-h: 線に沿った高さ ft の列）を補間する
-		const hs = path.dataset.h?.split(',').map(Number);
-		let h = 0;
-		if (hs) {
-			const x = ratio * (hs.length - 1);
-			const i = Math.min(Math.floor(x), hs.length - 2);
-			h = hs[i] + (hs[i + 1] - hs[i]) * (x - i);
-		}
-		return { x: p.x, y: p.y, h };
-	};
 	/**
 	 * 手 i を始めるときにボールがある位置（= それより前で最後に打った手の終わり）。
 	 * 人が動くだけの手では、この位置にボールを置いておく。どの手から見ても同じになるよう、手の並びだけで決める。
@@ -923,11 +1008,8 @@ function setup(root: HTMLElement) {
 		for (let k = i - 1; k >= 0; k--) {
 			const p = frames[k].querySelector<SVGPathElement>('path[data-kind="ball"]');
 			if (!p) continue;
-			// 隠れている図では長さを測れないので、一時的に見せて測る
-			const prev = frames[k].style.display;
-			frames[k].style.display = '';
-			last = ballAt(p, 1);
-			frames[k].style.display = prev;
+			// 線の終わり（覚えた線の形の最後の点）。隠れている手で測れないブラウザでは、一時的に見せて測る（ballGeoShown）
+			last = ballGeoShown(p).pts[40];
 			break;
 		}
 		startBalls.set(i, last);
@@ -940,6 +1022,8 @@ function setup(root: HTMLElement) {
 	 * 同じ準備（show）を2回しないため（練習メニューで開いてから図が動き出すまでの待ちを縮める。2026-12-03）
 	 */
 	let prepared: ((done?: () => void) => void) | undefined;
+	/** 一度でも手を切り替えたか（最初の切り替えまでは、全部の手が見えている） */
+	let switched = false;
 
 	/**
 	 * 手 i を見せる。animate なら動かす（hold なら、動かす準備をして形を見せるだけにし、動かし始めは prepared に任せる）。
@@ -968,8 +1052,18 @@ function setup(root: HTMLElement) {
 			delete g.dataset.blendTy;
 			delete g.dataset.moveTy;
 		});
+		// 線の形（球の通り道の点・打ち出す向き・人の動き）は、手を切り替える前に読む（切り替えてから読むと、ブラウザが図を並べ直してから読むため）。
+		// 次の手で打つ人の道具も、次の手の球の線を読む。ただし最初に見せるときは読まない: 用意した直後は、まだ全部の手が見えていて
+		// （court.css で隠していたのを外したところ）、先に読むと全部の手を並べてから読むことになり、かえって遅い（2026-12-03 に測った）
+		if (switched) {
+			for (const f of [frames[i], frames[i + 1]]) f?.querySelectorAll<SVGPathElement>('path[data-kind="ball"]').forEach(ballGeo);
+			frames[i].querySelectorAll<SVGPathElement>('path[data-kind="move"]').forEach((m) => m.dataset.shift === undefined && moveDelta(m));
+		}
+		switched = true;
 		current = i;
 		frames.forEach((f, k) => (f.style.display = k === i ? '' : 'none'));
+		// 表示の文字の飾り（文字の箱を測る）は、手ごとに1回だけ、見せた直後に行う。手が空いたときに先に済ませる案は、隠れた手を見せて測るたびに
+		// ページ全体を並べ直し、かえって長い処理が増えたのでやめた（2026-12-03 に測った）
 		decorateLabels(frames[i]);
 		dots.forEach((d, k) => {
 			d.classList.toggle('active', k === i);
@@ -1023,7 +1117,8 @@ function setup(root: HTMLElement) {
 					sideTrace.after(el);
 				}
 			}
-			return { el, pts: Array.from({ length: 41 }, (_, j) => ballAt(b, j / 40)) };
+			// 覚えた線の形の点（測れなかった線は、見えた今測る）
+			return { el, pts: ballGeo(b).pts };
 		});
 		const drawTrace = (ratio: number) => {
 			const n = Math.round(ratio * 40);
@@ -1040,12 +1135,9 @@ function setup(root: HTMLElement) {
 			// 動く量は、線の長さではなく体の中心の差（data-shift）。線は丸と重ならないよう両端を縮めてあり、
 			// 線の端まで動かすと、次の手で動いた先に描かれた人と位置がずれて、一瞬跳んで見えるため
 			const shift = m.dataset.shift?.split(',').map(Number);
-			const len = m.getTotalLength();
-			const start = m.getPointAtLength(0);
-			const end = m.getPointAtLength(len);
 			// 経由点のある動き（Court.astro の via）: data-shift に、経由点と行き先の差が順に並ぶ（2つずつ）。最後が行き先
 			const legs = shift && shift.length >= 4 && shift.length % 2 === 0 ? Array.from({ length: shift.length / 2 }, (_, k) => [shift[2 * k], shift[2 * k + 1]] as [number, number]) : undefined;
-			const [dx, dy] = legs ? legs[legs.length - 1] : (shift ?? [end.x - start.x, end.y - start.y]);
+			const [dx, dy] = legs ? legs[legs.length - 1] : (shift ?? moveDelta(m));
 			const delay = Number(m.dataset.delay) || 0;
 			// すばやい1歩（quickMoves）は、反応の遅れのあと自分の速さ（data-ms）で動き、着いたら待つ。ほかは球が届くまでいっぱいに使って動く
 			const quick = quickMoves.has(`${i}:${m.dataset.i}`) ? Number(m.dataset.ms) || SHOT_MS : undefined;
@@ -1054,8 +1146,8 @@ function setup(root: HTMLElement) {
 		const lens = balls.map((b) => lengthOf(b));
 		// 球の線の上の位置は、図を描き換える前に読む（描き換えたあとに読むと、ブラウザが読むたびに図を並べ直す）。
 		// 線の始まり（打つ所）と終わり（手の終わりの位置）は変わらないので、ここで1回だけ読む。毎こま変わる位置はこまの初めに読む（tick）
-		const ballStarts = balls.map((b) => ballAt(b, 0));
-		const ballEnds = balls.map((b) => ballAt(b, 1));
+		const ballStarts = balls.map((b) => ballGeo(b).pts[0]);
+		const ballEnds = balls.map((b) => ballGeo(b).pts[40]);
 		// 線はマスク側の線（.reveal）を伸ばして見せる。本体の線は点線・破線のまま描ける
 		const reveals = balls.map((b) => frame.querySelector<SVGPathElement>(`path.reveal[data-i="${b.dataset.i}"]`));
 		// 伸びている途中は、線の先端をボールの位置にぴったり合わせる（端は丸めない）。
@@ -1164,16 +1256,11 @@ function setup(root: HTMLElement) {
 			frame.querySelectorAll('[data-side-player]').forEach((g) => syncArm(g));
 			// 決めのポーズで動かしたが、止まった形が決めのポーズでない人は、もとの止まった形に描き直す
 			frame.querySelectorAll<SVGGElement>('[data-posed]:not([data-pose-static])').forEach((g) => {
-				renderSide(g, sideFigure(JSON.parse(g.dataset.poseInput!) as SideFigureInput));
+				renderSide(g, stillFigureOf(g));
 				delete g.dataset.posed;
 			});
 			// 決めのポーズで描いた人は、止まった形（構え）に描き直す
-			frame.querySelectorAll<SVGGElement>('[data-pose-static]').forEach((g) =>
-				renderSide(
-					g,
-					sideFigure({ ...(JSON.parse(g.dataset.poseInput!) as SideFigureInput), angles: JSON.parse(g.dataset.poseStatic!) as PoseAngles, bodyBack: Number(g.dataset.poseBodyBack) }),
-				),
-			);
+			frame.querySelectorAll<SVGGElement>('[data-pose-static]').forEach((g) => renderSide(g, staticFigureOf(g)));
 			// ホームポジションを重ねた形も、止まった形に戻す
 			frame.querySelectorAll('[data-side-player]').forEach(restoreBase);
 			// 打つ手なら打つ人のパドルから、人が動くだけの手なら前の手の終わりの位置にボールを置く
@@ -1245,7 +1332,7 @@ function setup(root: HTMLElement) {
 		// キッチンの中で打つ人（lib/side-figure.ts の holdsShotStance。書き手の指示 2026-12-01）は、打っていない間も打つ球の構えのまま待つ。
 		// 横から見た図でホームポジションへ移らず、上から見た図でもパドルでボールを指さない（2つの図で同じ構えを見せる）
 		const stanceIds = new Set(
-			[...frame.querySelectorAll<SVGGElement>('[data-side-player]')].filter((g) => g.dataset.poseInput && holdsShotStance(JSON.parse(g.dataset.poseInput))).map((g) => g.dataset.sidePlayer ?? ''),
+			[...frame.querySelectorAll<SVGGElement>('[data-side-player]')].filter((g) => g.dataset.poseInput && holdsShotStance(poseInputOf(g)!)).map((g) => g.dataset.sidePlayer ?? ''),
 		);
 		// 判定役（data-judge）は、ホームポジションへ移らない（打たないので、構えとサインの形だけで描く）
 		const judgeIds = new Set([...frame.querySelectorAll<HTMLElement>('[data-judge]')].map((g) => g.dataset.sidePlayer ?? ''));
@@ -1287,10 +1374,10 @@ function setup(root: HTMLElement) {
 				});
 				for (const g of groups) {
 					const id = g.dataset.playerId ?? '';
-					const set = g.querySelector('.arm-set');
-					const arm = g.querySelector('.arm');
-					const paddle = g.querySelector('.paddle');
-					const body = g.querySelector('circle.body');
+					const set = part(g, '.arm-set');
+					const arm = part(g, '.arm');
+					const paddle = part(g, '.paddle');
+					const body = part(g, 'circle.body');
 					if (!set || !arm || !paddle || !body) continue;
 					// この手で打ち、次の手でも打つ人（ループの最後の手で打ち、最初の手で球出しする人など）は、小さいほうに合わせる（trackWeight）
 					const w = weightOf(id, s, t);
@@ -1391,13 +1478,13 @@ function setup(root: HTMLElement) {
 		const running = new Set<string>();
 		const homes = animate
 			? [...frame.querySelectorAll<SVGGElement>('[data-side-player]')].map((g) => {
-					const input = JSON.parse(g.dataset.poseInput!) as SideFigureInput;
-					const bodyBack = g.dataset.poseBodyBack !== undefined ? Number(g.dataset.poseBodyBack) : sideFigure(input).bodyBack;
-					let cache: { key: string; fig: SideFigure } | undefined;
+					const input = poseInputOf(g)!;
+					const bodyBack = g.dataset.poseBodyBack !== undefined ? Number(g.dataset.poseBodyBack) : stillFigureOf(g).bodyBack;
 					const figAt = (y: number) => {
 						const angles = homePoseAt(y);
 						const key = Object.values(angles).map((v) => v.toFixed(2)).join(',');
-						if (cache?.key !== key) cache = { key, fig: sideFigure({ ...input, angles, bodyBack }) };
+						let cache = homeFigs.get(g);
+						if (cache?.key !== key) homeFigs.set(g, (cache = { key, fig: sideFigure({ ...input, angles, bodyBack }) }));
 						return cache.fig;
 					};
 					// 今いる奥行き: 立つ位置に、この手で動いた量（data-move-ty）を足す。手の切り替わりの混ぜ残り（data-blend-ty）は、
@@ -1622,11 +1709,7 @@ function setup(root: HTMLElement) {
 		if (!p) return undefined;
 		const pre = p.dataset.pre?.split(',').map(Number);
 		if (pre) return { x: pre[0], y: pre[1], h: p.dataset.preFromH !== undefined ? Number(p.dataset.preFromH) : HAND_FT };
-		const prev = frames[0].style.display;
-		frames[0].style.display = '';
-		const b = ballAt(p, 0);
-		frames[0].style.display = prev;
-		return b;
+		return ballGeoShown(p).pts[0];
 	};
 	/**
 	 * 最後の手 i から最初の手へ戻る: 人を最初の立ち位置まで動かし、ボールが最初の手の始まりとつながらなければ消す
@@ -1651,12 +1734,12 @@ function setup(root: HTMLElement) {
 			const sg = frame.querySelector(`[data-side-player="${id}"]`);
 			// 横から見た人の前後の位置は、data-pose-input の y（立つ奥行き）で比べる（頭は形の path なので座標を持たない）
 			const sg0 = first.querySelector<HTMLElement>(`[data-side-player="${id}"]`);
-			const yOf = (el: Element | null | undefined) => Number(JSON.parse((el as HTMLElement | null)?.dataset.poseInput ?? '{}').y);
+			const yOf = (el: Element | null | undefined) => Number((el ? poseInputOf(el) : undefined)?.y);
 			if (sg && sg0 && Number.isFinite(yOf(sg)) && Number.isFinite(yOf(sg0))) moves.push({ g: sg, from: translateOf(sg), to: [0, yOf(sg0) - yOf(sg)] });
 		});
 		// ボール: 最初の手の始まりが、最後の手の終わりと同じ所でなければ（新しい球を出す、別の人から始まる）、消してから出し直す
 		const lastP = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')][0];
-		const end = lastP ? ballAt(lastP, 1) : startBall(i);
+		const end = lastP ? ballGeoShown(lastP).pts[40] : startBall(i);
 		const start = firstBallStart();
 		const fresh = !!first.querySelector('path[data-kind="ball"][data-fresh]');
 		// 位置が同じでも、高さが違えば（例: 肩の高さで受けた球を、膝の高さのディンクで打ち始める）つながらないので出し直す

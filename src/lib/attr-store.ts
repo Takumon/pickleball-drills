@@ -90,3 +90,16 @@ export function parsedMatrix(el: Element): SVGMatrix | null {
 	scratch.setAttribute('transform', s);
 	return scratch.transform.baseVal.consolidate()?.matrix ?? null;
 }
+
+/**
+ * 図の要素の中の、sel に当たる最初の要素（root と sel ごとに覚えておく）。横から見た人の部品のように、図を用意したあとで
+ * 入れ替わらない要素だけに使う（毎コマ・手の切り替わりごとに、同じ部品を何十回も探していたため）
+ */
+const parts = new WeakMap<Element, Map<string, Element | null>>();
+export function part<T extends Element = Element>(root: Element, sel: string): T | null {
+	let m = parts.get(root);
+	if (!m) parts.set(root, (m = new Map()));
+	let el = m.get(sel);
+	if (el === undefined) m.set(sel, (el = root.querySelector(sel)));
+	return el as T | null;
+}

@@ -142,17 +142,24 @@ export function itemMinutes(it: MenuItem): number {
  */
 export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemMinutes(it));
 
-/** 見出しごとのまとまり（最初の見出しより前の項目は、見出しなしのまとまり） */
+/**
+ * 見出しごとのまとまり（最初の見出しより前の項目は、見出しなしのまとまり）。
+ * 休憩で見出しのまとまりが終わる。休憩のあと、次の見出しまでの項目は、見出しなしのまとまりにする
+ * （見出しの合計に入れず、全体の合計には入れる。書き手と決めた 2026-12-03: ゲーム・片付けを見出しなしで置くため）
+ */
 export function blocks(menu: Menu): { heading?: string; items: MenuItem[]; minutes: number }[] {
 	const out: { heading?: string; items: MenuItem[]; minutes: number }[] = [];
+	let prev: MenuItem | undefined;
 	for (const it of menu.items) {
 		if (it.kind === 'heading') out.push({ heading: it.text, items: [], minutes: 0 });
 		else {
-			if (out.length === 0) out.push({ items: [], minutes: 0 });
+			if (out.length === 0 || (prev?.kind === 'break' && it.kind !== 'break' && out[out.length - 1].heading !== undefined))
+				out.push({ items: [], minutes: 0 });
 			const b = out[out.length - 1];
 			b.items.push(it);
 			b.minutes += sectionMinutes(it);
 		}
+		prev = it;
 	}
 	return out;
 }

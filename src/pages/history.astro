@@ -1,0 +1,253 @@
+---
+/**
+ * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会で実際にやった練習メニューを、新しい順に並べる。
+ * 読む人はサークルのメンバー（B）とサークルの外の人（C）で、家でじっくり見る（docs/principles.md の「読者」）。入口はトップページの「運営しているサークル」のカード。
+ *
+ * - 1回ごとのカードに、開催日（曜日つき）・練習の長さ・面数と人数の目安・メニューの見出しとドリル名の短い一覧を出し、
+ *   「このメニューを開く」で練習メニューのページ（/?v=1&…。行をタップすると図が開く）へ行く。
+ * - サイトにまだないドリルは、メニューの自由記述の行にして文字だけで出す（データは src/data/practice-history.ts）。
+ * - 載せてよい情報はデータのファイルの先頭に書いた。会場・時刻・参加者は出さない。
+ * - 見た目はトップページ（index.astro）に合わせる: 深い緑・生成り・ライム、角の丸いカード。サイドバーは出さない（splash）。
+ */
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { getCollection } from 'astro:content';
+import { blocks, drillName, menuToQuery, type CatalogDrill } from '../lib/menu';
+import { PRACTICE_HISTORY, sessionKey, sessionMenu, validateHistory, type DrillVariants } from '../data/practice-history';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+// ドリルの名前は、練習メニューのページと同じ決まり（drillName）で作る。そのために /drills.json と同じ形のデータを作る
+const docs = await getCollection('docs', (e) => !!e.data.drill);
+const byId = new Map<string, CatalogDrill>(
+	docs.map((e) => {
+		const d = e.data.drill!;
+		return [
+			d.id,
+			{
+				id: d.id,
+				title: e.data.title,
+				category: d.category,
+				categoryLabel: d.category,
+				order: 0,
+				url: `${base}/${e.id}/`,
+				fragment: `${base}/fragments/${d.id}/`,
+				variants: d.variants.map((v) => ({ key: v.key, name: v.name, default: v.default })),
+			},
+		];
+	}),
+);
+const variants: DrillVariants = new Map([...byId].map(([id, d]) => [id, d.variants]));
+// 全部の回のメニューが読めるか、ドリルと派生形があるか、合計が練習の長さを超えないかを確かめる。外れたらビルドを止める
+validateHistory(PRACTICE_HISTORY, variants);
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+/** 例: 2026-11-26 → 2026年11月26日（木） */
+const fmtDate = (iso: string) => {
+	const [y, m, d] = iso.split('-').map(Number);
+	const w = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+	return `${y}年${m}月${d}日（${w}）`;
+};
+
+const sessions = PRACTICE_HISTORY.map((s) => {
+	const menu = sessionMenu(s);
+	return {
+		key: sessionKey(s),
+		date: s.date,
+		dateLabel: fmtDate(s.date),
+		part: s.part,
+		meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `約${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
+		theme: menu.theme,
+		// 短い一覧: 見出しごとに、ドリル名と自由記述の行を並べる。休憩と、補足の行（「・」で始まる自由記述）は出さない。
+		// 名前は「、」でつなぐ（1行ずつ縦に並べると、20行を超える回でカードが長くなりすぎるため）
+		blocks: blocks(menu)
+			.map((b) => ({
+				heading: b.heading,
+				// 同じ名前が続くとき（決まりだけを変えて2回やった 7/11 など）は、1つにまとめる
+				names: b.items
+					.flatMap((it) => (it.kind === 'drill' ? [drillName(it, byId)] : it.kind === 'note' && !it.text.startsWith('・') ? [it.text] : []))
+					.filter((n, i, all) => n !== all[i - 1]),
+			}))
+			.filter((b) => b.names.length > 0),
+		url: `${base}/?${menuToQuery(menu)}`,
+	};
+});
+
+const DESCRIPTION = '練馬ピックルの練習会で実際にやった練習メニューの記録です。開催日・練習の長さ・面数と人数の目安を、新しい順に載せています。メニューを開くと、ドリルの図が動きます。';
+---
+
+<StarlightPage frontmatter={{ title: '練習の記録', template: 'splash', description: DESCRIPTION }}>
+	<div class="history not-content">
+		<p class="lead">練馬ピックルの練習会で実際にやった練習メニューです。メニューを開くと、ドリルの図が動きます。</p>
+
+		<ol class="sessions">
+			{
+				sessions.map((s) => (
+					<li class="session" id={s.key}>
+						<div class="head">
+							<h2 class="date">
+								<time datetime={s.date}>{s.dateLabel}</time>
+								{s.part && <span class="part">{s.part}</span>}
+							</h2>
+							<p class="meta">
+								{s.meta.map((m) => (
+									<span>{m}</span>
+								))}
+							</p>
+						</div>
+						{s.theme && <p class="theme">{`テーマ：${s.theme}`}</p>}
+						<dl class="blocks">
+							{s.blocks.map((b) => (
+								<div class="block">
+									{b.heading !== undefined && <dt>{b.heading}</dt>}
+									<dd>{b.names.join('、')}</dd>
+								</div>
+							))}
+						</dl>
+						<a class="open" href={s.url}>
+							このメニューを開く<span aria-hidden="true">→</span>
+						</a>
+					</li>
+				))
+			}
+		</ol>
+	</div>
+</StarlightPage>
+
+<style>
+	/* 配色はトップページ（index.astro）と共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム */
+	.history {
+		--brand-bg: #123521;
+		--brand-tile: #1b4a2f;
+		--brand-paper: #f4f1e6;
+		--brand-ink: #10241a;
+		--brand-lime: #c6df4a;
+		max-width: 45rem;
+		margin-inline: auto;
+	}
+	.lead {
+		margin: 0;
+		line-height: 1.75;
+		color: var(--sl-color-gray-2);
+	}
+	.sessions {
+		display: grid;
+		gap: 1rem;
+		margin: 1.75rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	/* カードはトップの「運営しているサークル」のカードと同じ色と角: ライトは生成り、ダークは緑 */
+	.session {
+		margin: 0;
+		padding: 1.1rem 1.25rem 1.25rem;
+		border-radius: 1.1rem;
+		background: var(--brand-paper);
+		color: var(--brand-ink);
+		scroll-margin-top: 5rem;
+	}
+	:global(:root[data-theme='dark']) .session {
+		background: var(--brand-tile);
+		color: var(--brand-paper);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+	.date {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
+		font-size: var(--sl-text-xl);
+		font-weight: 800;
+		line-height: 1.3;
+		color: inherit;
+	}
+	/* 見出しの前のライムの縦棒は、トップの区画の見出しと同じ */
+	.date::before {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		height: 1.2em;
+		border-radius: 999px;
+		background: var(--brand-lime);
+	}
+	.part {
+		padding: 0.05rem 0.55rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
+	}
+	:global(:root[data-theme='dark']) .part {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0;
+	}
+	.meta span {
+		padding: 0.1rem 0.6rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		background: rgba(18, 53, 33, 0.1);
+	}
+	:global(:root[data-theme='dark']) .meta span {
+		background: rgba(244, 241, 230, 0.14);
+	}
+	.theme {
+		margin: 0.75rem 0 0;
+		font-weight: 700;
+		line-height: 1.6;
+	}
+	.blocks {
+		margin: 0.85rem 0 0;
+		padding: 0;
+	}
+	.block + .block {
+		margin-top: 0.6rem;
+	}
+	.blocks dt {
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+	}
+	.blocks dt::before {
+		content: '■ ';
+	}
+	.blocks dd {
+		margin: 0.1rem 0 0;
+		font-size: var(--sl-text-sm);
+		line-height: 1.7;
+		opacity: 0.85;
+		overflow-wrap: anywhere;
+	}
+	/* ボタンはトップのサークルのカードのリンク（.circle-link）と同じ形 */
+	.open {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 1rem;
+		padding: 0.6rem 1.1rem;
+		border-radius: 999px;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+	:global(:root[data-theme='dark']) .open {
+		background: var(--brand-lime);
+		color: var(--brand-ink);
+	}
+	.open:hover {
+		filter: brightness(1.1);
+	}
+</style>

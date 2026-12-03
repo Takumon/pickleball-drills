@@ -1021,16 +1021,20 @@ function setup(root: HTMLElement) {
 		// 手で投げる球を受けた人の「受ける」の文字（受けた勢いを吸収している間だけ）
 		const carryLabels = [...frame.querySelectorAll<SVGTextElement>('[data-carry-label]')];
 		const setCarryLabels = (on: boolean) => carryLabels.forEach((t) => t.classList.toggle('on', on));
+		// 印を外すのは、付いているときだけ（付いていない印を外しても class を書き直すことになり、毎こま図の描き直しが増えるため。2026-12-03）
+		const markOff = (m: Element) => {
+			if (m.classList.contains('on') || m.classList.contains('pop')) m.classList.remove('on', 'pop');
+		};
 		const setPreRings = (on: boolean) =>
 			preRings.forEach((m) => {
 				if (on && !m.classList.contains('on')) m.classList.add('on', ...(animate ? ['pop'] : []));
-				if (!on) m.classList.remove('on', 'pop');
+				if (!on) markOff(m);
 			});
 		const showMarks = (ratio: number) =>
 			marks.forEach((m) => {
 				const on = ratio >= Number(m.dataset.at) - 0.001;
 				if (on && !m.classList.contains('on')) m.classList.add('on', ...(animate ? ['pop'] : []));
-				if (!on) m.classList.remove('on', 'pop');
+				if (!on) markOff(m);
 			});
 		// ボールを描く: コートの図ではボールを線の上（打つ人・受ける人のパドルの位置）に置き、高いほど少し大きく描く。
 		// 高さは右の帯（横から見た図）で見せる。pos がなければ隠す
@@ -1374,6 +1378,10 @@ function setup(root: HTMLElement) {
 		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでの長いほう（tick が手を終える時刻）
 		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0);
 		const fill = fills[i];
+		/** 人の transform を、値が変わるときだけ書く（着いた人は、球が飛び終わるまで毎こま同じ値になる。2026-12-03） */
+		const setIf = (el: Element, v: string) => {
+			if (el.getAttribute('transform') !== v) el.setAttribute('transform', v);
+		};
 		let t0 = performance.now();
 		const tick = (now: number) => {
 			const elapsed = now - t0;
@@ -1456,12 +1464,12 @@ function setup(root: HTMLElement) {
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
 				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
 				const [mx, my] = along ? along(tm) : [dx * em, dy * em];
-				g?.setAttribute('transform', `translate(${mx} ${my})`);
+				if (g) setIf(g, `translate(${mx} ${my})`);
 				// 手の切り替わりで形を混ぜている間は、前の手で動いた分の残り（data-blend-ty。lib/side-blend.ts）も足す。
 				// 混ぜる側も同じ式で書けるように、動いた量を data-move-ty に残す
 				if (sg) {
-					sg.dataset.moveTy = String(my);
-					sg.setAttribute('transform', `translate(0 ${my + Number(sg.dataset.blendTy ?? 0)})`);
+					if (sg.dataset.moveTy !== String(my)) sg.dataset.moveTy = String(my);
+					setIf(sg, `translate(0 ${my + Number(sg.dataset.blendTy ?? 0)})`);
 				}
 				// 走る人: 走り出すこまでは、ホームポジションを重ねた形を先に描いてから走る形へ移す（runnerRig がその形を覚えて、そこから混ぜる）
 				const id = sg?.dataset.sidePlayer ?? '';

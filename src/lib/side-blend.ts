@@ -57,6 +57,44 @@ export function snapshotSide(frame: Element): Snap {
 }
 
 const NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
+/**
+ * 形の文字列（path の d・points・transform）を読み解いた形: 中の数の列と、数を抜いた形（数を # にした文字列）。
+ * join は数を f(i) に入れ替えた文字列を作る（前の s.replace(NUM, …) と同じ文字列。数は toFixed(4) で丸める）
+ */
+type Parsed = { nums: number[]; shape: string; join: (f: (i: number) => number) => string };
+/**
+ * 読み解いた形を、文字列ごとに覚えておく（新しく使った順。上限 PARSE_MAX）。
+ * 毎コマ、止まった形とホームポジションの同じ文字列（頭の形は数が130ほど）を何度も読み解いていた
+ * （書き手と決めた 2026-12-03: 無駄に重い処理を直す。CPU 4倍遅くで、1コマあたりのスクリプトが約2割減る）
+ */
+const PARSE_MAX = 600;
+const parsedCache = new Map<string, Parsed | null>();
+function parsed(s: string): Parsed | null {
+	const hit = parsedCache.get(s);
+	if (hit !== undefined) {
+		parsedCache.delete(s);
+		parsedCache.set(s, hit);
+		return hit;
+	}
+	const m = s.match(NUM);
+	let p: Parsed | null = null;
+	if (m) {
+		const nums = m.map(Number);
+		const parts = s.split(NUM);
+		p = {
+			nums,
+			shape: parts.join('#'),
+			join: (f) => {
+				let out = parts[0];
+				for (let i = 0; i < nums.length; i++) out += String(+f(i).toFixed(4)) + parts[i + 1];
+				return out;
+			},
+		};
+	}
+	if (parsedCache.size >= PARSE_MAX) parsedCache.delete(parsedCache.keys().next().value!);
+	parsedCache.set(s, p);
+	return p;
+}
 /** transform を { 名前: 数 } にする（translate(x y) rotate(r cx cy) の形） */
 const ops = (v: string) => new Map([...v.matchAll(/(translate|rotate)\(([^)]*)\)/g)].map((m) => [m[1], (m[2].match(NUM) ?? []).map(Number)]));
 /**
@@ -87,31 +125,21 @@ const offsetMix = (old: string, first: string, cur: string, t: number) => {
 		[f, c] = alignTransforms(f, c);
 		[o, f] = alignTransforms(o, f);
 	}
-	const no = o.match(NUM);
-	const nf = f.match(NUM);
-	const nc = c.match(NUM);
-	const shape = (v: string) => v.replace(NUM, '#');
-	if (!no || !nf || !nc || no.length !== nc.length || nf.length !== nc.length || shape(o) !== shape(c) || shape(f) !== shape(c)) return cur;
-	let i = 0;
-	return c.replace(NUM, () => {
-		const v = Number(nc[i]) + (Number(no[i]) - Number(nf[i])) * (1 - t);
-		i++;
-		return String(+v.toFixed(4));
-	});
+	const no = parsed(o);
+	const nf = parsed(f);
+	const nc = parsed(c);
+	if (!no || !nf || !nc || no.nums.length !== nc.nums.length || nf.nums.length !== nc.nums.length || no.shape !== nc.shape || nf.shape !== nc.shape) return cur;
+	return nc.join((i) => nc.nums[i] + (no.nums[i] - nf.nums[i]) * (1 - t));
 };
 const mix = (a0: string, b0: string, t: number) => {
+	// 割合が 1 のときは、読み解く前に行き先をそのまま返す（下で読み解いても、どの場合も b0 を返す）
+	if (t >= 1) return b0;
 	const isT = (v: string) => v === '' || /^\s*(translate|rotate)\(/.test(v);
 	const [a, b] = isT(a0) && isT(b0) && a0 !== b0 ? alignTransforms(a0, b0) : [a0, b0];
-	const na = a.match(NUM);
-	const nb = b.match(NUM);
-	if (!na || !nb || na.length !== nb.length || a.replace(NUM, '#') !== b.replace(NUM, '#')) return b0;
-	if (t >= 1) return b0;
-	let i = 0;
-	return b.replace(NUM, () => {
-		const v = Number(na[i]) + (Number(nb[i]) - Number(na[i])) * t;
-		i++;
-		return String(+v.toFixed(4));
-	});
+	const na = parsed(a);
+	const nb = parsed(b);
+	if (!na || !nb || na.nums.length !== nb.nums.length || na.shape !== nb.shape) return b0;
+	return nb.join((i) => na.nums[i] + (nb.nums[i] - na.nums[i]) * t);
 };
 
 /**

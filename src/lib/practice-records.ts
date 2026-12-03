@@ -31,6 +31,8 @@ export interface PracticeRecord {
 	blocks: { heading?: string; minutes: string; rows: PracticeRecordRow[] }[];
 	/** 練習メニューのページ（/?v=1&…） */
 	url: string;
+	/** 共有用の短い URL（/m/<回の id>/。開くと url へ移る。src/pages/m/[id].astro） */
+	shortUrl: string;
 }
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -93,6 +95,7 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 				}),
 			})),
 			url: `${base}/?${menuToQuery(menu)}`,
+			shortUrl: `${base}/m/${ids[i]}/`,
 		};
 	});
 }

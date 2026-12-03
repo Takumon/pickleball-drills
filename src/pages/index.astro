@@ -119,7 +119,11 @@ const tiles = categories
 					<p class="circle-name">{circle.name}</p>
 				</div>
 				<p>{circle.intro}</p>
-				<a class="circle-link" href={circle.url} target="_blank" rel="noopener">テニスベアの{circle.name}のページ ↗</a>
+				{/* 練習の記録（/history/）へのリンクを、テニスベアのページへのリンクの前に置く。実際の練習の中身を見てから、サークルのページへ進めるように（書き手と決めた 2026-12-03） */}
+				<div class="circle-links">
+					<a class="circle-link" href={`${base}/history/`}>練習の記録を見る<span aria-hidden="true">→</span></a>
+					<a class="circle-link" href={circle.url} target="_blank" rel="noopener">テニスベアの{circle.name}のページ ↗</a>
+				</div>
 			</div>
 		</section>
 
@@ -1090,10 +1094,16 @@ const tiles = categories
 		font-size: var(--sl-text-xl);
 		font-weight: 800;
 	}
+	.circle-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
 	.circle-link {
 		display: inline-flex;
 		align-items: center;
-		margin-top: 1rem;
+		gap: 0.4rem;
 		padding: 0.6rem 1.1rem;
 		border-radius: 999px;
 		background: var(--brand-bg);

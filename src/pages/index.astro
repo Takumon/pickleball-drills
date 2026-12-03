@@ -12,8 +12,6 @@ import ShareButtons from '../components/ShareButtons.astro';
 import { categories } from '../config/categories';
 import { circle } from '../config/circle';
 import MenuShowcase from '../components/MenuShowcase.astro';
-import PracticeRecordCard from '../components/PracticeRecordCard.astro';
-import { practiceRecords } from '../lib/practice-records';
 import { Image } from 'astro:assets';
 // 練馬ピックルのロゴ（テニスベアのサークルの画像を丸く切り出したもの。書き手が渡した画像）
 import circleLogo from '../assets/circle-logo.jpg';
@@ -46,9 +44,6 @@ const tiles = categories
 		any: drills.some((d) => d.category === c.code || d.subCategories.includes(c.code)),
 	}))
 	.filter((c) => c.any);
-// 「練習の記録」の区画に出す一番新しい1回分と、回数（データは新しい順。src/data/practice-history.ts）
-const records = await practiceRecords();
-const latestRecord = records[0];
 ---
 
 {/* トップページ（と練習メニュー）はサイドバーを出さない（splash）。広い画面でもトップの中身に目が行くようにする（書き手の指摘） */}
@@ -98,21 +93,9 @@ const latestRecord = records[0];
 		<MenuShowcase />
 
 		{/*
-		  練習の記録（/history/）の入口。「練習メニューを作る」の帯のすぐ下、サークルの紹介の上に置く（書き手の指摘 2026-12-03: 入口が一番下のサークルのカードの中のボタンだけで、気づけなかった）。
-		  説明やボタンだけを並べず、一番新しい1回分のカードを /history/ と同じ部品（PracticeRecordCard.astro）でそのまま見せる（docs/principles.md の「見せ方の方針」）。
-		  閉じた一覧なので図は読み込まず、最初の表示は重くならない。サークルのカードの中の「練習の記録を見る」も残す。
-		  #top-page の中なので、練習メニューの表示（menu-mode）では出ない
+		  練習の記録（/history/）の区画はトップに置かない。練馬ピックルの練習会の記録で、大抵の人には関係がないため（書き手の指摘 2026-12-03）。
+		  入口は、一番下の「運営しているサークル」のカードの中の「練習の記録を見る」と、サイドバーの一番下の「練習の記録」（astro.config.mjs）
 		*/}
-		{latestRecord && (
-			<section class="block records">
-				<h2>練習の記録</h2>
-				<p class="records-lead">{circle.name}の練習会で実際にやった練習メニューです。</p>
-				<div class="records-card">
-					<PracticeRecordCard record={latestRecord} level={3} />
-				</div>
-				<a class="all-drills" href={`${base}/history/`}>すべての記録を見る（全{records.length}回）<span aria-hidden="true">→</span></a>
-			</section>
-		)}
 	</div>
 
 	<div id="menu-view" hidden data-base={base}>
@@ -1081,16 +1064,6 @@ const latestRecord = records[0];
 	}
 	.all-drills:hover {
 		border-color: var(--sl-color-accent);
-	}
-	/* 練習の記録の区画。カードの見た目は PracticeRecordCard.astro（/history/ と同じ）。幅はほかの区画とそろえる */
-	/* スマホの幅で、最後の「す。」だけが次の行に落ちないようにする */
-	.records-lead {
-		text-wrap: pretty;
-		line-height: 1.75;
-		color: var(--sl-color-gray-2);
-	}
-	.records-card {
-		margin-top: 1rem;
 	}
 	/* カードの幅は、トップの中身の幅（カテゴリのタイルなど）とそろえる。別の最大幅を付けない（書き手の指摘） */
 	.circle-card {

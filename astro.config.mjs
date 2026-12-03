@@ -126,8 +126,6 @@ export default defineConfig({
 			},
 			sidebar: [
 				{ label: 'ドリル一覧', slug: 'drills' },
-				// 練習の記録（src/pages/history.astro）は docs のコレクションではないので link で書く。Starlight が base（/pickleball-drills）を付ける（書き手と決めた 2026-12-03）
-				{ label: '練習の記録', link: '/history/' },
 				...categories.map((c) => ({
 					label: c.label,
 					badge: { text: String(drillCount(c.code)), class: 'drill-count' },
@@ -138,6 +136,9 @@ export default defineConfig({
 				{ label: '図の見方', slug: 'legend' },
 				{ label: '大原則', slug: 'principles' },
 				{ label: '用語集', slug: 'glossary' },
+				// 練習の記録も、図の見方・大原則・用語集と同じく、ほとんどの人には関係がないので、カテゴリのあと・一番下に置く（書き手の指摘 2026-12-03。前は「ドリル一覧」のすぐ下）。
+				// src/pages/history.astro は docs のコレクションではないので link で書く。Starlight が base（/pickleball-drills）を付ける
+				{ label: '練習の記録', link: '/history/' },
 			],
 		}),
 	],

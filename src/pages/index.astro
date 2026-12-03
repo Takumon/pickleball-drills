@@ -160,8 +160,14 @@ const tiles = categories
 		 * まだなら、その場で「読み込み中…」を出し（仮の高さになる）、読み込んでから入れる
 		 */
 		ensure: () => Promise<void>;
+		/** 閉じたまま、中身を入れて図を準備しておく（先の組み立て）。2回に分けて進め、終わったら true を返す */
+		prebuild: () => boolean;
+		/** 先の組み立てをやめ、枠を隠す（入れた中身と準備した図は残す） */
+		demote: () => void;
 	};
 	const ctls = new WeakMap<HTMLElement, RowCtl>();
+	/** 先の組み立てで閉じたまま準備した行を、開くときにふつうの枠に戻す（row で作る。setOpen が呼ぶ） */
+	const releasers = new WeakMap<HTMLElement, () => void>();
 
 	if (menu) {
 		document.getElementById('top-page')!.hidden = true;
@@ -258,7 +264,13 @@ const tiles = categories
 						throw e;
 					},
 				));
-		const insert = (html: string) => {
+		/** 中身の HTML を入れた（図はまだ準備していないことがある。先の組み立ての途中） */
+		let filled = false;
+		/** 図を準備した */
+		let finished = false;
+		/** 先の組み立てで止めておいた図（開いたときに動かす） */
+		let held: HTMLElement[] = [];
+		const fill = (html: string) => {
 			inner.innerHTML = html;
 			// 中のリンクで別のページへ移るとメニューに戻りにくいので、別のタブで開く
 			inner.querySelectorAll('a').forEach((a) => {
@@ -266,20 +278,77 @@ const tiles = categories
 				a.rel = 'noopener';
 			});
 			inner.append(panelFoot(li, variant ? `${d.url}?variant=${encodeURIComponent(variant.key)}` : d.url));
+			panel.dataset.state = 'ready';
+			filled = true;
+		};
+		const finish = () => {
+			if (finished) return;
+			finished = true;
 			// 図の組み立ては文字の箱の大きさ（getBBox）を測るので、枠が表示されている（hidden でない）ときに呼ぶ。
 			// 枠の高さが 0 でも、中身は普通に並んでいる（はみ出しを切っているだけ）ので測れる。
-			// 図のアニメーションは、見える所に入ってから court-anim.ts の IntersectionObserver が動かす
-			setupCourtAnimations(panel);
+			// 図のアニメーションは、見える所に入ってから court-anim.ts の IntersectionObserver が動かす。
+			// 派生形を先に選ぶ（showVariant）。選んだ派生形の図だけを準備し、見せないほかの派生形の図は準備しないため（court-anim.ts の data-court-defer）
 			showVariant(panel, variant?.key);
+			setupCourtAnimations(panel);
 			applyVariantText(panel, variant?.key);
-			panel.dataset.state = 'ready';
+		};
+		const insert = (html: string) => {
+			fill(html);
+			finish();
 		};
 		const insertNow = () => {
-			if (panel.dataset.state === 'ready') return true;
+			if (filled) {
+				finish();
+				return true;
+			}
 			if (text === undefined || panel.hidden) return false;
 			insert(text);
 			return true;
 		};
+		/** 先の組み立ての途中か、終わって閉じたまま待っているか（枠を高さ 0 で出している） */
+		const prebuilding = () => panel.dataset.prebuilt !== undefined;
+		const prebuild = () => {
+			if (li.classList.contains('open') || text === undefined) return true;
+			if (!prebuilding()) {
+				// 閉じた行の枠を出す: 高さ 0 で切って見せない（開くアニメーションの始まりと同じ）。中の操作できる物には届かないようにする（inert）
+				if (!panel.hidden || finished) return true;
+				panel.dataset.prebuilt = '';
+				panel.inert = true;
+				panel.style.height = '0px';
+				panel.style.overflow = 'hidden';
+				panel.hidden = false;
+			}
+			// 1回目: HTML を入れる（入れたあと、ブラウザが手の空いたときに並べる）。2回目: 図を準備して、図を止めておく
+			if (!filled) {
+				fill(text);
+				return false;
+			}
+			if (!finished) {
+				finish();
+				// 高さ 0 の枠の中でも、図は見える所にあると判断されて動き出すことがあるので、開くまで止めておく
+				held = [...panel.querySelectorAll<HTMLElement>('[data-court-anim][data-court-ready]')].filter((a) => !a.closest('.vs-panel.off'));
+				held.forEach((a) => a.dispatchEvent(new Event('court-anim:pause')));
+			}
+			return true;
+		};
+		// 枠を隠す（ほかの閉じた行と同じ）。止めておいた図は開くときに動かす（release）
+		const demote = () => {
+			if (!prebuilding() || li.classList.contains('open')) return;
+			delete panel.dataset.prebuilt;
+			panel.inert = false;
+			panel.hidden = true;
+			panel.style.height = '';
+			panel.style.overflow = '';
+		};
+		/** 開くとき（setOpen）に呼ぶ: 先の組み立ての枠を、ふつうの開いた枠にし、止めておいた図を動かす（枠を隠したあとに開くときも） */
+		const release = () => {
+			delete panel.dataset.prebuilt;
+			panel.inert = false;
+			const h = held;
+			held = [];
+			h.forEach((a) => a.dispatchEvent(new Event('court-anim:play')));
+		};
+		releasers.set(li, release);
 		let ensuring: Promise<void> | undefined;
 		const ensure = () =>
 			(ensuring ??= (async () => {
@@ -308,10 +377,10 @@ const tiles = categories
 			})());
 		const prefetch = (signal: AbortSignal) =>
 			fetchText('low', signal).then(
-				() => {},
+				() => schedulePrebuild(),
 				() => {},
 			);
-		ctls.set(li, { prefetch, ensure });
+		ctls.set(li, { prefetch, ensure, prebuild, demote });
 		btn.addEventListener('click', () => {
 			if (li.classList.contains('open')) {
 				closePanel(li);
@@ -329,7 +398,7 @@ const tiles = categories
 					void ensure();
 				},
 				others.length ? { btn, target: (top) => Math.max(top, topLine()) } : undefined,
-			);
+			).then(() => schedulePrebuild());
 			dismissHint();
 		});
 		return li;
@@ -381,6 +450,53 @@ const tiles = categories
 				pumpPrefetch();
 			});
 		}
+	}
+
+	/*
+	 * 先の組み立て（書き手の指摘 2026-12-03: 先読みしても、開くときの準備に時間がかかる）。
+	 * 先読みは文字列だけなので、開くときに、中身を並べる（ブラウザが文字と図の形を初めて組む）・図を準備する（setup）時間が、タップのあとにかかっていた
+	 * （CPU 4倍遅くで 0.1〜0.55 秒）。そこで、次に開かれそうな1行だけ、閉じたまま中身を入れて図を準備しておく。
+	 * - 組み立てる行: 開いている行がなければメニューの最初のドリル、開いている行があればその次のドリル（「次のメニューへ」で開く行）。1行だけ
+	 *   （中身を並べたままにすると、図の要素の分だけメモリを使うので、近い行だけにする）。行き先が変わったら、前に組み立てた行は枠を隠す（中身は残す）
+	 * - 閉じたままの枠は高さ 0 で切って出しておく（開くアニメーションの始まりと同じ形。隠すとブラウザが中身を並べない）。中の物は操作できないようにし（inert）、
+	 *   図は準備のあと止めておく。開くときは枠の高さを動かすだけで、図はそこから動き出す
+	 * - 手が空いたとき（requestIdleCallback。ない端末では少し待ってから）に、2回に分けて進める（HTML を入れる → ブラウザが並べる → 図を準備する）。
+	 *   ほかの図が動いていて手が空かないときも、PREBUILD_WAIT_MS 待ったら進める
+	 * - 組み立ての途中で開いたときは、残りをその場で済ませて開く
+	 */
+	const PREBUILD_WAIT_MS = 1500;
+	let prebuildTimer: number | undefined;
+	/** 組み立てて閉じたまま待っている行（組み立ての途中も含む） */
+	const prebuilt = new Set<HTMLElement>();
+
+	/** 次に組み立てる行（開いている行の次の行。開いている行がなければ最初の行） */
+	function prebuildTarget(): HTMLElement | undefined {
+		const rows = openableRows();
+		const open = rows.findIndex((li) => li.classList.contains('open'));
+		return rows[open + 1];
+	}
+
+	/** 先の組み立てを、手が空いたときに1歩進める（wait: 手が空かなくても進めるまでの時間） */
+	function schedulePrebuild(wait = PREBUILD_WAIT_MS) {
+		if (prebuildTimer !== undefined) return;
+		if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+		const run = () => {
+			prebuildTimer = undefined;
+			// 開閉のアニメーションの途中は進めず、あとで進め直す（アニメーションの終わりに先の組み立てを呼び直さない開閉があっても、組み立てが止まらないように）
+			if (animating) return schedulePrebuild(wait);
+			const target = prebuildTarget();
+			for (const li of prebuilt) {
+				if (li === target) continue;
+				prebuilt.delete(li);
+				ctls.get(li)?.demote();
+			}
+			const ctl = target && ctls.get(target);
+			if (!target || !ctl) return;
+			prebuilt.add(target);
+			// 2歩目（図の準備）は、HTML を入れたあとブラウザが一度並べてから進める（早めに進めてよい）
+			if (!ctl.prebuild()) schedulePrebuild(PREBUILD_WAIT_MS / 3);
+		};
+		prebuildTimer = 'requestIdleCallback' in window ? requestIdleCallback(run, { timeout: wait }) : (window as Window).setTimeout(run, wait / 3);
 	}
 
 	/** 読む人が待っている行のほかの先読みを止め、列の先頭に戻す（あとで読み込み直す） */
@@ -506,6 +622,10 @@ const tiles = categories
 		if (!panel || !btn) return;
 		btn.setAttribute('aria-expanded', String(open));
 		li.classList.toggle('open', open);
+		if (open) {
+			prebuilt.delete(li);
+			releasers.get(li)?.();
+		}
 		if (open && panel.hidden) {
 			panel.style.height = '0px';
 			panel.style.overflow = 'hidden';
@@ -633,7 +753,7 @@ const tiles = categories
 	 */
 	function settleAfterLoad(li: HTMLElement) {
 		if (animating || !li.classList.contains('open')) return;
-		void transition(() => {});
+		void transition(() => {}).then(() => schedulePrebuild());
 	}
 
 	/**
@@ -662,7 +782,7 @@ const tiles = categories
 				void ctl.ensure();
 			},
 			{ btn, target: () => topLine() },
-		);
+		).then(() => schedulePrebuild());
 		// キーボードで操作している人が、開いた行から続けて操作できるよう、行のボタンに移す（スクロールはさせない）
 		btn.focus({ preventScroll: true });
 	}
@@ -675,7 +795,7 @@ const tiles = categories
 	function closePanel(li: HTMLElement) {
 		const btn = li.querySelector<HTMLButtonElement>(':scope > .menu-drill');
 		if (!btn) return;
-		void transition(() => setOpen(li, false), { btn, target: (top) => (top < topLine() ? topLine() : undefined) });
+		void transition(() => setOpen(li, false), { btn, target: (top) => (top < topLine() ? topLine() : undefined) }).then(() => schedulePrebuild());
 		btn.focus({ preventScroll: true });
 	}
 

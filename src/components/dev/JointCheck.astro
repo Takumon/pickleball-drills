@@ -289,6 +289,13 @@
 			});
 			tr.tick();
 		});
+		// 準備を後に回した図（見えていない派生形の図・もしもの場面の図。court-anim.ts の data-court-defer）を、いま準備させる
+		// （準備していない図はコマのバーを押しても動かず、測れないため）。準備したあと、図が見える所にあるかの判断が済むまで少し待つ
+		const waiting = [...doc.querySelectorAll<HTMLElement>('[data-court-anim][data-court-wait]')];
+		if (waiting.length) {
+			waiting.forEach((el) => el.dispatchEvent(new w.Event('court-anim:wake')));
+			await sleep(300);
+		}
 		const clock = installClock(w);
 		const anims = [...doc.querySelectorAll<HTMLElement>('[data-court-anim]')].map((el, idx) => {
 			const frames = [...el.querySelectorAll<SVGSVGElement>('svg.frame')];

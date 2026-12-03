@@ -48,16 +48,18 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 	const pointsEl = root.querySelector<HTMLElement>('[data-variant-points]');
 	const pointsBy: Record<string, string[]> = pointsEl ? JSON.parse(pointsEl.dataset.variantPoints ?? '{}') : {};
 	const thumb = sw.querySelector<HTMLElement>('.vs-thumb');
-	// 図のアニメーションは、見えている派生形の図だけ動かす（隠れた図は止めておき、選んだときに最初の手から動かす）。
-	// 止める・動かす合図を受け取れるよう、先にこの中の図を用意する（court-anim.ts。用意済みの図には何もしない）
-	setupCourtAnimations(sw);
+	const tabRow = sw.querySelector<HTMLElement>('.vs-tabs');
+	/** ボタンの並びが出ているか（並べる前の見た目の決まりだけで分かる。練習メニューの開く中身では出さない） */
+	const tabsShown = () => !!tabRow && getComputedStyle(tabRow).display !== 'none';
 	const animOf = (p: HTMLElement) => p.querySelector<HTMLElement>('[data-court-anim]');
 	const pauseHidden = () => panels.forEach((p) => p.classList.contains('off') && animOf(p)?.dispatchEvent(new Event('court-anim:pause')));
 	// 色の面を、選んでいるボタンの下へ動かす（instant: 最初に置くときは滑らせない）
 	const moveThumb = (instant: boolean) => {
 		const on = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
-		// 見えていない（閉じた欄の中など）ときは測れないので、動かさない。見えたときに ResizeObserver が合わせ直す
-		if (!thumb || !on || on.offsetWidth === 0) return;
+		// 見えていない（閉じた欄の中など）ときは測れないので、動かさない。見えたときに ResizeObserver が合わせ直す。
+		// ボタンの並びを出さないとき（練習メニューの開く中身）は、幅を測る前にやめる（測ると、ブラウザが中身を全部並べてから答えるので、開くのが遅くなる）
+		if (!thumb || !on || !tabsShown()) return;
+		if (on.offsetWidth === 0) return;
 		thumb.classList.toggle('instant', instant);
 		thumb.style.width = `${on.offsetWidth}px`;
 		thumb.style.transform = `translateX(${on.offsetLeft}px)`;
@@ -115,6 +117,11 @@ function setupVariantSwitch(sw: HTMLElement, root: ParentNode, key: string | und
 	const k0 = key?.toLowerCase();
 	if (k0 && tabs.some((t) => t.dataset.v === k0)) choose(k0, false, true);
 	else moveThumb(true);
+	// 図のアニメーションは、見えている派生形の図だけ動かす（隠れた図は止めておき、選んだときに最初の手から動かす）。
+	// 止める・動かす合図を受け取れるよう、この中の図を用意する（court-anim.ts。用意済みの図には何もしない）。
+	// 派生形を選んでから用意する: 見えていない派生形の図は、選ばれて動かす合図を受けるまで準備を後に回すので（DrillDetail.astro の data-court-defer）、
+	// 選ぶ前に用意すると、見せない図（最初に出ている派生形の図）の準備までしてしまう
+	setupCourtAnimations(sw);
 	pauseHidden();
 	// 見えている図は動かす（前に隠れて止めた図でも。動いている図には何もしない）
 	const on = panels.find((p) => !p.classList.contains('off'));

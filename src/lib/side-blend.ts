@@ -1,4 +1,6 @@
 import { syncArm } from './arm-shape';
+import { getAttr, parsedMatrix, part, removeAttr, setAttr } from './attr-store';
+import { poseInputOf } from './side-render';
 import type { SideFigure } from './side-figure';
 /**
  * 手が切り替わるときに、横から見た人の形をなめらかにつなぐ（書き手と決めた: 切り替わりでパドルや腕が跳ばないように）。
@@ -34,11 +36,11 @@ export const BLEND_MS = 260;
 type Snap = Map<string, Map<string, string>>;
 /** 人ごと動かした量（transform の translate の縦） */
 const moved = (g: Element) => {
-	const m = g.getAttribute('transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+	const m = getAttr(g, 'transform')?.match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
 	return m ? Number(m[2]) : 0;
 };
 /** 人の立つ奥行き（data-pose-input の y に、人ごと動かした量を足す） */
-const baseY = (g: HTMLElement) => Number(JSON.parse(g.dataset.poseInput ?? '{}').y) + moved(g);
+const baseY = (g: HTMLElement) => Number(poseInputOf(g)?.y) + moved(g);
 
 /** 横から見た人の形を、人ごとに覚える */
 export function snapshotSide(frame: Element): Snap {
@@ -48,8 +50,8 @@ export function snapshotSide(frame: Element): Snap {
 		m.set('y', String(baseY(g)));
 		m.set('ty', String(moved(g)));
 		for (const [sel, attrs] of PARTS) {
-			const el = g.querySelector(sel);
-			if (el) for (const a of attrs) m.set(`${sel}|${a}`, el.getAttribute(a) ?? '');
+			const el = part(g, sel);
+			if (el) for (const a of attrs) m.set(`${sel}|${a}`, getAttr(el, a) ?? '');
 		}
 		snap.set(g.dataset.sidePlayer ?? '', m);
 	}
@@ -165,7 +167,7 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 		const dur = durOf(g.dataset.sidePlayer ?? '');
 		if (ty) groups.push({ g, ty, mover: skip.has(g.dataset.sidePlayer ?? ''), dur });
 		for (const [sel, attrs] of PARTS) {
-			const el = g.querySelector(sel);
+			const el = part(g, sel);
 			if (!el) continue;
 			for (const a of attrs) items.push({ el, attr: a, key: `${sel}|${a}`, old: old.get(`${sel}|${a}`) ?? '', dur });
 		}
@@ -179,22 +181,21 @@ export function sideBlender(frame: Element, from: Snap, skip: Set<string> = new 
 				if (t >= 1) delete g.dataset.blendTy;
 				else g.dataset.blendTy = String(ty * (1 - t));
 				const y = Number(g.dataset.moveTy ?? 0) + Number(g.dataset.blendTy ?? 0);
-				if (y) g.setAttribute('transform', `translate(0 ${y})`);
-				else g.removeAttribute('transform');
-			} else if (t >= 1) g.removeAttribute('transform');
-			else g.setAttribute('transform', `translate(0 ${ty * (1 - t)})`);
+				if (y) setAttr(g, 'transform', `translate(0 ${y})`);
+				else removeAttr(g, 'transform');
+			} else if (t >= 1) removeAttr(g, 'transform');
+			else setAttr(g, 'transform', `translate(0 ${ty * (1 - t)})`);
 		}
 		for (const it of items) {
 			const t = ease(Math.min(1, ms / it.dur));
-			const cur = it.el.getAttribute(it.attr) ?? '';
+			const cur = getAttr(it.el, it.attr) ?? '';
 			const w = written.get(it.el)?.get(it.attr);
 			// 前のコマで混ぜた値のままなら、覚えている目標を使う。書き換わっていれば（打つ動き）、それが今の目標
 			if (w === undefined || cur !== w) (targets.get(it.el) ?? targets.set(it.el, new Map()).get(it.el)!).set(it.attr, cur);
 			const target = targets.get(it.el)!.get(it.attr)!;
 			it.first ??= target;
 			const v = offsetMix(it.old, it.first, target, t);
-			if (v === '') it.el.removeAttribute(it.attr);
-			else it.el.setAttribute(it.attr, v);
+			setAttr(it.el, it.attr, v === '' ? null : v);
 			(written.get(it.el) ?? written.set(it.el, new Map()).get(it.el)!).set(it.attr, v);
 		}
 		return ms >= BLEND_MS;
@@ -213,10 +214,10 @@ export function keepBase(g: Element) {
 	if (bases.has(g)) return;
 	const list: [Element, string, string][] = [];
 	for (const [sel, attrs] of BASE_PARTS) {
-		const el = g.querySelector<SVGElement>(sel);
+		const el = part<SVGElement>(g, sel);
 		if (!el) continue;
 		for (const a of attrs) {
-			const v = el.getAttribute(a) ?? '';
+			const v = getAttr(el, a) ?? '';
 			list.push([el, a, v]);
 			if (sel === '.side-upperarm' || sel === '.side-arm') el.dataset[a] ??= v;
 		}
@@ -225,24 +226,27 @@ export function keepBase(g: Element) {
 }
 /** 止まった形の属性の値（覚えていなければ undefined）。別の手の人の止まった形を読むときに使う（その手が前に動いて書き換わっていても読める） */
 export function baseValue(g: Element, sel: string, attr: string): string | undefined {
-	const el = g.querySelector(sel);
+	const el = part(g, sel);
 	return bases.get(g)?.find(([e, a]) => e === el && a === attr)?.[2];
 }
 /** 止まった形に戻す */
 export function restoreBase(g: Element) {
 	for (const [el, a, v] of bases.get(g) ?? []) {
-		if (v === '') el.removeAttribute(a);
-		else if (el.getAttribute(a) !== v) el.setAttribute(a, v);
+		const to = v === '' ? null : v;
+		if (getAttr(el, a) !== to) setAttr(el, a, to);
 	}
 }
-/** 線の両端に、その線の transform（打つ動きでパドルを動かした分）を当てた座標 */
+/**
+ * 線の両端に、その線の transform（打つ動きでパドルを動かした分）を当てた座標。
+ * transform は図の要素に触らずに読む（lib/attr-store.ts の parsedMatrix。読んだすぐあとに towardHome が transform を外すので、前の consolidate と同じ値になる）
+ */
 const endsOf = (el: SVGLineElement): [number, number][] => {
-	const n = (a: string) => Number(el.getAttribute(a));
+	const n = (a: string) => Number(getAttr(el, a));
 	const pts: [number, number][] = [
 		[n('x1'), n('y1')],
 		[n('x2'), n('y2')],
 	];
-	const m = el.transform?.baseVal?.consolidate()?.matrix;
+	const m = parsedMatrix(el);
 	return m ? pts.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]) : pts;
 };
 /** 腕とパドルの向きを混ぜるときに、前のこまで回した量（人ごと）。回す量が半回り（180°）をまたいでも、回る向きが急に逆にならないように使う */
@@ -269,14 +273,14 @@ export function towardHome(g: Element, home: SideFigure, w: number) {
 		['.side-hair', 'd', home.hair],
 	];
 	for (const [sel, a, v] of shapes) {
-		const el = g.querySelector(sel);
-		if (el) el.setAttribute(a, mix(el.getAttribute(a) ?? '', v, w));
+		const el = part(g, sel);
+		if (el) setAttr(el, a, mix(getAttr(el, a) ?? '', v, w));
 	}
-	const up = g.querySelector<SVGLineElement>('.side-upperarm');
-	const fore = g.querySelector<SVGLineElement>('.side-arm');
-	const grip = g.querySelector<SVGLineElement>('.side-grip');
-	const face = g.querySelector<SVGLineElement>('.side-paddle');
-	const hand = g.querySelector<SVGCircleElement>('.side-hand');
+	const up = part<SVGLineElement>(g, '.side-upperarm');
+	const fore = part<SVGLineElement>(g, '.side-arm');
+	const grip = part<SVGLineElement>(g, '.side-grip');
+	const face = part<SVGLineElement>(g, '.side-paddle');
+	const hand = part<SVGCircleElement>(g, '.side-hand');
 	if (!up || !fore || !grip || !face || !hand) return;
 	type V = [number, number];
 	const [s0, e0] = endsOf(up);
@@ -315,19 +319,19 @@ export function towardHome(g: Element, home: SideFigure, w: number) {
 	const h = add(e, at(1));
 	const p = [2, 3, 4, 5].map((i) => add(h, at(i)));
 	const line = (el: SVGLineElement, a: V, b: V) => {
-		el.setAttribute('x1', String(a[0]));
-		el.setAttribute('y1', String(a[1]));
-		el.setAttribute('x2', String(b[0]));
-		el.setAttribute('y2', String(b[1]));
-		el.removeAttribute('transform');
+		setAttr(el, 'x1', String(a[0]));
+		setAttr(el, 'y1', String(a[1]));
+		setAttr(el, 'x2', String(b[0]));
+		setAttr(el, 'y2', String(b[1]));
+		removeAttr(el, 'transform');
 	};
 	line(up, s, e);
 	line(fore, e, h);
 	line(grip, p[0], p[1]);
 	line(face, p[2], p[3]);
-	hand.setAttribute('cx', String(h[0]));
-	hand.setAttribute('cy', String(h[1]));
-	hand.removeAttribute('transform');
+	setAttr(hand, 'cx', String(h[0]));
+	setAttr(hand, 'cy', String(h[1]));
+	removeAttr(hand, 'transform');
 	syncArm(g);
 }
 
@@ -335,8 +339,8 @@ export function towardHome(g: Element, home: SideFigure, w: number) {
 export function snapshotGroup(g: Element): Map<string, string> {
 	const m = new Map<string, string>();
 	for (const [sel, attrs] of PARTS) {
-		const el = g.querySelector(sel);
-		if (el) for (const a of attrs) m.set(`${sel}|${a}`, el.getAttribute(a) ?? '');
+		const el = part(g, sel);
+		if (el) for (const a of attrs) m.set(`${sel}|${a}`, getAttr(el, a) ?? '');
 	}
 	return m;
 }
@@ -345,12 +349,11 @@ export function snapshotGroup(g: Element): Map<string, string> {
 export function blendGroup(g: Element, old: Map<string, string>, t: number) {
 	if (t >= 1) return;
 	for (const [sel, attrs] of PARTS) {
-		const el = g.querySelector(sel);
+		const el = part(g, sel);
 		if (!el) continue;
 		for (const a of attrs) {
-			const v = mix(old.get(`${sel}|${a}`) ?? '', el.getAttribute(a) ?? '', t);
-			if (v === '') el.removeAttribute(a);
-			else el.setAttribute(a, v);
+			const v = mix(old.get(`${sel}|${a}`) ?? '', getAttr(el, a) ?? '', t);
+			setAttr(el, a, v === '' ? null : v);
 		}
 	}
 }

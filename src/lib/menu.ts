@@ -136,6 +136,12 @@ export function itemMinutes(it: MenuItem): number {
 	return 0;
 }
 
+/**
+ * 見出しの合計に入れる分数。休憩はそれだけで1つの区切りなので、見出しの合計には入れない。
+ * メニュー全体の合計（totalMinutes）には入れる（書き手と決めた 2026-12-03）
+ */
+export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemMinutes(it));
+
 /** 見出しごとのまとまり（最初の見出しより前の項目は、見出しなしのまとまり） */
 export function blocks(menu: Menu): { heading?: string; items: MenuItem[]; minutes: number }[] {
 	const out: { heading?: string; items: MenuItem[]; minutes: number }[] = [];
@@ -145,7 +151,7 @@ export function blocks(menu: Menu): { heading?: string; items: MenuItem[]; minut
 			if (out.length === 0) out.push({ items: [], minutes: 0 });
 			const b = out[out.length - 1];
 			b.items.push(it);
-			b.minutes += itemMinutes(it);
+			b.minutes += sectionMinutes(it);
 		}
 	}
 	return out;

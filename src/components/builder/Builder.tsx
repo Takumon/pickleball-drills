@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
 	drillName,
 	fmtMin,
-	itemMinutes,
+	sectionMinutes,
 	menuToQuery,
 	menuToText,
 	parseMenu,
@@ -272,7 +272,7 @@ export default function Builder({ base }: { base: string }) {
 		.filter((c) => catalog.some((d) => d.category === c.code || (d.subCategories ?? []).includes(c.code)))
 		.map((c) => [c.code, c.label] as const);
 
-	// 見出しごとの合計（見出しの行に出す）
+	// 見出しごとの合計（見出しの行に出す。休憩は入れない）
 	const headingMinutes = new Map<number, number>();
 	{
 		let current: number | undefined;
@@ -280,7 +280,7 @@ export default function Builder({ base }: { base: string }) {
 			if (r.kind === 'heading') {
 				current = r.uid;
 				headingMinutes.set(r.uid, 0);
-			} else if (current !== undefined) headingMinutes.set(current, (headingMinutes.get(current) ?? 0) + itemMinutes(r));
+			} else if (current !== undefined) headingMinutes.set(current, (headingMinutes.get(current) ?? 0) + sectionMinutes(r));
 		}
 	}
 

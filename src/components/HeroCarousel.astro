@@ -28,6 +28,7 @@
  *   2枚目からは遅延読み込みでよい）。2枚目からのカードには同じ大きさの図の枠（コートの地だけ。frame-pack.ts の courtPlaceholder）を置き、
  *   図は断片（/fragments/hero/<id>/。pages/fragments/hero/[id].astro）から読み込んで差し替える。
  *   読み込むのは、1枚目の準備のあと手が空いたとき（2枚目から順に）と、そのカードが全部見えたとき（すぐ）。
+ *   差し替えて図を準備するのは、全部見えたカード（すぐ）と、端に見えているカードの1枚先まで（手の空いた時間が長く取れるとき。下の pump）。
  *   前はページに6枚の図を全部書き出し、全部を準備してから動かしていたので、1枚目が動き出すまでに時間がかかった。
  */
 import Court from './Court.astro';
@@ -111,6 +112,7 @@ const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')
 
 <script>
 	import { setupCourtAnimations } from '../scripts/court-anim';
+	import { unpackScope } from '../lib/frame-pack';
 
 	document.querySelectorAll<HTMLElement>('[data-carousel]').forEach(init);
 
@@ -183,6 +185,8 @@ const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')
 				if (next) next.disabled = last >= slides.length - 1;
 				// 全部見えたカードの図をまだ読み込んでいなければ、すぐ読み込む（点やボタンで、読み込む前のカードへ移ったときも）
 				for (let k = first; k <= last; k++) need(k);
+				// 準備しておく範囲が変わったので、手が空いたときの準備を進め直す
+				pump();
 			}
 			// 動かす図を替えるのは、めくり終えてから（点で遠くへ飛ぶとき、途中の図を動かしたり止めたりしない）
 			clearTimeout(settle);
@@ -291,8 +295,18 @@ const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')
 
 		/*
 		 * 2枚目からの図を読み込む（上のコメント）。読み込んだ断片から図（figure.court）だけを取り出し、図の枠と差し替えて準備する。
-		 * 全部見えているカードは読み込んだらすぐ差し替えて動かす。ほかのカードは手が空いたときに1枚ずつ差し替えて、止めておく
-		 * （図の準備は重いので、1枚目の図が動いている途中に、まとめてしない）。データセーバーの端末では全部見えたカードだけを読み込む
+		 * - 全部見えたカードは読み込んだらすぐ差し替えて動かす（need）。
+		 * - ほかのカードは、手が空いたときに少しずつ進める（pump。書き手と決めた 2026-12-03: 無駄に重い処理を直す）。
+		 *   読み込み（断片の文字列を図に起こし、コマの印を写しに戻すまで。文書の外で行う）は全部のカードで先に済ませておく。
+		 *   差し替えと図の準備（重い。CPU 4倍遅くで1枚 50〜120ms）は、準備しておく範囲（一部でも見えているカードのうち一番右のカードの1枚先まで）だけにする。
+		 *   めくったときに、送った先の図と、新しく端に見えるカードの図が、もう準備してあるように。
+		 * - 図の準備は、手の空いた時間が長く取れるとき（requestIdleCallback の残りが SETUP_IDLE_MS 以上。動いている図の手と手の間など、
+		 *   次のコマを描く予定がないとき）に1枚ずつ行う。図が動いている途中やめくっている途中に準備すると、そのコマが遅れてカクつくため。
+		 *   SETUP_WAIT_MS 待っても長く空かないときは、そこで準備する。
+		 * - 前は1枚目の準備のあと手が空くたびに、残りの5枚を全部差し替えて準備していた。その準備は1枚目が動き出した直後に重なり、
+		 *   CPU 4倍遅くで、動き出してから 2.5秒の間に 50ms を超えて遅れるコマが4つ出ていた（断片を読み込ませないと1つ）。
+		 *   まだ準備していないカードは図の枠のまま（読み込む前と同じ見え方）。差し替えた直後の、準備する前の図（最初の手の止まった絵）は見せない。
+		 * - データセーバーの端末では全部見えたカードだけを読み込む（pump は動かさない）
 		 */
 		const texts: (Promise<string | undefined> | undefined)[] = [];
 		/** k 枚目の断片を読み込む（同じカードは1回だけ。失敗したら、次に要るときに読み込み直す） */
@@ -304,16 +318,28 @@ const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')
 					if (t === undefined) texts[k] = undefined;
 					return t;
 				}));
+		/** 読み込んで、まだ文書に入れていない図（コマの印は写しに戻してある） */
+		const figs: (Element | undefined)[] = [];
+		/** k 枚目の断片の文字列を図に起こし、コマの印（frame-pack.ts の data-dup）を写しに戻しておく（文書の外なので、並べ直しは起きない） */
+		function parseFig(k: number, text: string) {
+			if (figs[k]) return figs[k];
+			const tpl = document.createElement('template');
+			tpl.innerHTML = text;
+			const fig = tpl.content.querySelector('figure.court');
+			if (!fig) return undefined;
+			const anim = fig.querySelector('[data-court-anim]');
+			if (anim) unpackScope(anim);
+			return (figs[k] = fig);
+		}
 		/** k 枚目の図の枠を、読み込んだ図と差し替えて準備する */
 		function place(k: number, text: string) {
 			const box = later[k];
 			if (!box) return;
-			const tpl = document.createElement('template');
-			tpl.innerHTML = text;
-			const fig = tpl.content.querySelector('figure.court');
+			const fig = parseFig(k, text);
 			const old = box.querySelector('figure.court');
 			if (!fig || !old) return;
 			later[k] = null;
+			figs[k] = undefined;
 			old.replaceWith(fig);
 			delete box.dataset.heroSrc;
 			setupCourtAnimations(box);
@@ -330,21 +356,88 @@ const frame = placeholder ? courtPlaceholder(await Astro.slots.render('default')
 			if (!later[k] || menuMode) return;
 			fetchText(k).then((t) => t !== undefined && place(k, t));
 		}
-		const idle = () =>
-			new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 2000 }) : setTimeout(resolve, 300)));
-		/** 手が空いたときに、2枚目から順に1枚ずつ読み込んで差し替える */
-		const prefetch = async () => {
-			for (let k = 1; k < slides.length; k++) {
-				if (!later[k]) continue;
-				const t = await fetchText(k);
-				if (t === undefined) continue;
-				await idle();
-				place(k, t);
-			}
+		const hasIdle = 'requestIdleCallback' in window;
+		/**
+		 * 手が空いて、残りの時間が min ms 以上あるときまで待つ。wait ms 待っても来なければ、そこで進める。
+		 * requestIdleCallback がないブラウザでは、前と同じく 300ms 待つだけ
+		 */
+		const idleFor = (min: number, wait: number) =>
+			new Promise<void>((resolve) => {
+				if (!hasIdle) return void setTimeout(resolve, 300);
+				const until = performance.now() + wait;
+				const ask = () =>
+					requestIdleCallback((d) => (d.didTimeout || d.timeRemaining() >= min ? resolve() : ask()), { timeout: Math.max(1, until - performance.now()) });
+				ask();
+			});
+		/** 断片を図に起こすのに要る、手の空いた時間（CPU 4倍遅くで 6〜9ms） */
+		const PARSE_IDLE_MS = 10;
+		/** 図の準備に使う、手の空いた時間。ブラウザは次のコマを描く予定がないとき、最大 50ms を渡す（描く予定があると、次のコマまでの 16ms 以下） */
+		const SETUP_IDLE_MS = 40;
+		const SETUP_WAIT_MS = 4000;
+		/** 準備しておく範囲の右端: 一部でも見えているカードのうち一番右のカードの1枚先 */
+		const reachNow = () => {
+			const right = track.scrollLeft + track.clientWidth - 1;
+			let r = 0;
+			slides.forEach((s, k) => {
+				if (s.offsetLeft < right) r = k;
+			});
+			return Math.min(slides.length - 1, r + 1);
 		};
+		let started = false;
+		let pumping = false;
+		/** 手が空いたときに、読み込みと、準備しておく範囲の図の準備を、1つずつ進める（めくって範囲が変わったら、もう一度呼ぶ） */
+		async function pump() {
+			if (!started || pumping) return;
+			pumping = true;
+			// 読み込みに失敗したカード（この回は飛ばす。次に呼んだとき、また試す）
+			const failed = new Set<number>();
+			try {
+				for (;;) {
+					// 1. 準備しておく範囲で、まだ準備していないカード（左から）
+					const reach = reachNow();
+					let k = later.findIndex((b, j) => !!b && j <= reach && !failed.has(j));
+					if (k >= 0) {
+						const t = await fetchText(k);
+						if (t === undefined) {
+							failed.add(k);
+							continue;
+						}
+						if (!figs[k]) {
+							await idleFor(PARSE_IDLE_MS, 2000);
+							if (later[k]) parseFig(k, t);
+						}
+						await idleFor(SETUP_IDLE_MS, SETUP_WAIT_MS);
+						// 待つ間に全部見えて準備した（need）か、めくって範囲から外れたら、ここでは準備しない
+						if (later[k] && k <= reachNow()) {
+							place(k, t);
+							// 差し替えられなかったカード（断片に図がない）は、この回は飛ばす
+							if (later[k]) failed.add(k);
+						}
+						continue;
+					}
+					// 2. 範囲の外のカードは読み込んで図に起こしておくだけ
+					k = later.findIndex((b, j) => !!b && !figs[j] && !failed.has(j));
+					if (k < 0) break;
+					const t = await fetchText(k);
+					if (t === undefined) {
+						failed.add(k);
+						continue;
+					}
+					await idleFor(PARSE_IDLE_MS, 2000);
+					if (later[k] && !parseFig(k, t)) failed.add(k);
+				}
+			} finally {
+				pumping = false;
+			}
+		}
 		update(true);
 		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-		if (!saveData && !menuMode) idle().then(prefetch);
+		// 始めるのは、前と同じく1枚目の準備のあと、最初に手が空いたとき
+		if (!saveData && !menuMode)
+			idleFor(0, 2000).then(() => {
+				started = true;
+				pump();
+			});
 	}
 </script>
 

@@ -290,19 +290,21 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder-app .drill-peek p {
 		margin: 0;
 	}
-	/* 共有の画像（1200×630）。読み込むまで同じ形の枠を取っておき、色はドリル一覧の小さな図の枠と同じにする */
+	/*
+	 * 共有の画像（1200×630）の右の図の枠だけを切り抜いて見せる。枠の形・幅・角の丸みと、画像を置く位置は Builder.tsx（OG_TILE）で決める。
+	 * 読み込むまで同じ形の枠を取っておき、色は共有の画像の図の枠と同じにする。図の幅がカードより狭いときは真ん中に置く
+	 */
 	.builder-app .peek-img {
+		position: relative;
 		display: block;
-		aspect-ratio: 1200 / 630;
-		margin-bottom: 8px;
+		margin: 0 auto 8px;
 		overflow: hidden;
-		border-radius: 6px;
 		background: #1b4a2f;
 	}
 	.builder-app .peek-img img {
+		position: absolute;
 		display: block;
-		width: 100%;
-		height: 100%;
+		max-width: none;
 	}
 	.builder-app .peek-title {
 		margin-bottom: 6px;
@@ -355,12 +357,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		display: flex;
 		align-items: center;
 		gap: 6px;
-	}
-	/* このメニューの操作（複製・消す）は合計の右に寄せる */
-	.builder .menu-tools {
-		margin-left: auto;
-		display: flex;
-		gap: 2px;
 	}
 	.builder .sum {
 		margin: 0;
@@ -680,12 +676,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder-app .menu-entry.open .entry-meta {
 		color: var(--fg);
 	}
-	/* 開いているメニューでは、名前のボタンを名前の幅だけにして、すぐ右に「名前を変更」を置く */
-	.builder-app .menu-entry.open .entry-toggle {
-		flex: 0 1 auto;
-	}
-	.builder-app .rename-button {
+	/*
+	 * 行の右端の操作（リンクをコピー・名前を変更・複製・消す）。枠の付いた目立たないボタンに、線で描いた印を付ける。
+	 * 見る中身は変えないので、アクセントの色にしない（docs/principles.md）
+	 */
+	.builder-app .entry-tools {
 		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: auto;
+	}
+	.builder-app .entry-tool {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
@@ -693,16 +695,25 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		font-size: 0.85rem;
 		white-space: nowrap;
 	}
-	.builder-app .rename-button:hover {
+	.builder-app .entry-tool:hover {
 		border-color: var(--muted);
 		background: var(--bg);
 	}
-	/* 知らせと「リンクをコピー」は行の右端に寄せる */
+	/*
+	 * 閉じている行の「リンクをコピー」は、枠と塗りを消して灰色の文字にする（名前が並ぶ一覧が、ボタンの枠で重く見えないように）。
+	 * 大きさは開いている行と同じにし、開いても位置が動かないようにする。マウスを乗せると枠が出る
+	 */
+	.builder-app .menu-entry:not(.open) .entry-copy:not(:hover, :focus-visible) {
+		background: none;
+		border-color: transparent;
+		color: var(--muted);
+	}
+	/* 知らせは操作のボタンのすぐ左に出す */
 	.builder-app .entry-head .notice {
-		margin-left: auto;
+		flex: none;
 		white-space: nowrap;
 	}
-	/* 小さな灰色の文字のボタン（リンクをコピー、複製・消す、やめる） */
+	/* 小さな灰色の文字のボタン（やめる） */
 	.builder-app .sub {
 		background: none;
 		border-color: transparent;
@@ -714,13 +725,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder-app .sub:hover {
 		color: var(--fg);
 		text-decoration: underline;
-	}
-	.builder-app .entry-copy {
-		flex: none;
-		margin-left: auto;
-	}
-	.builder-app .entry-head .notice + .entry-copy {
-		margin-left: 0;
 	}
 	/* 決める・作る（押してほしいので塗る） */
 	.builder-app .ok {

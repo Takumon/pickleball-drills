@@ -146,6 +146,14 @@ const diagram = z.object({
 				 * 止まった図（共有の画像）は、当たった位置のまま描く
 				 */
 				takeCone: z.string().optional(),
+				/**
+				 * この球を見送る人（ID）（2026-12-04。vly015〜vly017・lob009: アウトになる球を見極めて見送る練習）。書いた人は球に触らず、
+				 * 球の通り道に近ければ、球から離れる向きへ体をずらして通し、すぐ元の所へ戻る（動きはコードが足す。config/court.ts の LET_GO、
+				 * components/Court.astro の letGoMovesOf）。球は to の所（コートの外ならアウト。config/court.ts の OUT_BALL）に落ちる。
+				 * 行き先が人の球・番号 n のない球には書けない。見送る人は、同じ手でほかの球を見送ったり、打ったり受けたりしない。
+				 * 線の名前は、書かなければ「見送る」
+				 */
+				letGo: z.string().optional(),
 			}),
 		)
 		.default([]),
@@ -505,6 +513,42 @@ const diagram = z.object({
 			for (const p of players) [p.x, p.y] = start.get(p.id)!;
 		}
 		shots.push(...run.added);
+	}
+	// 球を見送る人（letGo。config/court.ts の LET_GO）の確かめ。球の通り道に近いときに体をずらす動きは、実際に描く線（打った人のパドルの面から出る線）で
+	// 決めるので、components/Court.astro の letGoMovesOf が足す
+	{
+		const steps = [...new Set(shots.map((s) => s.n ?? 0))];
+		for (const n of steps) {
+			const g = shots.filter((s) => (s.n ?? 0) === n);
+			const seen = new Set<string>();
+			for (const s of g) {
+				if (s.letGo === undefined) continue;
+				const where = `${String(s.from)} → ${String(s.to)}`;
+				if (!ids.has(s.letGo)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）"${s.letGo}" は人の ID ではない: ${where}` });
+					continue;
+				}
+				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || s.miss || s.letGo === s.from) {
+					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）は、番号 n のある打球で、行き先が人でない球（コートに落とす球）に、打った人とは別の人を書く: ${where}` });
+					continue;
+				}
+				if (g.some((t) => t.type === 'move' && t.from === s.letGo)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: 見送る人 ${s.letGo} の動きはコードが足すので、同じ手に ${s.letGo} の move を書かない: ${where}` });
+					continue;
+				}
+				// 同じ手で2つの球を見送ると、体をずらす向きと時刻が決まらない
+				if (seen.has(s.letGo)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: 見送る人 ${s.letGo} は、同じ手で1つの球だけを見送る（同じ手の2つの球に letGo: ${s.letGo} を書かない）: ${where}` });
+					continue;
+				}
+				seen.add(s.letGo);
+				// 見送る手は球に触らないので、同じ手で打つことも受けることもしない（パドルで球を追う・取る動きと、見送る動きがぶつかる）
+				if (g.some((t) => t.type !== 'move' && (t.from === s.letGo || (t.to === s.letGo && !t.miss)))) {
+					ctx.addIssue({ code: 'custom', message: `コート図: 見送る人 ${s.letGo} は、同じ手で打つ球・受ける球を書かない（見送る手は球に触らない）: ${where}` });
+					continue;
+				}
+			}
+		}
 	}
 	// 素手の人（paddle: none）と手で投げる球（toss）: 手で投げる球は素手の人だけが投げ、素手の人は手で投げる球だけを投げる
 	// （パドルを持たないので、パドルで打つ打ち方は描けない。パドルを持った人の手投げの球出しは、dnk009 のように打ち方と fall で書く）

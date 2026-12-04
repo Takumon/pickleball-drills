@@ -33,6 +33,10 @@ import {
 	STEP_BACK_TWO_HAND_SHOTS,
 	SPLIT_BACK_SHOTS,
 	nearKitchen,
+	OUT_BALL,
+	outOfCourt,
+	LET_GO_LABEL,
+	LET_GO,
 	spotPoint,
 	isFastShot,
 	FENCE_BACK,
@@ -297,7 +301,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	// ストローク（トラップ）は「ストローク」（強く打たないので「ドライブ」と出さない。config/court.ts の TRAP_LINE_LABEL）
 	const name = (TRAP_LINE_LABEL as Record<string, string>)[s.type] ?? shotLabels[(TRAP_BASE as Record<string, keyof typeof shotLabels>)[s.type] ?? s.type];
 	// 手で投げる球出し（toss の feed）は、dnk009 と同じ「球出し（手投げ）」（「球出し（手で投げる）」は長く、線や人に重なりやすい）
-	const label = s.type === 'move' ? s.label : (s.label ?? (s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
+	// 見送る球（letGo）は、書かなければ「見送る」
+	const label = s.type === 'move' ? s.label : (s.label ?? (s.letGo ? LET_GO_LABEL : s.feed ? (BARE_SHOTS.has(s.type) ? '球出し（手投げ）' : `球出し（${name}）`) : name));
 	const receiver = typeof s.to === 'string' ? byIdTo.get(s.to) : undefined;
 	const bounces = bouncesOf(s, b.anchor, pointAt, receiver?.y);
 	// ネットを越える位置（線の長さに対する割合）。越えなければ undefined
@@ -459,6 +464,25 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 		return (u: number) => (u <= tp ? p - (p - ha) * (1 - u / tp) ** 2 : p - (p - hb) * ((u - tp) / (1 - tp)) ** 2);
 	};
 	const b = bounces[0]?.at;
+	// アウトの球（config/court.ts の OUT_BALL）: 速い球やロブをコートの外に落とす球は、打った高さから上がり続け、線の riseTo の所で山になってから、
+	// コートの外へ落ちる（受ける側では、まだ上がっている球に見える）。トラップしてから打つ球は元の打ち方で見る（baseShot）。
+	// ネットの所で白帯より NET_CLEAR_FT 上を通らなければ、山を上げる（hop・フリックと同じ）
+	const outType = baseShot(s.type) as Exclude<ShotType, 'move'>;
+	if ((OUT_BALL.types as string[]).includes(outType) && !s.miss && Array.isArray(s.to) && outOfCourt(s.to as Point) && (b === undefined || b >= 0.999)) {
+		const ta = OUT_BALL.riseTo;
+		let top = Math.max(h0, ft(s.peak ?? ((OUT_BALL.ownPeak as string[]).includes(outType) ? shotHeights[outType].peak : OUT_BALL.peak)));
+		if (netAt !== undefined && netAt > 0 && netAt < 1) {
+			const need = ft('tape') + NET_CLEAR_FT;
+			if (netAt <= ta) {
+				const q = 1 - (1 - netAt / ta) ** 2;
+				if (h0 + (top - h0) * q < need) top = h0 + (need - h0) / q;
+			} else {
+				const q = 1 - ((netAt - ta) / (1 - ta)) ** 2;
+				if (top * q < need) top = need / q;
+			}
+		}
+		return (t) => (t <= ta ? h0 + (top - h0) * (1 - (1 - t / ta) ** 2) : top * (1 - ((t - ta) / (1 - ta)) ** 2));
+	}
 	// ドライブ（ストローク）: 低く打ち出して少しだけ弧を描き、ネットの白帯を越える手前で山になり、
 	// トップスピンでネットを越えたあとにぐっと沈む（前半はゆるやかに上がり、後半は加速して下がる）
 	// フリック: 打った高さからほぼ水平に出て、順回転で弧を描いて少しずつ下がる（下から上へは打ち上げない。書き手の指摘 2026-11-28）
@@ -764,6 +788,71 @@ const conesOf = (lines: { cone?: number; bounces?: { at: number }[] }[], { start
 			loopTo: undefined as Point | undefined,
 		};
 	});
+/**
+ * 球を見送る人（content.config.ts の letGo）が体をずらす動き（config/court.ts の LET_GO。コードレビューの指摘 2026-12-04: 前は打つ人の体の
+ * 真ん中からの線で近さを見ていて、実際の球（打つ人のパドルの面から出る線）が見送る人の丸とパドルの上を通っていた）。
+ * 実際に描く線（lineOf）で、見送る人の体の丸・パドル（手と先）・手（素手の人の左手、両手に持つ球）と球の通り道の間に、球の半径と
+ * すき間（marginFt）がとれるかを見る。とれなければ、通り道の片側にすき間をとって収まるまで、球が体の横を通る所の進む向きに直角にずらす
+ * （左右は、ずらす幅が小さいほう。差がわずかなら利き手の側）。ずらす幅が小さいとき・頭の上を通る球（ロブ）は動かない。
+ * 返すのは、手の始まりの位置から via へ行って戻る動き（letGoAt: 球が体の横を通る位置。線の長さに対する割合。動く時刻は panels で決める）
+ */
+function letGoMovesOf(g: { shots: Shot[] }, byId: Map<string, Figure>, byIdTo: Map<string, Figure>): Shot[] {
+	const out: Shot[] = [];
+	for (const s of g.shots) {
+		if (s.type === 'move' || !s.letGo) continue;
+		const me = byId.get(s.letGo);
+		if (!me) continue;
+		const l = lineOf(s, byId, groups.length > 1, byIdTo);
+		const n = l.d.match(/-?[\d.]+/g)!.map(Number);
+		const [x1, y1, x2, y2] = [n[0], n[1], n[n.length - 2], n[n.length - 1]];
+		const [cx, cy] = n.length === 6 ? [n[2], n[3]] : [(x1 + x2) / 2, (y1 + y2) / 2];
+		const N = 200;
+		const pts = Array.from({ length: N + 1 }, (_, i): Point => {
+			const t = i / N;
+			return [(1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t ** 2 * x2, (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t ** 2 * y2];
+		});
+		const cum = [0];
+		for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+		const total = cum[N] || 1;
+		// 球が体の横を通る所（通り道の上で、体の真ん中にいちばん近い所）と、そこでの進む向きに直角な向き
+		let best = 0;
+		pts.forEach((p, i) => {
+			if (Math.hypot(p[0] - me.x, p[1] - me.y) < Math.hypot(pts[best][0] - me.x, pts[best][1] - me.y)) best = i;
+		});
+		const at = cum[best] / total;
+		const [pa, pb] = [pts[Math.max(0, best - 1)], pts[Math.min(N, best + 1)]];
+		const tl = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1;
+		const side: Point = [-(pb[1] - pa[1]) / tl, (pb[0] - pa[0]) / tl];
+		// その所での球の高さ。頭より上を通る球は、体をずらさずに見送る
+		const hs = l.heights?.split(',').map(Number);
+		const h = hs ? ((x) => ((i) => hs[i] + (hs[i + 1] - hs[i]) * (x - i))(Math.min(Math.floor(x), hs.length - 2)))(at * (hs.length - 1)) : 0;
+		if (h >= ft(LET_GO.overhead)) continue;
+		const gap = Math.min(TOP_BALL_R.max, TOP_BALL_R.ground + h * TOP_BALL_R.perFt) + LET_GO.marginFt;
+		const ref = pts[best];
+		const sd = (q: Point) => (q[0] - ref[0]) * side[0] + (q[1] - ref[1]) * side[1];
+		const hand = LET_GO.paddleHalfFt * FIG;
+		const parts: { q: Point; r: number }[] = [
+			{ q: [me.x, me.y], r: PLAYER_R },
+			{ q: me.hand, r: hand },
+			...(me.paddle === 'none' ? [] : [{ q: me.tip, r: hand }]),
+			...(me.hand2 ? [{ q: me.hand2, r: hand }] : []),
+			...(me.palms ? [me.palms.right, me.palms.left].map((q) => ({ q, r: hand })) : []),
+		];
+		// 通り道の片側（sign: side の向きなら 1、反対なら -1）にすき間をとって収めるのに、ずらす幅
+		const need = (sign: number) => Math.max(0, ...parts.map((p) => p.r + gap - sign * sd(p.q)));
+		const [plus, minus] = [need(1), need(-1)];
+		// 利き手の側（本人から見た右。上向きの右利きは図の右）
+		const rightX = (me.facing === 'up' ? 1 : -1) * (me.lefty ? -1 : 1);
+		const handSign = side[0] * rightX >= 0 ? 1 : -1;
+		const sign = Math.abs(plus - minus) < LET_GO.sameFt ? handSign : plus < minus ? 1 : -1;
+		const k = sign === 1 ? plus : minus;
+		if (k < LET_GO.minFt) continue;
+		const r3 = (v: number) => Math.round(v * 1000) / 1000;
+		const via: Point = [r3(me.x + sign * side[0] * k), r3(me.y + sign * side[1] * k)];
+		out.push({ from: s.letGo, to: [me.x, me.y], via, type: 'move', n: s.n, feed: false, afterBounce: false, fall: false, letGoAt: at } as Shot & { letGoAt: number });
+	}
+	return out;
+}
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
 const panels = groups.map((g, gi) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
@@ -850,6 +939,8 @@ const panels = groups.map((g, gi) => {
 	const byIdTo = new Map(
 		diagram.players.map((p) => [p.id, movedTo.has(p.id) ? figureOf(paddleOf(p), movedTo.get(p.id)!) : byId.get(p.id)!]),
 	);
+	// 球を見送る人が体をずらす動き（letGoMovesOf）を、この手に足す（行って元の所へ戻るので、行き先 movedTo・byIdTo は変わらない）
+	g.shots.push(...letGoMovesOf(g, byId, byIdTo));
 	// 同じ手に同じ名前の線が2本以上あるとき（球を2つ以上同時に使うドリル）は、名前を最初の1本にだけ付ける（重なって読めないため）
 	const seenLabels = new Set<string>();
 	// ゲーム形式: 点が決まった球では、点を取った人（point）のそばに「得点」を出す（書き手の指摘 2026-11-30: 失点より得点のほうが分かりやすい）
@@ -995,6 +1086,32 @@ const panels = groups.map((g, gi) => {
 				l.ms = Math.min(l.ms, ballMs);
 				l.delay = Math.max(0, Math.min(l.delay, ballMs - l.ms));
 			});
+		// 球を見送る人の動き（letGoMovesOf。config/court.ts の LET_GO）: 体をずらした所（via）に着くのを、球が体の横を通る瞬間にする
+		// （行きと帰りは同じ長さなので、動きの真ん中）。自分の速さで動いて元の所で待つ動き（quick。court-anim.ts の movers）にし、
+		// 球が体の横を通る瞬間を真ん中に、前後に同じ時間をとる（打った瞬間より前には動き出さず、手が終わるまでに戻り終える。手を長くしない）。
+		// 時刻は court-anim.ts と同じ数え方: 手の長さは、球と人の動きの data-ms + data-delay のいちばん長い時間（見送る動きは除く）で、
+		// 球はその長さで、打った瞬間が速く少しずつ減速して進む（eb = sin(t·π/2)）ので、線の割合 at を通る時刻は 手の長さ·(2/π)·asin(at)。
+		// 片道が LET_GO.halfMinMs より短くなるときは（跳んで見える）、動かない（線と動きを消す）
+		const isLetGo = (k: number) => (g.shots[k] as { letGoAt?: number }).letGoAt !== undefined;
+		const stepMs = Math.max(0, ...lines.filter((l, k) => !isLetGo(k)).map((l) => l.ms + (l.delay ?? 0)));
+		const drop = new Set<number>();
+		lines.forEach((l, k) => {
+			if (l.type !== 'move' || !isLetGo(k)) return;
+			const at = (g.shots[k] as { letGoAt?: number }).letGoAt ?? 0;
+			const pass = stepMs * (2 / Math.PI) * Math.asin(Math.min(1, Math.max(0, at)));
+			const half = Math.min(pass, stepMs - pass);
+			if (half < LET_GO.halfMinMs) {
+				drop.add(k);
+				return;
+			}
+			l.quick = true;
+			l.ms = Math.round(2 * half);
+			l.delay = Math.round(pass - half);
+		});
+		for (const k of [...drop].sort((a, b) => b - a)) {
+			lines.splice(k, 1);
+			g.shots.splice(k, 1);
+		}
 	}
 	// 横から見た図で描くパドルの高さ: この手で打つ人は打つ高さ、受ける人は受ける高さ、ほかは既定の高さ。
 	// 同じ手で2つ以上打つときも、それぞれの打球から決める
@@ -1299,9 +1416,36 @@ const sharesPath = (l: (typeof panels)[number]['lines'][number]) => {
 		}),
 	);
 };
+/**
+ * 止まった図（共有の画像）で球を見送る人（content.config.ts の letGo。letGoMovesOf）: 描く最後の手で体をずらす人は、体をずらした所（via）に、
+ * 腕・パドル・手に持った球ごと描く（球の通り道の横で見送る形を1枚で見せる。元の所に描くと、球が体を通り抜けて見える）。
+ * 体をずらす動きの線（行って戻るヘアピン）は、どの手でも描かない（最後でない手の動きの線が残ると、動いていない人に線だけが付いて見える）
+ */
+const letGoShift = new Map(
+	panels[panels.length - 1].lines.flatMap((l) =>
+		l.type === 'move' && (l as { letGoAt?: number }).letGoAt !== undefined && typeof l.from === 'string' && Array.isArray(l.shift) ? [[l.from, [l.shift[0], l.shift[1]] as Point] as const] : [],
+	),
+);
+const shiftBy = (p: Point, d: Point): Point => [p[0] + d[0], p[1] + d[1]];
 const stillPanel = still
 	? {
-			figures: panels[panels.length - 1].figures,
+			figures: panels[panels.length - 1].figures.map((f) => {
+				const d = letGoShift.get(f.id);
+				if (!d) return f;
+				return {
+					...f,
+					x: f.x + d[0],
+					y: f.y + d[1],
+					shoulder: shiftBy(f.shoulder, d),
+					hand: shiftBy(f.hand, d),
+					tip: shiftBy(f.tip, d),
+					face: shiftBy(f.face, d),
+					...(f.shoulder2 ? { shoulder2: shiftBy(f.shoulder2, d) } : {}),
+					...(f.hand2 ? { hand2: shiftBy(f.hand2, d) } : {}),
+					leftRest: [shiftBy(f.leftRest[0], d), shiftBy(f.leftRest[1], d)] as [Point, Point],
+					...(f.palms ? { palms: { right: shiftBy(f.palms.right, d), left: shiftBy(f.palms.left, d) } } : {}),
+				};
+			}),
 			// 止まった図では、どれかの手で球が当たるコーンを、当たった形（光った形）で、最初に当たった手の位置に描く。
 			// 当たったコーンを移す球（takeCone）でも、移す前の当たった位置のまま描く（止まった図は当てた瞬間の絵にし、線の先がコーンに届いて見えるように）。
 			// 当たらないコーンは、描く最初の手の始まりの位置（共有の画像で、前の手で移したコーンは移した先）
@@ -1310,7 +1454,7 @@ const stillPanel = still
 				return { pt: (hitPn ?? panels[0]).cones[k].pt, hitAt: hitPn ? 1 : undefined };
 			}),
 			lines: panels.flatMap((pn) =>
-				pn.lines.map((l) =>
+				pn.lines.filter((l) => !(l.type === 'move' && (l as { letGoAt?: number }).letGoAt !== undefined)).map((l) =>
 					patternStill
 						? // 型を見せる図では、ほかの手の線と同じ所を通る線（行きと帰りの往復など）だけをずらす。
 							// ほかの線は、端をパドルに付けたままにして、球の通り道がひと続きの形に見えるようにする
@@ -1364,7 +1508,7 @@ if (stillPanel) {
 				data-quick-moves={panels.flatMap((pn, i) => pn.lines.flatMap((l, k) => (l.type === 'move' && l.quick ? [`${i}:${k}`] : []))).join(',') || undefined}
 			>
 				{/*
-				  * data-quick-moves: ワンバウンドさせるために下がる人のすばやい1歩（quickStep）の、手の番号と線の番号（data-i）の組。
+				  * data-quick-moves: ワンバウンドさせるために下がる人のすばやい1歩（quickStep）と、球を見送る人の体をずらす動き（letGo）の、手の番号と線の番号（data-i）の組。
 				  * court-anim.ts が、この動きだけ球が届くまで引き伸ばさずに、自分の速さ（data-ms）で動かす
 				  */}
 				{/*

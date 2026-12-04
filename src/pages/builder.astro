@@ -748,6 +748,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		flex: 0 1 26em;
 		min-width: 0;
 	}
+	/* 名前の入力中も、行の高さを入力していないときと同じにする（.entry-head の min-height に収める。高さが変わると、下の行のボタンを押し損じるため） */
+	.builder-app .entry-rename {
+		padding: 0;
+	}
 	/* 開いた3列。開閉の間だけ overflow: hidden にする（Builder.tsx。いつも隠すと、左の列とプレビューが画面に付いてこない） */
 	.builder-app .entry-panel {
 		padding: 12px 10px;

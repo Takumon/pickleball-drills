@@ -27,7 +27,8 @@ export async function GET() {
 			focus: dv?.focus || d.focus,
 			steps: steps.slice(0, PEEK_STEPS),
 			stepCount: steps.length,
-			og: existsSync(`public/og/${d.id}.png`) ? `${base}/og/${d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}` : undefined,
+			// カードは共有の画像の右の図の枠だけを見せるので、図のないドリル（枠が空）には入れない（カードは画像の代わりに名前を出す）
+			og: d.diagram && existsSync(`public/og/${d.id}.png`) ? `${base}/og/${d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}` : undefined,
 		};
 	}
 	return new Response(JSON.stringify(peeks), { headers: { 'content-type': 'application/json; charset=utf-8' } });

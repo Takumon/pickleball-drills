@@ -30,6 +30,7 @@ import {
 	type MenuItem,
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
+import { ogDiagramTile, ogLayout } from '../../config/og';
 import { peopleFilterOptions, peopleLabel, fitsPeople } from '../../lib/drill-people';
 import {
 	ACTIVE_KEY,
@@ -213,26 +214,27 @@ const rowInView = (anchor: HTMLElement) => {
 	const box = anchor.closest('.catalog-list')?.getBoundingClientRect();
 	return r.bottom > Math.max(0, box?.top ?? 0) && r.top < Math.min(window.innerHeight, box?.bottom ?? Infinity);
 };
-/** 共有の画像の大きさ（src/pages/og/[id].astro） */
-const OG_W = 1200;
-const OG_H = 630;
+/** 共有の画像の大きさ（src/config/og.ts） */
+const OG_W = ogLayout.width;
+const OG_H = ogLayout.height;
 /**
  * 共有の画像の中の、右の図の枠（タイル）の位置と大きさ。カードにはこの枠だけを切り抜いて見せる
- * （左の題名と文は、カードの下の説明と重なるため）。数は共有の画像の作りから決めた:
- * - 画像の外側の余白は、左右が 64px、上下が 36px（src/config/og.ts の padX・padY）
- * - 右の列の幅は 400px（src/pages/og/[id].astro の .og の grid-template-columns: 1fr 400px）
- * - 枠の角の丸みは 28px（同じファイルの .og .tile の border-radius）。カードの枠の角も同じ丸みにして、枠の外の色を見せない
+ * （左の題名と文は、カードの下の説明と重なるため）。共有の画像の CSS（src/pages/og/[id].astro）と同じ数から出す（src/config/og.ts）。
+ * カードの枠の角も同じ丸みにして、枠の外の色を見せない
  */
-const OG_TILE = { x: OG_W - 64 - 400, y: 36, w: 400, h: OG_H - 36 * 2, r: 28 };
+const OG_TILE = ogDiagramTile;
 /** カードの図の高さの上限（図の枠は縦長なので、カードの幅いっぱいにすると、カードの下の説明が画面に収まらなくなるため） */
 const PEEK_IMG_MAX_H = 280;
 const pct = (n: number) => `${+(n * 100).toFixed(3)}%`;
 /** 図の枠の形（読み込む前から同じ形で取っておく）と、枠の位置に合わせて画像を置く位置（枠に対する割合） */
 const PEEK_IMG_BOX = {
 	aspectRatio: `${OG_TILE.w} / ${OG_TILE.h}`,
-	width: `min(100%, ${Math.round((PEEK_IMG_MAX_H * OG_TILE.w) / OG_TILE.h)}px)`,
+	// 高さが上限を超えないように、幅は切り捨てる
+	width: `min(100%, ${Math.floor((PEEK_IMG_MAX_H * OG_TILE.w) / OG_TILE.h)}px)`,
 	borderRadius: `${pct(OG_TILE.r / OG_TILE.w)} / ${pct(OG_TILE.r / OG_TILE.h)}`,
 };
+/** 図の枠を真ん中に置くときの左の余白。半端な位置（517.5px など）でぼやけないように、1px 単位に切り捨てる（round() を使えないブラウザでは builder.astro の margin: auto のまま） */
+const PEEK_IMG_LEFT = `max(0px, round(down, (100% - ${PEEK_IMG_BOX.width}) / 2, 1px))`;
 const PEEK_IMG_POS = {
 	width: pct(OG_W / OG_TILE.w),
 	height: pct(OG_H / OG_TILE.h),
@@ -782,8 +784,12 @@ export default function Builder({ base }: { base: string }) {
 			window.setTimeout(drop, LEAVE_MS);
 		});
 	};
-	/** 一覧の行の「リンクをコピー」（名前の変更の途中なら、先に決めて、新しい題の URL をコピーする） */
+	/**
+	 * 一覧の行の「リンクをコピー」（名前の変更の途中なら、先に決めて、新しい題の URL をコピーする）。
+	 * 名前の変更の途中だったときは、入力欄が消えるので、フォーカスを押した「リンクをコピー」へ移す
+	 */
 	const copyLink = (id: string) => {
+		if (renameRef.current !== null) focusNext.current = '.builder-app .menu-entry.open .entry-copy';
 		finishRename();
 		const s = listRef.current.find((x) => x.id === id);
 		if (s) copy(urlOf(s.query), 'リンクをコピーしました', id);
@@ -1254,6 +1260,9 @@ export default function Builder({ base }: { base: string }) {
 											type="button"
 											class="entry-tool entry-copy"
 											title="このメニューの表示のページのURLをコピーする"
+											// 名前の変更の途中は、押してもフォーカスを入力欄に残す。入力欄から外れると名前が決まり、
+											// 「名前を変更」などのボタンが戻ってこのボタンが左へ動き、押しても押したことにならないため（名前は copyLink の中で決める）
+											onMouseDown={(e) => renameRef.current !== null && e.preventDefault()}
 											onClick={() => copyLink(s.id)}
 										>
 											<ToolIcon d={ICON_LINK} />
@@ -1394,10 +1403,11 @@ function DrillPeek({
 		const topMin = (document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0) + 8;
 		const bottomMax = window.innerHeight - 8;
 		const right = window.innerWidth - 8;
-		el.style.width = `${Math.max(PEEK_MIN_W, Math.min(PEEK_W, right - (list.right + 12)))}px`;
+		// 幅と位置は 1px 単位にする（カードの中の図の枠が半端な位置でぼやけないように）
+		el.style.width = `${Math.round(Math.max(PEEK_MIN_W, Math.min(PEEK_W, right - (list.right + 12))))}px`;
 		el.style.maxHeight = `${bottomMax - topMin}px`;
-		const left = Math.max(8, Math.min(list.right + 12, right - el.offsetWidth));
-		const top = Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight));
+		const left = Math.round(Math.max(8, Math.min(list.right + 12, right - el.offsetWidth)));
+		const top = Math.round(Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight)));
 		el.style.left = `${left}px`;
 		el.style.top = `${top}px`;
 		el.style.visibility = 'visible';
@@ -1408,11 +1418,11 @@ function DrillPeek({
 	return (
 		<div class="drill-peek" ref={ref} aria-hidden="true" onPointerEnter={onEnter} onPointerLeave={onLeave}>
 			{/*
-			  * 図のないドリルは、共有の画像がないので出さない。画像は右の図の枠だけを切り抜いて見せる（OG_TILE）。
+			  * 共有の画像は右の図の枠だけを切り抜いて見せる（OG_TILE）。図のないドリルは枠が空なので、画像の代わりに名前を出す（builder-catalog.json.ts で og を入れない）。
 			  * 画像はカードを出したときに読み込み、読み込むまで同じ形の枠を取っておく
 			  */}
 			{info.og ? (
-				<span class="peek-img" style={PEEK_IMG_BOX}>
+				<span class="peek-img" style={{ ...PEEK_IMG_BOX, marginLeft: PEEK_IMG_LEFT }}>
 					<img src={info.og} alt="" width={OG_W} height={OG_H} decoding="async" style={PEEK_IMG_POS} />
 				</span>
 			) : (

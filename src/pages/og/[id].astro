@@ -8,7 +8,7 @@ import { getCollection } from 'astro:content';
 import { readFileSync } from 'node:fs';
 import Court from '../../components/Court.astro';
 import { categories } from '../../config/categories';
-import { og } from '../../config/og';
+import { og, ogLayout } from '../../config/og';
 import { ogDiagram } from '../../lib/og';
 
 export async function getStaticPaths() {
@@ -41,6 +41,9 @@ const pieces = (w: string) => {
 };
 const longest = Math.max(...segs.flatMap((w) => pieces(w).map((c) => [...c].length)));
 const titleSize = Math.max(44, Math.min([...title].length > 18 ? 52 : 58, Math.floor(560 / longest)));
+// 画像の大きさ・右の列の幅・枠の角の丸みは src/config/og.ts の数から出す（ビルダーのカードも同じ数で右の図の枠を切り抜く）
+const px = (n: number) => `${n}px`;
+const vars = { ...og, ogW: px(ogLayout.width), ogH: px(ogLayout.height), diagramW: px(ogLayout.diagramW), radius: px(ogLayout.radius) };
 ---
 
 <!doctype html>
@@ -49,7 +52,7 @@ const titleSize = Math.max(44, Math.min([...title].length > 18 ? 52 : 58, Math.f
 		<meta charset="utf-8" />
 		<meta name="robots" content="noindex" />
 		<title>{title}</title>
-		<style is:global define:vars={og}>
+		<style is:global define:vars={vars}>
 			html,
 			body {
 				margin: 0;
@@ -58,11 +61,11 @@ const titleSize = Math.max(44, Math.min([...title].length > 18 ? 52 : 58, Math.f
 				box-sizing: border-box;
 			}
 			.og {
-				width: 1200px;
-				height: 630px;
+				width: var(--ogW);
+				height: var(--ogH);
 				overflow: hidden;
 				display: grid;
-				grid-template-columns: 1fr 400px;
+				grid-template-columns: 1fr var(--diagramW);
 				gap: 16px;
 				padding: var(--padY) var(--padX);
 				background: var(--bg);
@@ -70,7 +73,7 @@ const titleSize = Math.max(44, Math.min([...title].length > 18 ? 52 : 58, Math.f
 				color: var(--ink);
 			}
 			.og .tile {
-				border-radius: 28px;
+				border-radius: var(--radius);
 				overflow: hidden;
 			}
 			.og .text {

@@ -1,6 +1,7 @@
 /**
  * ドリルの一覧データ。メニュー表示とビルダーが読み込む。
  * 並びはカテゴリの順 → 表示順（sidebar.order）。
+ * メニュー表示は体育館でスマホで開くので、ビルダーしか使わないもの（説明・やり方など）はここに足さない（/builder-catalog.json に置く）。
  */
 import { getCollection } from 'astro:content';
 import { categories } from '../config/categories';

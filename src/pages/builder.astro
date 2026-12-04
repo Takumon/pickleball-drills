@@ -2,7 +2,7 @@
 /**
  * 練習メニューのビルダー（PC向け）。サイトの枠（ヘッダー、ライト／ダークの切り替え）の中に置き、サイドバーは出さない。
  * 題「練習メニューを作る」の下に保存したメニューの一覧を並べ、押したメニューの下に3列（ドリルを探す・メニュー・プレビュー）を開く（Builder.tsx）。
- * 左でドリルの名前を押すと、右のプレビューの場所にそのドリルのページを映す。
+ * 左の「ドリルを探す」の名前にマウスを乗せると、一覧のすぐ右にドリルの中身のカードを出す。名前を押すと、ドリルのページを別のタブで開く。
  * サイドバーやヘッダーからはリンクしない。リンクを置くのは、トップページの「練習メニューを作る」のボタン（MenuShowcase.astro）だけ。
  * メニューの URL の /? を /builder/? に変えて開くと、そのメニューを読み込む。
  */
@@ -139,80 +139,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			top: calc(var(--sl-nav-height) + 12px);
 			height: calc(100vh - var(--sl-nav-height) - 24px);
 		}
-		/* メニューのプレビューと、左で名前を押したドリルのページを、同じ場所に重ねる（見せないほうは .off で隠す） */
-		.builder .preview .frames {
-			position: relative;
-			flex: 1;
-		}
-		.builder .preview .frame {
-			position: absolute;
-			inset: 0;
-		}
-		.builder .preview .frame.off {
-			visibility: hidden;
-		}
 		.builder .preview iframe {
-			display: block;
+			flex: 1;
 			width: 100%;
-			height: 100%;
 			border: 1px solid var(--line);
 			border-radius: 10px;
 			background: var(--bg);
-		}
-		/* ドリルのページを読み込んでいる間。すぐ読み込めたときにちらつかないよう、少し待ってから出す */
-		.builder .preview .frame-loading {
-			position: absolute;
-			inset: 0;
-			display: grid;
-			place-items: center;
-			margin: 0;
-			color: var(--muted);
-			font-size: 0.9rem;
-			animation: builder-loading-in 0.2s ease-out 0.15s both;
-		}
-		@keyframes builder-loading-in {
-			from {
-				opacity: 0;
-			}
-		}
-		/*
-		 * ドリルを映しているときに、題「プレビュー（スマホの幅）」の代わりに出す帯。
-		 * 「＋ メニューに足す」は押してほしいので、アクセントの色で塗る。「戻る」は見る中身を戻すだけなので、灰色の枠のボタン（docs/principles.md）
-		 */
-		.builder .drill-bar {
-			/* 知らせ「足しました」を帯の下に重ねる基準（下の .notice） */
-			position: relative;
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: 6px 8px;
-			margin: 0 0 8px;
-		}
-		.builder .drill-bar button {
-			padding: 3px 10px;
-			font-size: 0.85rem;
-		}
-		.builder .drill-bar .drill-back:hover {
-			border-color: var(--muted);
-			background: var(--bg);
-		}
-		.builder .drill-bar .drill-add {
-			font-weight: 700;
-			background: var(--sl-color-text-accent);
-			border-color: var(--sl-color-text-accent);
-			color: var(--sl-color-black);
-		}
-		/* 知らせ「足しました」は帯の下（ドリルのページの上）に重ねて出す。帯の中に出すと、折り返してページが上下に動くため */
-		.builder .drill-bar .notice {
-			position: absolute;
-			top: calc(100% + 6px);
-			right: 8px;
-			z-index: 1;
-			padding: 2px 10px;
-			white-space: nowrap;
-			background: var(--panel);
-			border: 1px solid var(--line);
-			border-radius: 999px;
 		}
 	}
 	/* PC向けの画面なので、幅が狭いとき（900px 未満。768px では選ぶ欄がはみ出し、行が細かく折り返した）はビルダーを出さず、広い画面で開くよう案内する（書き手の指摘 2026-11-30） */
@@ -267,18 +199,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		padding: 6px 2px;
 		border-bottom: 1px solid var(--line);
 	}
-	.builder .catalog-list .rally-tag {
-		font-size: 0.8em;
-		color: var(--sl-color-gray-3);
-		/* 名前が長くても「ラ／リー」と割れないようにし、名前のほうを折り返す */
-		white-space: nowrap;
-	}
 	.builder .catalog-list .title {
 		flex: 1;
+		/* 説明の1行を「…」で切るため、列の幅より広がらないようにする */
+		min-width: 0;
+	}
+	.builder .catalog-list .peek-target,
+	.builder .catalog-list .name-line,
+	.builder .catalog-list .drill-desc {
+		display: block;
 	}
 	/*
-	 * ドリルの名前。押すと右のプレビューの場所にドリルのページを映す（1400px 未満では別のタブで開く）。
-	 * 見た目は前の文字のままにし、マウスを乗せたときの下線で押せると分かるようにする。映している行は薄いアクセントの色で塗る
+	 * ドリルの名前。押すと、ドリルのページを別のタブで開く。見た目は前の文字のままにし、マウスを乗せたときの下線で押せると分かるようにする。
+	 * 中身のカード（.drill-peek）は名前と説明の行（.peek-target）にマウスを乗せると出る
 	 */
 	.builder .catalog-list .drill-link {
 		color: inherit;
@@ -288,12 +221,20 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
-	.builder .catalog-list li.viewing {
-		background: var(--sl-color-accent-low);
-		border-radius: 6px;
+	/* 印（人数・ラリー）。見る中身は変えないので灰色。長い名前でも「ラ／リー」と割れないようにし、名前のほうを折り返す */
+	.builder .catalog-list .drill-tags {
+		font-size: 0.8em;
+		color: var(--muted);
+		white-space: nowrap;
 	}
-	.builder .catalog-list li.viewing .drill-link {
-		font-weight: 700;
+	/* ドリルの説明。1行だけ出し、長ければ「…」で切る（全部はカードに出す） */
+	.builder .catalog-list .drill-desc {
+		margin-top: 1px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.8rem;
+		color: var(--muted);
 	}
 	.builder .catalog-list .variant-adds {
 		display: flex;
@@ -312,12 +253,86 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		color: var(--muted);
 		font-size: 0.8rem;
 		white-space: nowrap;
-		display: flex;
-		gap: 6px;
 	}
-	.builder .catalog-list .meta a {
+	/*
+	 * ドリルの中身のカード（Builder.tsx の DrillPeek）。一覧の列のすぐ右に、画面に固定して出す。位置は Builder.tsx で決め、決めるまでは隠しておく。
+	 * 読むだけのものなので、色はアクセントにしない（docs/principles.md）。ふわっと出す（知らせの出方より控えめ）
+	 */
+	.builder-app .drill-peek {
+		position: fixed;
+		z-index: 50;
+		visibility: hidden;
+		/* 幅は Builder.tsx で決める（一覧の右の場所が狭いときは縮める） */
+		width: 380px;
+		overflow-y: auto;
+		/* カードの中を端までスクロールしても、ページはスクロールさせない（ページが動くとカードが消えるため） */
+		overscroll-behavior: contain;
+		padding: 10px 12px 12px;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+		font-size: 0.85rem;
+		line-height: 1.6;
+		animation: builder-peek-in 0.15s ease-out both;
+	}
+	@keyframes builder-peek-in {
+		from {
+			opacity: 0;
+			transform: translateX(-4px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.builder-app .drill-peek {
+			animation: none;
+		}
+	}
+	.builder-app .drill-peek p {
+		margin: 0;
+	}
+	/* 共有の画像（1200×630）。読み込むまで同じ形の枠を取っておき、色はドリル一覧の小さな図の枠と同じにする */
+	.builder-app .peek-img {
+		display: block;
+		aspect-ratio: 1200 / 630;
+		margin-bottom: 8px;
+		overflow: hidden;
+		border-radius: 6px;
+		background: #1b4a2f;
+	}
+	.builder-app .peek-img img {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.builder-app .peek-title {
+		margin-bottom: 6px;
+		font-weight: 700;
+	}
+	.builder-app .peek-item {
+		margin-top: 8px;
+	}
+	.builder-app .drill-peek .peek-label {
+		font-size: 0.75rem;
+		font-weight: 700;
 		color: var(--muted);
-		text-decoration: none;
+	}
+	.builder-app .drill-peek ol {
+		margin: 0;
+		padding-left: 1.4em;
+	}
+	.builder-app .drill-peek .peek-more {
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.builder-app .drill-peek .peek-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 12px;
+		margin-top: 8px;
+		padding-top: 6px;
+		border-top: 1px solid var(--line);
+		font-size: 0.75rem;
+		color: var(--muted);
 	}
 	.builder .catalog-list .add {
 		padding: 2px 8px;

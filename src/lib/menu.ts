@@ -187,6 +187,20 @@ export interface CatalogDrill {
 	builderDefault?: { min: number; sets: number };
 }
 
+/**
+ * ビルダーの「ドリルを探す」で、足す前にどんな練習かを思い出すためのもの（/builder-catalog.json の1件。一覧の行と、マウスを乗せたときのカード）。
+ * ビルダーしか使わないので、メニュー表示も読む /drills.json とは分けている（スマホで開くメニュー表示を重くしないため）。
+ * description: ドリルの説明。focus: 練習の目的。steps: やり方の最初の3つまで、stepCount: やり方の数。
+ * focus と steps は、図で描いている派生形の中身（ドリルのページを開いたときに出るもの）。og: 共有の画像（図のないドリルはなし）
+ */
+export interface CatalogPeek {
+	description?: string;
+	focus?: string;
+	steps?: string[];
+	stepCount?: number;
+	og?: string;
+}
+
 /** 分数の表示（例: 2 → "2分"、1.5 → "1.5分"） */
 export const fmtMin = (n: number) => `${trim(n)}分`;
 

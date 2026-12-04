@@ -59,7 +59,7 @@ export function writeSaved(list: SavedMenu[]): boolean {
 export const newSavedId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /**
- * チップに出す中身（合計の分数とドリルの本数）と、今組んでいるメニューと比べるためのクエリ。
+ * 保存したメニューの行に出す中身（合計の分数とドリルの本数）と、今組んでいるメニューと比べるためのクエリ。
  * 比べるクエリは保存したクエリを読んでから書き直したもの（古いドリルの ID は今の ID に読み替わるので、開いた直後に「直した」と見なさないように）。
  * 読めない中身なら undefined。
  */

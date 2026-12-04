@@ -454,9 +454,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	}
 	/*
 	 * 保存したメニュー（Builder.tsx の SavedMenus）。真ん中の列の一番上、「テーマ」の行の上に置く。
-	 * 1つの保存を、名前と「25分・3本」だけの小さなチップにして横に並べ、列の幅で折り返す。
-	 * チップは押すとメニューの中身が変わる選択なので、縁と名前をアクセントの色にして、ほかの灰色の部品と見分けられるようにする（docs/principles.md）。
-	 * 開いている保存のチップは、アクセントの薄い色で塗る。
+	 * 1つの保存を1行にして縦に並べる。左に名前と「25分・3本」、右端に操作のボタン（上書き・名前を変更・消す）。
+	 * 名前は押すとメニューの中身が変わる選択なので、アクセントの色にして、ほかの灰色の部品と見分けられるようにする（docs/principles.md）。
+	 * 開いている保存の行はアクセントの薄い色で塗る。上書きは押してほしいものなので、アクセントの色で塗る。
 	 */
 	.builder .saved {
 		margin-bottom: 14px;
@@ -488,31 +488,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		color: var(--muted);
 		cursor: help;
 	}
-	.builder .saved .saved-edit,
 	.builder .saved .saved-sub,
 	.builder .saved .saved-more {
 		background: none;
 		border-color: transparent;
-		padding: 1px 4px;
+		padding: 1px 6px;
 		font-size: 0.75rem;
 		color: var(--muted);
+		white-space: nowrap;
 	}
-	.builder .saved .saved-edit {
-		margin-left: 4px;
-	}
-	.builder .saved .saved-edit[aria-pressed='true'] {
-		color: var(--fg);
-		border-color: var(--line);
-	}
-	.builder .saved .saved-edit:hover,
-	.builder .saved .saved-sub:not(:disabled):hover,
+	.builder .saved .saved-sub:hover,
 	.builder .saved .saved-more:hover {
 		color: var(--fg);
 		text-decoration: underline;
-	}
-	.builder .saved .saved-sub.danger {
-		border-color: var(--danger);
-		color: var(--danger);
 	}
 	/* 保存が1つもないときは、見出しの行だけにして、真ん中の列の上を空けない */
 	.builder .saved-none {
@@ -526,83 +514,78 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		font-size: 0.8rem;
 		color: var(--muted);
 	}
-	/* 項目の上端をそろえる（畳むときに、上端で何行目かを数える。Builder.tsx の SavedMenus） */
-	.builder .saved-chips {
+	.builder .saved-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: 6px;
+		border-top: 1px solid var(--line);
 	}
 	.builder .saved-item {
 		position: relative;
 		display: flex;
 		align-items: center;
-		gap: 4px;
-		min-width: 0;
-		max-width: 100%;
-		margin: 0;
-	}
-	.builder .saved .saved-chip {
-		display: inline-flex;
-		align-items: baseline;
 		gap: 6px;
-		min-width: 0;
-		max-width: 20em;
-		padding: 3px 12px;
-		border: 1px solid var(--accent);
-		border-radius: 999px;
-		background: var(--bg);
-		font-size: 0.85rem;
-		line-height: 1.4;
-	}
-	.builder .saved .saved-chip:hover {
-		background: color-mix(in srgb, var(--sl-color-accent-low) 45%, var(--bg));
+		min-height: 2rem;
+		margin: 0;
+		padding: 2px 4px;
+		border-bottom: 1px solid var(--line);
 	}
 	/* 開いている保存は塗る（見ている中身がこのメニューだと分かるように） */
-	.builder .saved .saved-chip.opened {
+	.builder .saved-item.opened {
 		background: var(--sl-color-accent-low);
-		box-shadow: inset 0 0 0 1px var(--accent);
+		box-shadow: inset 3px 0 0 var(--accent);
 	}
-	.builder .saved .saved-chip.confirm {
+	/* 名前と「25分・3本」をまとめて1つのボタンにする（押すと開く）。名前が長いときは「…」で切る */
+	.builder .saved .saved-open {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 2px 6px;
+		border: 1px solid transparent;
+		background: none;
+		text-align: left;
+		line-height: 1.4;
+	}
+	.builder .saved .saved-open:hover .saved-name {
+		text-decoration: underline;
+	}
+	.builder .saved .saved-open.confirm {
 		border-color: var(--danger);
-		box-shadow: inset 0 0 0 1px var(--danger);
 	}
 	.builder .saved-name {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-size: 0.9rem;
 		font-weight: 700;
 		color: var(--sl-color-text-accent);
 	}
-	.builder .saved-chip.opened .saved-name {
+	.builder .saved-item.opened .saved-name {
 		color: var(--fg);
 	}
 	/* 直して保存していない印 */
 	.builder .saved-dirty {
-		margin-left: -4px;
+		margin-left: -6px;
 		font-weight: 700;
-		color: var(--sl-color-text-accent);
-	}
-	.builder .saved-chip.opened .saved-dirty {
 		color: var(--fg);
 	}
 	.builder .saved-meta {
+		flex: none;
 		font-size: 0.75rem;
 		color: var(--muted);
 		white-space: nowrap;
 	}
-	.builder .saved-chip.opened .saved-meta {
+	.builder .saved-item.opened .saved-meta {
 		color: var(--fg);
 	}
-	/* 「もう一度押すと開く」はチップのすぐ下に重ねて出す（ほかのチップや下の行を動かさない） */
+	/* 「もう一度押すと開く」は名前のすぐ下に重ねて出す（下の行を動かさない） */
 	.builder .saved-confirm {
 		position: absolute;
-		left: 6px;
-		top: calc(100% + 4px);
+		left: 8px;
+		top: calc(100% - 2px);
 		z-index: 4;
 		padding: 1px 8px;
 		border: 1px solid var(--danger);
@@ -614,24 +597,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		pointer-events: none;
 		box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
 	}
-	.builder .saved .saved-more {
-		padding: 4px 6px;
-	}
-	/* 編集の間は1行に1つずつ並べ、上書き・名前・消すを右に出す */
-	.builder .saved-chips.editing {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 4px;
-	}
-	.builder .saved-chips.editing .saved-item {
-		padding-bottom: 4px;
-		border-bottom: 1px dashed var(--line);
-	}
 	.builder .saved-actions {
+		flex: none;
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		margin-left: auto;
+		align-items: center;
+		gap: 2px;
+	}
+	/* 上書きは開いている保存を直して保存していないときだけ出る。押してほしいので塗る */
+	.builder .saved .saved-overwrite {
+		margin-right: 4px;
+		padding: 1px 10px;
+		font-size: 0.75rem;
+		font-weight: 700;
+		white-space: nowrap;
+		background: var(--sl-color-text-accent);
+		border-color: var(--sl-color-text-accent);
+		color: var(--sl-color-black);
+	}
+	.builder .saved .saved-overwrite:hover {
+		filter: brightness(1.1);
+	}
+	.builder .saved .saved-more {
+		margin-top: 4px;
+		padding: 2px 6px;
 	}
 	.builder .saved-rename {
 		display: flex;
@@ -640,12 +628,17 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		gap: 6px;
 		width: 100%;
 	}
+	/* 名前を変えている間も、行の高さを変えない（下の行を動かさない） */
 	.builder .saved-rename input {
 		flex: 1 1 14em;
 		min-width: 0;
+		padding: 1px 8px;
+		font-size: 0.85rem;
 		color: var(--fg);
 	}
 	.builder .saved .saved-ok {
+		padding: 1px 10px;
+		font-size: 0.75rem;
 		font-weight: 700;
 		background: var(--sl-color-text-accent);
 		border-color: var(--sl-color-text-accent);

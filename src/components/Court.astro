@@ -737,15 +737,34 @@ const stepBackTwoHand: Set<Shot> = (() => {
 })();
 /**
  * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
- * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ
+ * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ。
+ * 当たったコーンを移す球（打球の takeCone。書き手の指摘 2026-12-04。dnk014）: そのコマでは、当たってはじけたあと、移す先（take）へすべって移る
+ * （court-anim.ts）。次のコマからは、移す先に置く（coneStarts: 各コマの始まりのコーンの位置）
  */
-const conesOf = (lines: { cone?: number; bounces?: { at: number }[] }[]) =>
-	diagram.cones.map((pt, k) => {
+const coneStarts: Point[][] = (() => {
+	let at: Point[] = [...diagram.cones];
+	return groups.map((g) => {
+		const start = at;
+		at = [...at];
+		for (const s of g.shots) if (s.cone !== undefined && s.coneTake && at[s.cone]) at[s.cone] = s.coneTake;
+		return start;
+	});
+})();
+/** コーンのどれかが、どこかのコマで置かれる所（移す前と移した先の両方。表示範囲と、線の名前をよける箱に使う） */
+const coneSpots: Point[] = [...diagram.cones, ...diagram.shots.flatMap((s) => (s.cone !== undefined && s.coneTake ? [s.coneTake] : []))];
+const conesOf = (lines: { cone?: number; coneTake?: Point; bounces?: { at: number }[] }[], starts: Point[]) =>
+	starts.map((pt, k) => {
 		const hit = lines.find((l) => l.cone === k);
-		return { pt, hitAt: hit ? (hit.bounces?.[hit.bounces.length - 1]?.at ?? 1) : undefined };
+		return {
+			pt,
+			hitAt: hit ? (hit.bounces?.[hit.bounces.length - 1]?.at ?? 1) : undefined,
+			take: hit?.coneTake,
+			/** 繰り返して最初の手へ戻るときに現れ直す位置（最後のコマだけ。下の panels のあとで決める） */
+			loopTo: undefined as Point | undefined,
+		};
 	});
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
-const panels = groups.map((g) => {
+const panels = groups.map((g, gi) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
 	// あとの手になければ、ループで次に来る最初のほうの手から探す
 	// （書き手の指摘: 決めの高さ（約1.2m）の構えで待つと、振り終わりのように腕を上げたまま走って見えた）
@@ -1011,8 +1030,17 @@ const panels = groups.map((g) => {
 		: undefined;
 	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）。経由点（via）も通るので含める
 	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
-	return { n: g.n, figures, lines, cones: conesOf(lines), win, moveEnds: [...movedTo.values(), ...viaPts] };
+	return { n: g.n, figures, lines, cones: conesOf(lines, coneStarts[gi]), win, moveEnds: [...movedTo.values(), ...viaPts] };
 });
+// 繰り返して最初の手へ戻るとき、最後のコマの終わり（移したコーンは移した先）と最初のコマの始まりで位置が違うコーンは、
+// その場で薄くして消し、最初の位置に現れる（court-anim.ts の rewind）。すべって戻すと、相手が取り返したように見えるため
+{
+	const first = coneStarts[0];
+	for (const [k, c] of panels[panels.length - 1].cones.entries()) {
+		const end = c.take ?? c.pt;
+		if (first[k] && Math.hypot(end[0] - first[k][0], end[1] - first[k][1]) > 1e-6) c.loopTo = first[k];
+	}
+}
 // 両手でパドルを持つ人（両手のバック。BACKHAND_FORM の double。ダブルバックハンド。書き手 2026-12-01）: 図のどこかのコマで両手で持つ人は、
 // どのコマにも左腕を描き、両手で持たないコマ（フォアで打つ手など）では見えなくする（twoHand: false）。手の切り替わりで、左腕を
 // ふっと出し入れするため（左腕のないコマへ切り替わると、左腕が1こまで消えて見える）。見えないコマの左腕は、体の左前へ下ろした形
@@ -1050,7 +1078,7 @@ if (diagram.crop === 'auto') {
 	const ys = [
 		COURT.net,
 		...panels.flatMap((pn) => [...pn.figures.flatMap((p) => [p.y, p.face[1]]), ...pn.lines.flatMap((l) => l.ys)]),
-		...diagram.cones.map((c) => c[1]),
+		...coneSpots.map((c) => c[1]),
 	];
 	const backTop = Math.min(...ys) <= k1 - 3;
 	const backBottom = Math.max(...ys) >= k2 + 3;
@@ -1139,7 +1167,7 @@ const clampX = (x: number, half: number) => {
  */
 const coneK = coneScale(diagram.cones, PLAYER_R);
 const CONE_LABEL_GAP = 0.3;
-const coneBoxes = diagram.cones.map((pt) => {
+const coneBoxes = coneSpots.map((pt) => {
 	const { top, right, left } = coneTriangle(pt, coneK);
 	return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
 });
@@ -1265,8 +1293,13 @@ const sharesPath = (l: (typeof panels)[number]['lines'][number]) => {
 const stillPanel = still
 	? {
 			figures: panels[panels.length - 1].figures,
-			// 止まった図では、どれかの手で球が当たるコーンを、当たった形（光った形）で描く
-			cones: diagram.cones.map((pt, k) => ({ pt, hitAt: panels.some((pn) => pn.cones[k].hitAt !== undefined) ? 1 : undefined })),
+			// 止まった図では、どれかの手で球が当たるコーンを、当たった形（光った形）で、最初に当たった手の位置に描く。
+			// 当たったコーンを移す球（takeCone）でも、移す前の当たった位置のまま描く（止まった図は当てた瞬間の絵にし、線の先がコーンに届いて見えるように）。
+			// 当たらないコーンは、描く最初の手の始まりの位置（共有の画像で、前の手で移したコーンは移した先）
+			cones: diagram.cones.map((_, k) => {
+				const hitPn = panels.find((pn) => pn.cones[k].hitAt !== undefined);
+				return { pt: (hitPn ?? panels[0]).cones[k].pt, hitAt: hitPn ? 1 : undefined };
+			}),
 			lines: panels.flatMap((pn) =>
 				pn.lines.map((l) =>
 					patternStill

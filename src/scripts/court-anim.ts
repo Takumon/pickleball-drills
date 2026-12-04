@@ -56,6 +56,13 @@ const LOOP_PAUSE_MS = 1100;
 /** 勝ちが決まった手・球がコーンに当たった手のあとに、ふつうの間（PAUSE_MS）に足して止める時間（はじける印が消えるまで） */
 const HIT_HOLD_MS = 900;
 /**
+ * 球が当たったコーンを当てた人の側へ移す（打球の takeCone。書き手の指摘 2026-12-04。dnk014: 「コーンに当てたら、そのコーンを自分の陣地に
+ * 引き入れるみたいなモーションが欲しい」）。球が着いてから TAKE_DELAY_MS（コーンの揺れと光の筋がおさまるまで）待ち、TAKE_MS かけて
+ * 移す先へすべらせる（動き始めと終わりをゆるめる）。はじける輪と光の筋は当たった所に残す。移したあとは、その手が終わるまで移す先に置く
+ */
+const TAKE_DELAY_MS = 650;
+const TAKE_MS = 800;
+/**
  * 「得点」が出た手（point のある手）のあとの間（書き手の指摘 2026-12-01。gam001: 間を 0.3秒にしたら、「得点」が出きる前に次の手へ移っていた）。
  * 「得点」がふわっと出きる（in。styles/court.css の .label-fx の出方 0.35s）→ 読める間そのまま見せる（read）→ ふわっと消える（out）まで待ってから、次の手へ移る。
  * 勝ちが決まった手は「〇 の勝ち」と一緒に HIT_HOLD_MS で見せる（消さない）
@@ -1189,6 +1196,13 @@ function setup(root: HTMLElement) {
 		// バウンドの印: ボールがその位置を通ったときに出す（data-at = 線の長さに対する割合）。
 		// 球が当たるコーン（data-cone-hit）も同じ時刻に光らせる（書き手と決めた 2026-11-30）
 		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring]), .cone[data-cone-hit]')];
+		// 当たったあとに移すコーン（data-take。移す量）と、繰り返しの前に現れ直すコーン（data-loop。rewind が動かす）
+		const takes = [...frame.querySelectorAll<SVGGElement>('.cone[data-take]')].flatMap((g) => {
+			const el = g.querySelector<SVGGElement>('.cone-move');
+			const [dx, dy] = (getAttr(g, 'data-take') ?? '').split(',').map(Number);
+			return el && Number.isFinite(dx) && Number.isFinite(dy) ? [{ el, dx, dy, at: Math.min(1, Number(getAttr(g, 'data-at')) || 1) }] : [];
+		});
+		const loopCones = [...frame.querySelectorAll<SVGGElement>('.cone[data-loop]')];
 		// 手から弾ませる球の輪（弾んだ瞬間に出す）
 		const preRings = [...frame.querySelectorAll<SVGGElement>('[data-pre-ring]')];
 		// トラップの間だけ出す「トラップ」の文字
@@ -1258,6 +1272,12 @@ function setup(root: HTMLElement) {
 			setTrapLabels(false);
 			setCarryLabels(false);
 			showMarks(animate ? -1 : 1);
+			// 移したコーンは当たる前の位置に戻す（止まった図でも、当たった位置に描く）。繰り返しの前に薄くしたコーンも戻す
+			takes.forEach((tk) => removeAttr(tk.el, 'transform'));
+			loopCones.forEach((g) => {
+				removeAttr(g, 'transform');
+				removeAttr(g, 'opacity');
+			});
 			balls.forEach((_, k) => setReveal(k, animate ? 0 : 1));
 			// 動く人だけでなく、ループで最初の立ち位置へ戻した人（rewind）の移動も消す
 			frame.querySelectorAll('[data-player-id], [data-side-player]').forEach((g) => setAttr(g, 'transform', ''));
@@ -1550,8 +1570,17 @@ function setup(root: HTMLElement) {
 		// そのため振りは、打点に来る hitDelay 前から始める（弾んでいる間・落ちてくる間に振る）
 		const swingStart = Math.max(0, preMs - hitDelay);
 		const hitAt = swingStart + hitDelay;
-		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでの長いほう（tick が手を終える時刻）
-		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0);
+		// コーンを移す時刻（手の始まりから）: 球がコーンに着く時刻（ボールは eb = sin(t·π/2) で進むので、その逆で求める）から TAKE_DELAY_MS あと
+		const takeStarts = takes.map((tk) => hitAt + (duration * 2 * Math.asin(tk.at)) / Math.PI + TAKE_DELAY_MS);
+		const takeEnd = takes.length ? Math.max(...takeStarts) + TAKE_MS : 0;
+		const drawTakes = (elapsed: number) =>
+			takes.forEach((tk, k) => {
+				const u = Math.min(1, Math.max(0, (elapsed - takeStarts[k]) / TAKE_MS));
+				const e = easeInOut(u);
+				setAttr(tk.el, 'transform', e > 0 ? `translate(${fxNum(tk.dx * e)} ${fxNum(tk.dy * e)})` : null);
+			});
+		// コマのバーの区間が満ちるまでの時間: ボールや人が着くまでと、打った人が振り抜いて構えに戻るまでと、コーンを移し終えるまでの長いほう（tick が手を終える時刻）
+		const stepMs = Math.max(hitAt + duration, rigs.length ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0, takeEnd);
 		const fill = fills[i];
 		let t0 = performance.now();
 		const tick = (now: number) => {
@@ -1623,6 +1652,7 @@ function setup(root: HTMLElement) {
 				if (t > from) r.apply(r.prepFrom, r.prepTo ?? r.back, easeInOut(Math.min(1, (t - from) / (to - from))));
 			});
 			showMarks(eb);
+			drawTakes(elapsed);
 			drawTrace(eb);
 			balls.forEach((_, k) => {
 				setReveal(k, ballEs[k]);
@@ -1654,11 +1684,13 @@ function setup(root: HTMLElement) {
 			});
 			homeMix(s, t);
 			// 振り抜いて元の構えに戻るまでは、手を終えない（途中で次の手に切り替わると、パドルが跳ぶため）
-			if (t < 1 || (rigs.length > 0 && s < SWING_MS + HOLD_MS + RETURN_MS)) raf = nextFrame(tick);
+			// 当たったコーンを移し終えるまでも、手を終えない
+			if (t < 1 || (rigs.length > 0 && s < SWING_MS + HOLD_MS + RETURN_MS) || elapsed < takeEnd) raf = nextFrame(tick);
 			else {
 				fill?.style.setProperty('--p', '1');
 				balls.forEach((_, k) => setReveal(k, 1));
 				showMarks(1);
+				drawTakes(Infinity);
 				drawTrace(1);
 				// ボールは消さずに、届いた位置に残す（次の手はそこから始まる）
 				balls.forEach((_, k) => drawBall(ballEnds[k], k));
@@ -1783,10 +1815,25 @@ function setup(root: HTMLElement) {
 		const holds0 = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"][data-hold]')].flatMap((nb) => hitterRig(frame, nb) ?? []);
 		// 点の目盛りは、繰り返しの最初で動かさずに一度に戻す（+2 から 0 へ流れて戻ると、点が動いたように見えるため）
 		setScore(scoreOf(first, 'scoreBefore'), true);
+		// 最初の手の始まりと位置が違うコーン（移したコーン。data-loop: 描いた位置から最初の位置までの量）は、すべって戻さない
+		// （戻すと、相手が取り返したように見えるため）。戻る時間の前半で今の所で薄くして消し、後半で最初の位置に現れる
+		const loopCones = [...frame.querySelectorAll<SVGGElement>('.cone[data-loop]')].map((g) => {
+			const [dx, dy] = (getAttr(g, 'data-loop') ?? '').split(',').map(Number);
+			return { g, dx: dx || 0, dy: dy || 0, move: g.querySelector<SVGGElement>('.cone-move') };
+		});
 		const t0 = performance.now();
 		const tick = (now: number) => {
 			const t = Math.min(1, (now - t0) / REWIND_MS);
 			const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+			for (const c of loopCones) {
+				if (t >= 0.5) {
+					// 消えている間に最初の位置へ置き直し、当たった光も消す（最初の手のコーンは光っていない）
+					setAttr(c.g, 'transform', `translate(${fxNum(c.dx)} ${fxNum(c.dy)})`);
+					if (c.move) removeAttr(c.move, 'transform');
+					if (c.g.classList.contains('on') || c.g.classList.contains('pop')) c.g.classList.remove('on', 'pop');
+				}
+				setAttr(c.g, 'opacity', t >= 1 ? null : fxNum(Math.abs(1 - 2 * t)));
+			}
 			for (const m of moves) setAttr(m.g, 'transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * e} ${m.from[1] + (m.to[1] - m.from[1]) * e})`);
 			if (fade) balls.forEach((b) => (b.style.opacity = String(Math.max(0, 1 - (now - t0) / BALL_FADE_MS))));
 			holds0.forEach((r) => r.apply(r.follow, REST, e));
@@ -1808,7 +1855,8 @@ function setup(root: HTMLElement) {
 	 */
 	const pauseBefore = (i: number) => {
 		// 勝ちが決まった手（「〇 の勝ち」）・失敗の手（「失敗」）と、球がコーンに当たった手のあとは、はじける印と勝ちの表示を見せるため、長めに止める（書き手の指摘 2026-12-01。gam004）
-		const hit = frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]') ? PAUSE_MS + HIT_HOLD_MS : 0;
+		// コーンを移す手（data-take）は、はじける印を手の中で見せ終えている（移し終えるまで手を終えない）ので、長めに止めない
+		const hit = frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]:not([data-take])') ? PAUSE_MS + HIT_HOLD_MS : 0;
 		// 「得点」が出た手のあとは、「得点」が読めて消え終わるまで待つ（コーンに当たった手でもあれば、長いほう）
 		if (pointFades(i - 1)) return Math.max(hit, POINT_HOLD_MS);
 		if (hit) return hit;

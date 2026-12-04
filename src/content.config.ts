@@ -5,6 +5,7 @@ import { docsSchema } from '@astrojs/starlight/schema';
 import { categoryCodes } from './config/categories';
 import {
 	BARE_SHOTS,
+	CONE,
 	COURT,
 	DINK_COVER,
 	FAST_COVER,
@@ -131,6 +132,14 @@ const diagram = z.object({
 				 * 片手で投げるので、hand（両手に1つずつ持って片方を投げる）とは一緒に書かない
 				 */
 				throw: z.enum(['underhand', 'overhand']).optional(),
+				/**
+				 * 球が当たったコーンを、当てた人の側へ移す（書き手の指摘 2026-12-04。dnk014 のコーン取り合い: 「コーンに当てたら、そのコーンを
+				 * 自分の陣地に引き入れるモーションが欲しい」）。移す先を、コーンの置き場所と同じ位置の名前で書く（例: near-center-kitchenEdge）。
+				 * to: cone.N の球だけに書ける。アニメーションでは、球が当たってコーンがはじけたあと、コーンが移す先へすべって移り、
+				 * 次の手からは移す先に置く（打球の to: cone.N も、移したあとの位置をねらう）。繰り返して最初の手へ戻るときは、
+				 * 移す先で薄くなって消え、元の位置に現れる（court-anim.ts の rewind）。止まった図（共有の画像）は、当たった位置のまま描く
+				 */
+				takeCone: z.string().optional(),
 			}),
 		)
 		.default([]),
@@ -217,7 +226,24 @@ const diagram = z.object({
 		return { ...p, paddle: p.role === 'judge' ? ('none' as const) : p.paddle, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
 	});
 	const judges = new Set(d.players.filter((p) => p.role === 'judge').map((p) => p.id));
-	const resolve = (ref: string | [number, number]): string | [number, number] => {
+	/**
+	 * 手 n の始まりのコーンの位置（takeCone）: 前の手（番号が n より小さい手）で球が当たって移したコーンは、移した先にある。
+	 * 番号のない打球（n なし）は、移す前の位置
+	 */
+	const conesAt = (n: number | undefined): [number, number][] => {
+		const at = [...cones];
+		if (n === undefined) return at;
+		const taken = shots
+			.filter((s) => s.takeCone !== undefined && s.n !== undefined && s.n < n)
+			.sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
+		for (const s of taken) {
+			const k = coneOf(s.to);
+			const pt = spotPoint(s.takeCone!, { place: true });
+			if (k !== undefined && k >= 0 && at[k] && pt) at[k] = pt;
+		}
+		return at;
+	};
+	const resolve = (ref: string | [number, number], n?: number): string | [number, number] => {
 		if (typeof ref !== 'string' || ids.has(ref)) return ref;
 		if (ref === 'fence.corner' || ref === 'fence.inside') {
 			if (!fence) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには fence を書く` });
@@ -244,7 +270,8 @@ const diagram = z.object({
 				return [0, 0];
 			}
 			if (!cones[cone]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} のコーンがない（cones に ${cone + 1} 個以上書く）` });
-			return cones[cone] ?? [0, 0];
+			// 前の手で移したコーン（takeCone）は、移したあとの位置をねらう
+			return conesAt(n)[cone] ?? cones[cone] ?? [0, 0];
 		}
 		// 受ける人の手前に落とす（例: A.front）
 		const front = ref.match(/^(\w+)\.front$/);
@@ -504,16 +531,38 @@ const diagram = z.object({
 		if (!m) return undefined;
 		return Math.abs(to[1] - m.baseline) <= Math.abs(m.y - m.baseline) ? 'good' : 'short';
 	};
+	/**
+	 * 当たったコーンを移す先（takeCone）の座標。コーンに当てる球（to: cone.N）だけに書ける。移す先は、その手の時点で
+	 * ほかのコーンと重ならない所（三角の大きさ CONE.size より離れた所）にする
+	 */
+	const coneTakeOf = (s: (typeof shots)[number]): [number, number] | undefined => {
+		if (s.takeCone === undefined) return undefined;
+		const k = coneOf(s.to);
+		if (k === undefined || s.type === 'move') {
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone（当たったコーンを移す先）は、コーンに当てる球（to: cone.1 など）だけに書ける: ${String(s.from)} → ${String(s.to)}` });
+			return undefined;
+		}
+		const pt = spotPoint(s.takeCone, { place: true });
+		if (!pt) {
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" はコーンの置き場所の名前ではない（例: near-center-kitchenEdge）` });
+			return undefined;
+		}
+		const at = conesAt(s.n);
+		if (at.some((q, j) => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < (j === k ? 1e-6 : CONE.size)))
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" には、その手の時点で別のコーンがある（か、当たったコーンと同じ所）。空いている所に移す` });
+		return pt;
+	};
 	return {
 		...d,
 		players,
 		lineMarkers: markers.map((g) => g.segment),
 		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
 		// fenceHit: コの字の柵に当たって止まる球（弾まない。止まる高さは FENCE_BACK.hitFt。components/Court.astro）。call: 判定役のサイン
+		// coneTake: 当たったコーンを移す先の座標（takeCone。Court.astro が手ごとのコーンの位置を決め、court-anim.ts が動かす）
 		shots: shots.map((s) => {
-			const to = resolve(s.to);
+			const to = resolve(s.to, s.n);
 			const fenceHit = s.type !== 'move' && typeof s.to === 'string' && /^fence\.\w+$/.test(s.to) && !['fence.corner', 'fence.inside'].includes(s.to);
-			return { ...s, from: resolve(s.from), to, via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to), fenceHit, bounce: fenceHit ? (false as const) : s.bounce, call: callOf(s, to, fenceHit) };
+			return { ...s, from: resolve(s.from), to, via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to), coneTake: coneTakeOf(s), fenceHit, bounce: fenceHit ? (false as const) : s.bounce, call: callOf(s, to, fenceHit) };
 		}),
 		fences: [...(fence?.segments ?? []), ...d.fences],
 		cones,

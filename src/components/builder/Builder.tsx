@@ -10,10 +10,11 @@
  * - ページを開いたときは、最後に開いたメニュー（ACTIVE_KEY）を開いた状態で始める。
  * - 残るのはこの端末のこのブラウザの中だけ。ほかの人に渡すときは URL（メニュー表示のページ）を使う。一覧の各行の「リンクをコピー」でも取れる。
  * - ブラウザに保存できない環境では、一覧の上にそう出し、メニューは画面の中だけで組める（再読み込みで消える）。
- * - 左の「ドリルを探す」でドリルの名前を押すと、右のプレビューの場所に、そのドリルのページ（図・やり方・派生形の切り替え）を一時的に映す
- *   （サイトの利用者の声「メニューに足す前にプレビューを見たい」から。書き手が選んだ形 2026-12-04）。上の帯の「＋ メニューに足す」で、
- *   映している派生形のまま足せる。メニューを直しても映したままにし、メニューのプレビューに戻るのは「戻る」（Esc）・別のメニューを開く・閉じるときだけ。
- *   プレビューが出ない幅（1400px 未満）では、名前はドリルのページを別のタブで開くリンクのまま。
+ * - 左の「ドリルを探す」では、足す前にどんな練習かを思い出せるようにする（サイトの利用者の声「メニューに足す前にプレビューを見たい」から。
+ *   書き手が選んだ形 2026-12-04:「メニューに足すのに2アクションになっちゃう」「一覧の状態で情報量を増やす方向も」）。
+ *   各行の名前の下にドリルの説明を1行（長ければ「…」）、名前の横に人数とラリーの印を出す。名前の所にマウスを乗せて少し待つか、
+ *   名前にフォーカスすると、一覧のすぐ右に中身のカード（共有の画像・説明・練習の目的・やり方の最初の3つまで・人数など）を出す（DrillPeek）。
+ *   「＋」は1回押せば足せる（カードは一覧の外に出し、「＋」や派生形のボタンには重ねない）。名前を押すと、ドリルのページを別のタブで開く。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -28,7 +29,7 @@ import {
 	type MenuItem,
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
-import { peopleFilterOptions, fitsPeople } from '../../lib/drill-people';
+import { peopleFilterOptions, peopleLabel, fitsPeople } from '../../lib/drill-people';
 import {
 	ACTIVE_KEY,
 	LEGACY_WORK_KEY,
@@ -183,33 +184,16 @@ const focusOnce = (select: boolean) => (el: HTMLInputElement | null) => {
 	if (select) el.select();
 };
 
-/** 右のプレビューを出す幅（builder.astro の 3列の @media と合わせる） */
-const PREVIEW_QUERY = '(min-width: 1400px)';
-/** 右に映したドリルからメニューのプレビューに戻る Esc か（ほかの処理が使った Esc と、入力欄の Esc は除く。入力欄の Esc はその欄の取り消しに使う） */
-const isBackKey = (e: KeyboardEvent) => {
-	if (e.key !== 'Escape' || e.defaultPrevented) return false;
-	const t = e.target as Element | null;
-	return !t?.closest?.('input, select, textarea, [contenteditable]');
-};
 /**
- * ドリルのページを右のプレビューの場所に映すときに隠すもの（サイトのヘッダー・サイドバー・シェア・フッター）。
- * ドリルのページやサイトの共通の部品は変えず、同じサイトのページなので、読み込んだあとにビルダーから中を整える（fitDrillFrame）
+ * 中身のカードを出すまでに待つ時間（名前の上を通り過ぎただけでは出さない）。出ているときに別の名前へ移ったら、短く待って切り替える。
+ * 名前から離れてから消すまでの猶予（その間にカードの上へ移れば消さない）
  */
-const DRILL_FRAME_CSS = 'header.header, nav.sidebar, .sl-skip-link, .share, .site-footer { display: none !important; }';
-/** 映したドリルのページを整える。ヘッダーとサイドバーの場所を詰め、リンクは別のタブで開く（プレビューの中で別のページへ移らないように） */
-const fitDrillFrame = (doc: Document) => {
-	const root = doc.documentElement;
-	root.style.setProperty('--sl-nav-height', '0px');
-	root.style.setProperty('--sl-sidebar-width', '0px');
-	const style = doc.createElement('style');
-	style.textContent = DRILL_FRAME_CSS;
-	doc.head.append(style);
-	doc.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((a) => {
-		if (a.getAttribute('href')?.startsWith('#')) return;
-		a.target = '_blank';
-		a.rel = 'noopener';
-	});
-};
+const PEEK_DELAY = 300;
+const PEEK_SWITCH = 100;
+const PEEK_GRACE = 250;
+/** 共有の画像の大きさ（src/pages/og/[id].astro）。カードの画像の枠を、読み込む前から同じ形で取っておく */
+const OG_W = 1200;
+const OG_H = 630;
 
 /** 保存の残り方の説明（見出しの横の「?」を押すと、見出しの下に出す） */
 const SAVED_NOTE = 'この端末のこのブラウザにだけ残ります。ほかの端末とは共有されず、ブラウザのデータを消すとなくなります。';
@@ -375,8 +359,6 @@ export default function Builder({ base }: { base: string }) {
 			if (!it) {
 				setOpenId(null);
 				setWork({ rows: [] });
-				setViewing(null);
-				setDrillReady(null);
 			} else if (it.query !== queryRef.current) setWork(workFromQuery(it.query));
 		};
 		window.addEventListener('storage', onStorage);
@@ -447,69 +429,66 @@ export default function Builder({ base }: { base: string }) {
 	};
 
 	/**
-	 * 右のプレビューの場所に映しているドリル（null のときはメニューのプレビュー）。
-	 * メニューのプレビューの iframe は消さずに隠しておくので、戻ったときに見ていた位置（スクロール）のまま出る
+	 * 左の一覧でマウスを乗せた・フォーカスしたドリルの中身のカード（anchor は名前と説明の行。カードはその高さに合わせて出す）。
+	 * 出すまで少し待ち（PEEK_DELAY）、名前から離れたら少しの猶予（PEEK_GRACE）のあとで消す。その間にカードの上へ移れば消さない
 	 */
-	const [viewing, setViewing] = useState<string | null>(null);
-	const viewingRef = useRef(viewing);
-	viewingRef.current = viewing;
-	/** 読み込み終えて整えたドリル（viewing と違う間は「読み込み中」を出す） */
-	const [drillReady, setDrillReady] = useState<string | null>(null);
-	/** 映したドリルのページで選んでいる派生形（ページの URL の ?variant=。図の派生形なら undefined） */
-	const [drillVariant, setDrillVariant] = useState<string | undefined>(undefined);
-	const showDrill = (id: string) => {
-		if (viewingRef.current === id) return;
-		setViewing(id);
-		// 前に読み込んだドリルの印を消す（残すと、同じドリルへ戻ったときに、整える前のページ（ヘッダー付き）が見える）
-		setDrillReady(null);
-		setDrillVariant(undefined);
+	const [peek, setPeek] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+	const peekRef = useRef(peek);
+	peekRef.current = peek;
+	const peekTimer = useRef(0);
+	/** Esc や名前を押して消したドリル。名前からマウスかフォーカスが離れるまで、もう一度は出さない */
+	const peekBlocked = useRef<string | null>(null);
+	const hidePeek = () => {
+		window.clearTimeout(peekTimer.current);
+		// 描き直す前に消しておく（消したすぐあとに別の名前へマウスが乗ったとき、まだ出ている扱いにして短い待ち時間で出さないように）
+		peekRef.current = null;
+		setPeek(null);
 	};
-	/** ドリルを映すのをやめる（フォーカスは動かさない） */
-	const clearDrill = () => {
-		setViewing(null);
-		setDrillReady(null);
+	const schedulePeek = (d: CatalogDrill, anchor: HTMLElement) => {
+		if (peekBlocked.current === d.id) return;
+		window.clearTimeout(peekTimer.current);
+		// 待っている間に画像を読み始める（カードを出したときに、すぐ見えるように）
+		if (d.og) new Image().src = d.og;
+		peekTimer.current = window.setTimeout(
+			() => anchor.isConnected && setPeek({ id: d.id, anchor }),
+			peekRef.current ? PEEK_SWITCH : PEEK_DELAY,
+		);
 	};
-	/**
-	 * メニューのプレビューに戻る。フォーカスは映していたドリルの名前へ戻す。
-	 * 絞り込みで一覧から消えているときは、プレビューの見出しへ移す（body へ落とさない。一覧はプレビューより前にあるので、名前があればそちらが先に見つかる）
-	 */
-	const backToMenu = () => {
-		const id = viewingRef.current;
-		if (!id) return;
-		clearDrill();
-		focusNext.current = `.builder .catalog-list [data-drill="${id}"], .builder .preview-head h3`;
+	const leavePeek = () => {
+		window.clearTimeout(peekTimer.current);
+		peekTimer.current = window.setTimeout(() => setPeek(null), PEEK_GRACE);
 	};
-	/** ドリルのページを読み込んだら、整えてから見せる。派生形を切り替えたら帯の「＋ メニューに足す」に合わせ、Esc で戻れるようにする */
-	const onDrillLoad = (id: string, e: Event) => {
-		const win = (e.currentTarget as HTMLIFrameElement).contentWindow;
-		try {
-			const doc = win?.document;
-			if (!win || !doc || win.location.href === 'about:blank') return;
-			fitDrillFrame(doc);
-			const readVariant = () => setDrillVariant(new URL(win.location.href).searchParams.get('variant') ?? undefined);
-			readVariant();
-			doc.addEventListener('click', readVariant);
-			doc.addEventListener('keydown', (ev) => isBackKey(ev) && backToMenu());
-		} catch {
-			/* 整えられなくても、そのまま見せる */
-		}
-		setDrillReady(id);
+	/** マウスやフォーカスが名前から離れたら、また出せるようにする */
+	const unblockPeek = (id: string) => {
+		if (peekBlocked.current === id) peekBlocked.current = null;
 	};
-	// Esc でメニューのプレビューに戻る（ドリルのページの中で押したときも。onDrillLoad）。プレビューが出ない幅では戻る先が見えないので受けない
+	// Esc で消す（カードを出している間だけ受ける）
 	useEffect(() => {
-		if (!viewing) return;
-		const onKey = (e: KeyboardEvent) => isBackKey(e) && window.matchMedia(PREVIEW_QUERY).matches && backToMenu();
+		if (!peek) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape') return;
+			peekBlocked.current = peek.id;
+			hidePeek();
+		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
-	}, [viewing]);
-	// 窓を縮めてプレビューが出ない幅になったら、ドリルを映すのをやめる（左の行の塗りも消し、広げたときはメニューのプレビューから始める）。
-	// 使う人は窓の大きさを変えているだけなので、フォーカスは動かさない
+	}, [peek]);
+	// 一覧やページをスクロールしたら・窓の大きさを変えたら消す（カードの位置が名前からずれるため）。
+	// 出す前に待っている途中でも消す（スクロールで名前がマウスの下を通り過ぎただけでは出さない）
 	useEffect(() => {
-		const mq = window.matchMedia(PREVIEW_QUERY);
-		const onChange = () => !mq.matches && clearDrill();
-		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
+		const onScroll = (e: Event) => {
+			if (!(e.target instanceof Node && document.querySelector('.drill-peek')?.contains(e.target))) hidePeek();
+		};
+		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+		window.addEventListener('resize', hidePeek);
+		return () => {
+			window.removeEventListener('scroll', onScroll, { capture: true });
+			window.removeEventListener('resize', hidePeek);
+		};
 	}, []);
+	// 開いているメニューや絞り込みが変わったら消す（名前の行がなくなったり、動いたりするため）
+	useEffect(hidePeek, [openId, category, people, query]);
+	useEffect(() => () => window.clearTimeout(peekTimer.current), []);
 
 	// 3列の開閉（アコーディオン）。開くときも閉じるときも、高さと濃さを短く変える（動きを減らす設定ではすぐ変える）
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -544,8 +523,6 @@ export default function Builder({ base }: { base: string }) {
 		setPopUid(null);
 		setLeaving(new Set());
 		setDrag(null);
-		// ドリルを映すのをやめ、次に開いたときはメニューのプレビューから始める
-		clearDrill();
 		if (!item) return;
 		setActive(item.id);
 		previewScroll.current = 0;
@@ -837,16 +814,8 @@ export default function Builder({ base }: { base: string }) {
 		return others[others.length - 1] === i ? ' drop-after' : '';
 	};
 
-	/** 右に映しているドリル */
-	const shown = viewing ? byId.get(viewing) : undefined;
-	/**
-	 * 帯の「＋ メニューに足す」の後ろに付ける派生形の名前（映したページで選んでいる派生形。メニューの行の名前と同じく、
-	 * 「制限なし」と派生形のないドリルには付けない。src/lib/menu.ts の drillName）
-	 */
-	const shownVariant = (() => {
-		const v = shown?.variants.find((x) => x.key === drillVariant) ?? shown?.variants.find((x) => x.default);
-		return v && v.name !== '制限なし' ? v.name : '';
-	})();
+	/** 中身のカードを出しているドリル */
+	const peeked = peek ? byId.get(peek.id) : undefined;
 
 	/** 開いたメニューの3列（左でドリルを探す・真ん中でメニューを組む・右でプレビュー） */
 	const panel = () => (
@@ -884,57 +853,77 @@ export default function Builder({ base }: { base: string }) {
 					/>
 				</div>
 				<ul class="catalog-list">
-					{filtered.map((d) => (
-						<li class={viewing === d.id ? 'viewing' : undefined}>
-							<button type="button" class="add" onClick={() => addDrill(d)} title="メニューに足す">
-								＋
-							</button>
-							<span class="title">
-								{/* 名前を押すと、右のプレビューの場所にドリルのページを映す。プレビューが出ない幅や、Ctrl・⌘ を押しながらのときは、リンクのまま別のタブで開く */}
-								<a
-									class="drill-link"
-									href={d.url}
-									target="_blank"
-									rel="noopener"
-									data-drill={d.id}
-									// 同じ画面の右に映すことを、読み上げでも分かるようにする
-									aria-controls="builder-preview"
-									aria-current={viewing === d.id ? 'true' : undefined}
-									onClick={(e) => {
-										if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !window.matchMedia(PREVIEW_QUERY).matches) return;
-										e.preventDefault();
-										showDrill(d.id);
-									}}
-								>
-									{d.title}
-								</a>
-								{/* 印（ラリー・ラリーなし）は割らず、名前だけを折り返す。空白は印の外に置き、印の前で折り返せるようにする */}
-								{d.rally && (
-									<>
-										{' '}
-										<span class="rally-tag">{d.rally}</span>
-									</>
-								)}
-								{/* 派生形があるドリルは、派生形を選んで足せる */}
-								{d.variants.length > 0 && (
-									<span class="variant-adds">
-										{d.variants.map((v) => (
-											<button type="button" class="variant-add" onClick={() => addDrill(d, v.key)} title={`${v.name}で足す`}>
-												＋{v.name}
-												{v.default && ' •'}
-											</button>
-										))}
+					{filtered.map((d) => {
+						const tags = [d.people && peopleLabel(d.people), d.rally].filter(Boolean).join('・');
+						return (
+							<li>
+								{/* 「＋」と派生形のボタンにマウスを移したら、カードはすぐ消す（足す邪魔をしない） */}
+								<button type="button" class="add" onClick={() => addDrill(d)} onPointerEnter={hidePeek} title="メニューに足す">
+									＋
+								</button>
+								<span class="title">
+									{/* 名前と説明の行にマウスを乗せると、少し待ってから中身のカードを出す（マウスだけ。指で触ったときは出さない） */}
+									<span
+										class="peek-target"
+										onPointerEnter={(e) => e.pointerType !== 'touch' && schedulePeek(d, e.currentTarget as HTMLElement)}
+										onPointerLeave={() => {
+											unblockPeek(d.id);
+											leavePeek();
+										}}
+									>
+										<span class="name-line">
+											{/* 名前を押すと、ドリルのページを別のタブで開く。フォーカスしたときもカードを出す */}
+											<a
+												class="drill-link"
+												href={d.url}
+												target="_blank"
+												rel="noopener"
+												onFocus={(e) => schedulePeek(d, (e.currentTarget as HTMLElement).closest<HTMLElement>('.peek-target')!)}
+												onBlur={() => {
+													// 別のタブへ移っただけ（ページの中でフォーカスが動いていない）なら、戻ったときにまた出さない
+													if (document.hasFocus()) unblockPeek(d.id);
+													hidePeek();
+												}}
+												onClick={() => {
+													peekBlocked.current = d.id;
+													hidePeek();
+												}}
+											>
+												{d.title}
+												<span class="sr-only">（新しいタブで開く）</span>
+											</a>
+											{/* 印（人数・ラリー）は割らず、名前だけを折り返す。空白は印の外に置き、印の前で折り返せるようにする */}
+											{tags && (
+												<>
+													{' '}
+													<span class="drill-tags">{tags}</span>
+												</>
+											)}
+										</span>
+										{d.description && <span class="drill-desc">{d.description}</span>}
 									</span>
-								)}
-							</span>
-							<span class="meta">
-								{d.builderDefault ? `${fmtMin(d.builderDefault.min)}×${d.builderDefault.sets}` : ''}
-								<a href={d.url} target="_blank" rel="noopener" title="ドリルのページを開く" aria-label="新しいタブで開く">
-									↗
-								</a>
-							</span>
-						</li>
-					))}
+									{/* 派生形があるドリルは、派生形を選んで足せる */}
+									{d.variants.length > 0 && (
+										<span class="variant-adds">
+											{d.variants.map((v) => (
+												<button
+													type="button"
+													class="variant-add"
+													onClick={() => addDrill(d, v.key)}
+													onPointerEnter={hidePeek}
+													title={`${v.name}で足す`}
+												>
+													＋{v.name}
+													{v.default && ' •'}
+												</button>
+											))}
+										</span>
+									)}
+								</span>
+								<span class="meta">{d.builderDefault ? `${fmtMin(d.builderDefault.min)}×${d.builderDefault.sets}` : ''}</span>
+							</li>
+						);
+					})}
 					{catalog.length > 0 && filtered.length === 0 && <li class="empty">見つかりません</li>}
 				</ul>
 			</section>
@@ -1040,56 +1029,9 @@ export default function Builder({ base }: { base: string }) {
 					onDblClick={resetWidths}
 					title="ドラッグで幅を変える（ダブルクリックで元に戻す）"
 				/>
-				{/*
-				  * 上の帯と、iframe を置く場所は、いつも同じ並びで描く（並びが変わると Preact が iframe を DOM の中で動かすことがあり、
-				  * 動かした iframe はページを読み込み直して、見ていた位置が一番上に戻るため）
-				  */}
-				<div class="preview-head">
-					{shown ? (
-						<div class="drill-bar">
-							<button type="button" class="drill-back" onClick={backToMenu}>
-								← メニューのプレビューに戻る
-							</button>
-							<button
-								type="button"
-								class="drill-add"
-								onClick={() => {
-									addDrill(shown, drillVariant);
-									flash('足しました', 'drill');
-								}}
-							>
-								＋ メニューに足す{shownVariant ? `（${shownVariant}）` : ''}
-							</button>
-							{noticeAt('drill')}
-						</div>
-					) : (
-						// 「戻る」で戻したとき、映していたドリルの名前が一覧にないと、フォーカスをここへ移す（backToMenu）
-						<h3 tabindex={-1}>プレビュー（スマホの幅）</h3>
-					)}
-					{/* 映し終えたことを読み上げで知らせる（見た目には出さない） */}
-					<p class="sr-only" role="status">
-						{shown && drillReady === shown.id ? `${shown.title}を右に映しました` : ''}
-					</p>
-				</div>
-				<div class="frames" id="builder-preview">
-					{/* メニューのプレビューはドリルを映している間も消さずに隠しておく（戻ったときに見ていた位置のまま出すため） */}
-					<div class={`frame${shown ? ' off' : ''}`}>
-						{/* 読み込むページ（src）は上の useLayoutEffect で入れる */}
-						<iframe ref={previewRef} title="メニューのプレビュー" onLoad={restorePreviewScroll} />
-					</div>
-					<div class={`frame${shown && drillReady === shown.id ? '' : ' off'}`}>
-						{/* ドリルごとに iframe を作り直す（src を替えると、ブラウザの「戻る」の履歴に積まれるため） */}
-						{shown && (
-							<iframe
-								key={shown.id}
-								src={shown.url}
-								title={`ドリルのプレビュー：${shown.title}`}
-								onLoad={(e) => onDrillLoad(shown.id, e as unknown as Event)}
-							/>
-						)}
-					</div>
-					{shown && drillReady !== shown.id && <p class="frame-loading">読み込み中…</p>}
-				</div>
+				<h3>プレビュー（スマホの幅）</h3>
+				{/* 読み込むページ（src）は上の useLayoutEffect で入れる */}
+				<iframe ref={previewRef} title="メニューのプレビュー" onLoad={restorePreviewScroll} />
 			</section>
 		</div>
 	);
@@ -1291,6 +1233,73 @@ export default function Builder({ base }: { base: string }) {
 					</button>
 				</div>
 			</details>
+			{/* 中身のカード。3列の中に置くと、開閉の間の overflow: hidden で切れるので、ここに置いて画面に固定する */}
+			{peeked && peek && (
+				<DrillPeek d={peeked} anchor={peek.anchor} onEnter={() => window.clearTimeout(peekTimer.current)} onLeave={leavePeek} />
+			)}
+		</div>
+	);
+}
+
+/**
+ * 左の一覧の名前にマウスを乗せた・フォーカスしたときに出す、ドリルの中身のカード。
+ * 一覧の列のすぐ右（真ん中の列の上）に、名前の行と同じ高さで出し、画面の下にはみ出すときは上へずらす。一覧の上には重ねない（「＋」や派生形のボタンを隠さないため）。
+ * 中身は読むだけ。名前と説明・人数の印は一覧の行にあり、全部はリンク先のドリルのページで読めるので、読み上げでは読ませない（aria-hidden）。
+ */
+function DrillPeek({ d, anchor, onEnter, onLeave }: { d: CatalogDrill; anchor: HTMLElement; onEnter: () => void; onLeave: () => void }) {
+	const ref = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		const list = anchor.closest('.catalog')?.getBoundingClientRect() ?? anchor.getBoundingClientRect();
+		const row = anchor.getBoundingClientRect();
+		// サイトのヘッダーの下から、画面の下の端までに収める
+		const topMin = (document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0) + 8;
+		const bottomMax = window.innerHeight - 8;
+		const left = Math.max(8, Math.min(list.right + 12, window.innerWidth - el.offsetWidth - 8));
+		const top = Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight));
+		el.style.left = `${left}px`;
+		el.style.top = `${top}px`;
+		el.style.maxHeight = `${bottomMax - topMin}px`;
+		el.style.visibility = 'visible';
+	}, [d.id, anchor]);
+	const tags = [d.people && peopleLabel(d.people), d.rally].filter(Boolean).join('・');
+	const variants = d.variants.map((v) => v.name).join('／');
+	const more = (d.stepCount ?? 0) - (d.steps?.length ?? 0);
+	return (
+		<div class="drill-peek" ref={ref} aria-hidden="true" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+			{/* 図のないドリルは、共有の画像がないので出さない。画像を読み込むまで、同じ形の枠を取っておく */}
+			{d.og ? (
+				<span class="peek-img">
+					<img src={d.og} alt="" width={OG_W} height={OG_H} loading="lazy" decoding="async" />
+				</span>
+			) : (
+				<p class="peek-title">{d.title}</p>
+			)}
+			{d.description && <p class="peek-desc">{d.description}</p>}
+			{d.focus && (
+				<div class="peek-item">
+					<p class="peek-label">練習の目的</p>
+					<p>{d.focus}</p>
+				</div>
+			)}
+			{d.steps && d.steps.length > 0 && (
+				<div class="peek-item">
+					<p class="peek-label">やり方</p>
+					<ol>
+						{d.steps.map((s) => (
+							<li>{s}</li>
+						))}
+					</ol>
+					{more > 0 && <p class="peek-more">ほかに{more}つ（名前を押すと、ドリルのページで全部見られます）</p>}
+				</div>
+			)}
+			{(tags || variants) && (
+				<p class="peek-tags">
+					{tags && <span>{tags}</span>}
+					{variants && <span>派生形：{variants}</span>}
+				</p>
+			)}
 		</div>
 	);
 }

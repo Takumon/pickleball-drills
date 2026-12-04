@@ -6,8 +6,11 @@
  * - かんたん（何も選んでいない人もこれ）: 左に小さな図（共有の画像のコートのタイルだけを切り出す）、右に題名・練習の目的（2行まで）。
  *   派生形があれば、その名前を小さな文字で並べる（書き手と決めた 2026-11-30）。
  * - くわしく: 図を 0.3 倍に大きくし、題名の下に人数・ラリーの有無・サブカテゴリの札を1行に並べ、練習の目的を切らずに出し、
- *   カードの下の幅いっぱいに想定する試合の場面（scene）を出す。練習のコツは出さない（書き手と決めた 2026-12-04）。
- *   場面は長い文（〜140字）なので、図の横の狭い列ではなく、カードの下の幅いっぱいに置く（スマホの幅で縦に長くなりすぎないため）。
+ *   カードの下の幅いっぱいに「やり方」（ドリルの description）と「ねらい」（練習の目的 focus）を出す。練習のコツは出さない。
+ *   書き手の言葉（2026-12-04）:「試合の場面を出すのがいいのかっていうのはちょっと謎」「ここで知りたいのは、どういう練習があるかを理解すること」。
+ *   試合の場面（scene）は同じ文のドリルが多く（77本中11本）、ドリルの見分けに使えないので出さない。
+ *   description は長い（最長で約320字）ので、図の横の狭い列ではなく、カードの下の幅いっぱいに置く（スマホの幅で縦に長くなりすぎないため）。
+ *   練習の目的は、かんたんの形では本文の列に2行まで出し、くわしくの形ではカード下の「ねらい」に移す（本文の列には出さない）。
  *
  * 共有の画像は 1200×630 で、右のコートのタイルは x 736〜1136・y 36〜594 にある（src/pages/og/[id].astro の Bento の形）。
  * カードは、くわしくの形でも全体が1つのリンク。リンクの中は span だけにする（Starlight の本文の「前の要素の下に空き」の指定が span にはかからないため）。
@@ -18,7 +21,7 @@ import { rallyLabel } from '../config/drill-display';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
 
 interface Props {
-	x: { d: Drill; title: string; url: string; thumb?: string };
+	x: { d: Drill; title: string; description?: string; url: string; thumb?: string };
 }
 const { x } = Astro.props;
 /** 人数（DrillIndex のスクリプトの絞り込みが data-people-* を読む。くわしくの形では札にも出す） */
@@ -50,14 +53,24 @@ const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) =>
 			{variantNames && <span class="variants">{variantNames}</span>}
 		</span>
 		<span class="chev" aria-hidden="true">›</span>
-		{
-			x.d.scene && (
-				<span class="scene">
-					<span class="scene-label">試合の場面</span>
-					<span class="scene-text">{x.d.scene}</span>
-				</span>
-			)
-		}
+		<span class="more">
+			{
+				x.description && (
+					<span class="more-item">
+						<span class="more-label">やり方</span>
+						<span class="more-text">{x.description}</span>
+					</span>
+				)
+			}
+			{
+				x.d.focus && (
+					<span class="more-item">
+						<span class="more-label">ねらい</span>
+						<span class="more-text">{x.d.focus}</span>
+					</span>
+				)
+			}
+		</span>
 	</a>
 </li>
 
@@ -132,12 +145,12 @@ const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) =>
 	}
 	/* くわしくの形だけで出すもの（かんたんの形では隠し、カードの並びを今までどおりにする） */
 	.chips,
-	.scene {
+	.more {
 		display: none;
 	}
 
 	/*
-	 * くわしくの形: 上の段に「図・本文・›」、下の段の幅いっぱいに試合の場面を置く。
+	 * くわしくの形: 上の段に「図・本文・›」、下の段の幅いっぱいに「やり方」「ねらい」を置く。
 	 * 図は本文の上端にそろえ（本文より図のほうが高いことが多い）、› は上の段の真ん中に置く
 	 */
 	:global(.drill-index[data-view='detail']) .row a {
@@ -145,7 +158,7 @@ const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) =>
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		grid-template-areas:
 			'thumb body chev'
-			'scene scene scene';
+			'more more more';
 		align-items: start;
 		align-content: start;
 		row-gap: 0.6rem;
@@ -171,11 +184,9 @@ const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) =>
 		grid-area: chev;
 		align-self: center;
 	}
-	/* くわしくの形では、練習の目的を切らずに全部出す（高さを取ってよいと書き手が言ったため） */
+	/* くわしくの形では、練習の目的は本文の列ではなく、下の「ねらい」に切らずに全部出す（二重に出さないため） */
 	:global(.drill-index[data-view='detail']) .focus {
-		display: block;
-		-webkit-line-clamp: unset;
-		overflow: visible;
+		display: none;
 	}
 	/* 人数・ラリー・サブカテゴリの札: 押すものではないので、枠を薄くして小さく並べる。幅が足りなければ折り返す */
 	:global(.drill-index[data-view='detail']) .chips {
@@ -202,21 +213,26 @@ const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) =>
 		font-weight: 400;
 		color: var(--sl-color-gray-3);
 	}
-	/* 試合の場面: 上の段と細い線で分け、小さな見出しを付ける */
-	:global(.drill-index[data-view='detail']) .scene {
-		grid-area: scene;
+	/* やり方・ねらい: 上の段と細い線で分け、それぞれに小さな見出しを付ける。文は切らずに全部出す */
+	:global(.drill-index[data-view='detail']) .more {
+		grid-area: more;
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
+		gap: 0.5rem;
 		padding-top: 0.5rem;
 		border-top: 1px solid var(--sl-color-gray-6);
 	}
-	.scene-label {
+	.more-item {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+	.more-label {
 		font-size: 0.7rem;
 		font-weight: 700;
 		color: var(--sl-color-gray-3);
 	}
-	.scene-text {
+	.more-text {
 		font-size: var(--sl-text-xs);
 		line-height: 1.6;
 		color: var(--sl-color-gray-2);

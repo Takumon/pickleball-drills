@@ -29,7 +29,7 @@ const drills = docs
 		const d = e.data.drill!;
 		const hash = manifest[d.id];
 		const thumb = existsSync(`public/og/${d.id}.png`) ? `${base}/og/${d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}` : undefined;
-		return { d, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/`, thumb };
+		return { d, title: e.data.title, description: e.data.description, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/`, thumb };
 	})
 	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
 // ドリルの題名は全部で重ならないようにする。一覧のカードは題名で見分けるため（書き手と決めた 2026-11-30: dnk006 と dnk007 が同じ題名で見分けられなかった）

@@ -425,6 +425,9 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * - 「手前/奥-レーン-kitchen」（例: far-left-kitchen）: ネットと直角に、そのレーン（LANES か PLACE_LANES）の所に、キッチンラインから
  *   ネットの手前（stopBeforeNet）まで置く（書き手 2026-12-02。gam012: キッチンの中の半面の真ん中あたりに縦に並べ、外側で弾んだらアウト）。
  *   深さは kitchen だけ（キッチンの奥行きいっぱい）
+ * - 「手前/奥-レーン-kitchenLine」（例: near-center-kitchenLine）: ネットと直角に、そのレーンの所に1本（約40cm）だけ置く。キッチンラインに
+ *   少しかかり（ネットの側へ overKitchenLine）、残りはキッチンラインの後ろ（ベースラインの側）に出る（書き手の指摘 2026-12-04。dnk017:
+ *   動く人が打つたびに足でタッチしに行く目印。キッチンラインに重なるように、どちらかというと後ろに1本置く）
  * 上から見た図に、コートの白い線と見分けがつくライム（サイトのアクセントの色）の線で描く。横から見た図では、地面の線の上の小さな印
  * （ネットと直角のものは、置いた長さの帯）で描く。
  * 打球の行き先に書ける名前（ベースラインと平行な、最初のラインマーカーを使う）:
@@ -432,10 +435,11 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * - marker.short.<レーン>: ラインマーカーの手前（ネットの側へ shortFt）。届かなかった球
  * - band: 線の太さ（ft）、edge: 濃い縁の太さ（ft）。柵（FENCE_LOOK.bar 0.34）より細くする
  * - stopBeforeNet: ネットと直角のラインマーカーを、ネットのどれだけ手前で止めるか（ft。L字の柵の FENCE.stopBeforeNet と同じ）
+ * - overKitchenLine: キッチンラインにかけて置く1本（kitchenLine）が、キッチンラインからネットの側へどれだけ出るか（ft。約9cm。残りの約31cm は後ろ）
  * - piece: 1本の長さ（ft。約40cm）、gap: 並べるときの間の目安（ft）。ラインマーカーは約40cm の物を間をあけて並べて置くので、上から見た図では
  *   つながった線ではなく、約40cm の短い線を間をあけて並べた点線で描く（書き手の指摘 2026-12-02。lineMarkerPieces）
  */
-export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5, piece: 1.31, gap: 0.55 } as const;
+export const LINE_MARKER = { beyondAt: 0.5, shortFt: 4, band: 0.26, edge: 0.07, stopBeforeNet: 0.5, piece: 1.31, gap: 0.55, overKitchenLine: 0.3 } as const;
 /**
  * ラインマーカーの線分を、約40cm（piece）の物を並べた形に分ける（書き手の指摘 2026-12-02）。両端に1本ずつ置き、間（gap の目安）を等しくそろえる。
  * 線分が1本より短ければ、そのまま1本で返す
@@ -453,6 +457,7 @@ export function lineMarkerPieces([a, b]: [[number, number], [number, number]]): 
 }
 const MARKER_SPEC = /^(near|far)-(\w+)$/;
 const MARKER_ACROSS_SPEC = /^(near|far)-(\w+)-kitchen$/;
+const MARKER_ON_KITCHEN_LINE_SPEC = /^(near|far)-(\w+)-kitchenLine$/;
 const MARKER_HALF_SPEC = /^(near|far)-(left|right)-(\w+)$/;
 /**
  * ラインマーカーの線分。across: ネットと直角に置いたか。ベースラインと平行なものは、位置（y）と、そのラインマーカーの側のベースラインの y も返す。
@@ -461,6 +466,17 @@ const MARKER_HALF_SPEC = /^(near|far)-(left|right)-(\w+)$/;
 export function lineMarkerGeometry(
 	spec: string,
 ): { across: false; y: number; baseline: number; segment: [[number, number], [number, number]] } | { across: true; segment: [[number, number], [number, number]] } | undefined {
+	// キッチンラインにかけて置く1本（「手前/奥-レーン-kitchenLine」）。ネットと直角に、ネットの側へ overKitchenLine 出し、残りを後ろへ出す
+	const k = spec.match(MARKER_ON_KITCHEN_LINE_SPEC);
+	if (k) {
+		const x = k[2] in LANES ? LANES[k[2] as Lane] : k[2] in PLACE_LANES ? PLACE_LANES[k[2] as PlaceLane] : undefined;
+		if (x === undefined) return undefined;
+		const toNet = k[1] === 'far' ? 1 : -1;
+		const kitchenLine = COURT.net - toNet * COURT.kitchen;
+		const front = kitchenLine + toNet * LINE_MARKER.overKitchenLine;
+		// 長さは1本（piece）よりわずかに短くする（ちょうど piece だと、小数の誤差で lineMarkerPieces が2本に分けることがある）
+		return { across: true, segment: [[x, round(front)], [x, round(front - toNet * (LINE_MARKER.piece - 0.01))]] };
+	}
 	const a = spec.match(MARKER_ACROSS_SPEC);
 	if (a) {
 		const x = a[2] in LANES ? LANES[a[2] as Lane] : a[2] in PLACE_LANES ? PLACE_LANES[a[2] as PlaceLane] : undefined;

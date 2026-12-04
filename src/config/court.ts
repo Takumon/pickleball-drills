@@ -711,12 +711,20 @@ export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[ty
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }
 
-/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]） */
+/**
+ * 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]）。
+ * kitchen-left-top などはキッチンの半分（左右の半面の、奥・手前のキッチン）。半面で打ち合うドリルで、落としてよいキッチンを塗るときに使う
+ * （書き手が決めた 2026-12-04。dnk001 の派生形 kitchen。前はコートの幅いっぱいの kitchen-top・kitchen-bottom で塗っていた）
+ */
 export const zoneRects = {
 	left: [0, 0, 10, 44],
 	right: [10, 0, 10, 44],
 	'kitchen-top': [0, 15, 20, 7],
 	'kitchen-bottom': [0, 22, 20, 7],
+	'kitchen-left-top': [0, 15, 10, 7],
+	'kitchen-left-bottom': [0, 22, 10, 7],
+	'kitchen-right-top': [10, 15, 10, 7],
+	'kitchen-right-bottom': [10, 22, 10, 7],
 	'left-top': [0, 0, 10, 22],
 	'right-top': [10, 0, 10, 22],
 	'left-bottom': [0, 22, 10, 22],

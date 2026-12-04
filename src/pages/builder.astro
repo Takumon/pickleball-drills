@@ -449,18 +449,30 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		font-size: 1.05rem;
 		margin: 0;
 	}
-	/* 保存の残り方の説明は、小さな「?」に乗せたときだけ出す（title） */
+	/* 保存の残り方の説明は小さな「?」のボタンを押すと、見出しの下に1行で出す（もう一度押すと隠す） */
 	.builder-app .saved-help {
 		display: inline-grid;
 		place-items: center;
 		width: 1.1rem;
 		height: 1.1rem;
+		padding: 0;
 		border: 1px solid var(--line);
 		border-radius: 50%;
+		background: none;
 		font-size: 0.7rem;
 		line-height: 1;
 		color: var(--muted);
 		cursor: help;
+	}
+	.builder-app .saved-help:hover,
+	.builder-app .saved-help[aria-expanded='true'] {
+		color: var(--fg);
+		border-color: var(--muted);
+	}
+	.builder-app .saved-help-note {
+		margin: 0 0 8px;
+		color: var(--muted);
+		font-size: 0.85rem;
 	}
 	.builder-app .menus-warn {
 		margin: 0 0 8px;

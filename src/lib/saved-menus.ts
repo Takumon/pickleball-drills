@@ -4,7 +4,7 @@
  * メニューの中身は、メニュー表示のページと同じクエリ文字列（menuToQuery）で持つ。メニュー名がメニューの題（クエリの theme）になる。
  * 古いドリルの ID が入っていても、読むときに parseMenu が今の ID に読み替える（src/lib/menu.ts の RENAMED_IDS）。
  */
-import { menuToQuery, parseMenu, totalMinutes, type Menu } from './menu';
+import { menuToQuery, parseMenu, totalMinutes, type Menu, type MenuItem } from './menu';
 
 export interface SavedMenu {
 	id: string;
@@ -36,8 +36,38 @@ export const menuTheme = (name: string): string | undefined => {
 /** 名前を決める（空なら「無題のメニュー」） */
 export const cleanName = (name: string) => name.trim() || UNTITLED;
 
-/** メニューを保存する形のクエリにする（題はメニュー名から決める） */
-export const menuQuery = (name: string, m: Omit<Menu, 'theme'>) => menuToQuery({ ...m, theme: menuTheme(name) });
+/** 分と本数の上限（大きすぎる数は 1e+21 のように書かれ、メニューの URL として読めなくなるため） */
+const MAX_NUM = 999;
+/**
+ * 分の数をメニューの URL の書き方（src/lib/menu.ts の trim: 0.1 分の単位）に合わせて丸める。
+ * 丸めずに持つと、保存したクエリを読み直した値と違ってしまい、書き直しが起きる（自由記述の 0.04 分は x0: と書かれ、読み直すと x: になる）
+ */
+export const tidyMin = (v: number) => Math.min(MAX_NUM, Math.round(Math.max(0, Number.isFinite(v) ? v : 0) * 10) / 10);
+/** 本数（1以上の整数） */
+export const tidySets = (v: number) => Math.min(MAX_NUM, Math.max(1, Math.round(Number.isFinite(v) ? v : 1)));
+/** メニューの行の数を、URL に書いて読み直しても変わらない値にそろえる（自由記述の 0 分は「分なし」） */
+export function tidyItem(it: MenuItem): MenuItem {
+	if (it.kind === 'drill') return { ...it, min: tidyMin(it.min), sets: tidySets(it.sets) };
+	if (it.kind === 'break') return { ...it, min: tidyMin(it.min) };
+	if (it.kind === 'note') {
+		const min = it.min === undefined ? 0 : tidyMin(it.min);
+		return { ...it, min: min > 0 ? min : undefined };
+	}
+	return it;
+}
+
+/** メニューを保存する形のクエリにする（題はメニュー名から決める。数は tidyItem でそろえる） */
+export const menuQuery = (name: string, m: Omit<Menu, 'theme'>) =>
+	menuToQuery({ total: m.total, items: m.items.map(tidyItem), theme: menuTheme(name) });
+
+/** 保存したクエリが読めるか（読めない保存は、開いても自動で書き直さない。Builder.tsx） */
+export const readableQuery = (query: string) => parseMenu(query) !== undefined;
+
+/**
+ * 同じ中身のメニューを一覧から探す（題も含めたクエリが同じもの）。URL の読み込みや前の作業中のメニューの移し替えで、
+ * 同じメニューを何度も足さないため
+ */
+export const findSame = (list: SavedMenu[], query: string) => list.find((s) => s.query === query);
 
 /**
  * 保存したクエリを、今の形に書き直す（古いドリルの ID の読み替え、題をメニュー名にそろえる）。
@@ -129,8 +159,12 @@ export function savedInfo(s: SavedMenu): { minutes: number; drills: number } | u
 	return { minutes: totalMinutes(m), drills: m.items.filter((it) => it.kind === 'drill').length };
 }
 
-/** 複製の名前（「〇〇のコピー」。同じ名前があれば「〇〇のコピー（2）」のように番号を付ける） */
+/**
+ * 複製の名前（「〇〇のコピー」。同じ名前があれば「〇〇のコピー（2）」のように番号を付ける）。
+ * 「無題のメニュー」は「無題のメニュー」のまま（「無題のメニューのコピー」にすると、共有のページに題として出てしまうため）
+ */
 export function copyName(name: string, list: SavedMenu[]): string {
+	if (!menuTheme(name)) return UNTITLED;
 	const base = `${name}のコピー`;
 	const names = new Set(list.map((s) => s.name));
 	if (!names.has(base)) return base;

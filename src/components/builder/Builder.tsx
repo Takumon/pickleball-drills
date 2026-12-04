@@ -16,7 +16,6 @@ import {
 	drillName,
 	fmtMin,
 	sectionMinutes,
-	menuToQuery,
 	menuToText,
 	parseMenu,
 	totalMinutes,
@@ -32,12 +31,16 @@ import {
 	SAVED_KEY,
 	cleanName,
 	copyName,
+	findSame,
 	menuQuery,
 	menuTheme,
 	newSavedId,
+	readableQuery,
 	readKey,
 	readSaved,
 	savedInfo,
+	tidyMin,
+	tidySets,
 	writeKey,
 	writeSaved,
 	type SavedMenu,
@@ -88,18 +91,34 @@ const newMenu = (name: string, m: Omit<Menu, 'theme'>, time = Date.now()): Saved
 /** ブラウザに残せるか。unavailable: 初めから読み書きできない、failed: 書こうとして書けなかった（容量の上限など） */
 type Store = 'ok' | 'unavailable' | 'failed';
 
+/** 最後に開いたメニューを残す（同じ値なら書かない） */
+const setActive = (id: string | null) => {
+	if (readKey(ACTIVE_KEY) !== id) writeKey(ACTIVE_KEY, id);
+};
+
 /**
  * ページを開いたときの一覧と、開いた状態で始めるメニュー。
- * 1. 前の作りで残していた作業中のメニュー（LEGACY_WORK_KEY）に行があれば、一覧の最後に足す（名前はテーマ、なければ「無題のメニュー」）。そのあと消す。
+ * 1. 前の作りで残していた作業中のメニュー（LEGACY_WORK_KEY）に行があれば、一覧の最後に足す（名前はテーマ、なければ「無題のメニュー」）。
+ *    前のキーは一覧を書けてから消す（書けなかったときに消すと、作業中のメニューがなくなるため）。一覧の書き込みが失敗したら、次に書けたときに消す（legacyPending）。
  * 2. URL にメニューがあれば（メニューの URL の /? を /builder/? に変えて開いたとき）、新しいメニューとして一覧の最後に足して開く。
  * 3. なければ、最後に開いたメニュー（ACTIVE_KEY）を開く。それもなく、1で足したメニューがあれば、それを開く。
+ * 1と2で、題も含めて同じ中身のメニューがもう一覧にあれば、足さずにそのメニューを使う（same。何度読み込んでも同じメニューが増えないように）。
  */
-function loadInitial(): { list: SavedMenu[]; store: Store; openId: string | null; work: Work } {
+function loadInitial(): {
+	list: SavedMenu[];
+	store: Store;
+	openId: string | null;
+	work: Work;
+	legacyPending: boolean;
+	same: string | null;
+} {
 	const read = readSaved();
-	const store: Store = read ? 'ok' : 'unavailable';
+	let store: Store = read ? 'ok' : 'unavailable';
 	let list = read?.list ?? [];
 	let changed = read?.changed ?? false;
 	let openId: string | null = null;
+	let legacyAdded = false;
+	let same: string | null = null;
 	const now = Date.now();
 	if (read) {
 		const legacy = readKey(LEGACY_WORK_KEY);
@@ -107,11 +126,17 @@ function loadInitial(): { list: SavedMenu[]; store: Store; openId: string | null
 			const m = parseMenu(legacy);
 			if (m && m.items.length > 0) {
 				const item = newMenu(cleanName(m.theme ?? ''), m, now);
-				list = [...list, item];
-				changed = true;
-				openId = item.id;
+				const dup = findSame(list, item.query);
+				if (dup) openId = dup.id;
+				else {
+					list = [...list, item];
+					changed = true;
+					legacyAdded = true;
+					openId = item.id;
+				}
 			}
-			writeKey(LEGACY_WORK_KEY, null);
+			// 一覧に足さないとき（空、読めない、同じものがもうある）は、すぐ消す
+			if (!legacyAdded) writeKey(LEGACY_WORK_KEY, null);
 		}
 	}
 	const fromUrl = parseMenu(location.search);
@@ -119,17 +144,31 @@ function loadInitial(): { list: SavedMenu[]; store: Store; openId: string | null
 		// 読み込んだら URL からメニューを外す（そのまま再読み込みすると、同じメニューがもう1つ増えるため）
 		history.replaceState(null, '', location.pathname);
 		const item = newMenu(cleanName(fromUrl.theme ?? ''), fromUrl, now + 1);
-		list = [...list, item];
-		changed = true;
-		openId = item.id;
+		const dup = findSame(list, item.query);
+		if (dup) {
+			openId = dup.id;
+			same = dup.id;
+		} else {
+			list = [...list, item];
+			changed = true;
+			openId = item.id;
+		}
 	} else {
 		const active = readKey(ACTIVE_KEY);
 		if (active && list.some((s) => s.id === active)) openId = active;
 	}
-	if (changed && read) writeSaved(list);
+	let legacyPending = false;
+	if (changed && read) {
+		if (writeSaved(list)) {
+			if (legacyAdded) writeKey(LEGACY_WORK_KEY, null);
+		} else {
+			store = 'failed';
+			legacyPending = legacyAdded;
+		}
+	}
 	const open = list.find((s) => s.id === openId);
-	if (open) writeKey(ACTIVE_KEY, open.id);
-	return { list, store, openId: open?.id ?? null, work: open ? workFromQuery(open.query) : { rows: [] } };
+	if (open && store !== 'unavailable') setActive(open.id);
+	return { list, store, openId: open?.id ?? null, work: open ? workFromQuery(open.query) : { rows: [] }, legacyPending, same };
 }
 
 /** 入力欄が出たときに1回だけ、そこへ入力できるようにする（select なら中の文字を選ぶ） */
@@ -140,7 +179,7 @@ const focusOnce = (select: boolean) => (el: HTMLInputElement | null) => {
 	if (select) el.select();
 };
 
-/** 保存の残り方の説明（見出しの横の「?」に出す） */
+/** 保存の残り方の説明（見出しの横の「?」を押すと、見出しの下に出す） */
 const SAVED_NOTE = 'この端末のこのブラウザにだけ残ります。ほかの端末とは共有されず、ブラウザのデータを消すとなくなります。';
 
 export default function Builder({ base }: { base: string }) {
@@ -154,6 +193,27 @@ export default function Builder({ base }: { base: string }) {
 	/** 開いているメニュー（いつも1つまで） */
 	const [openId, setOpenId] = useState<string | null>(initial.openId);
 	const [work, setWork] = useState<Work>(initial.work);
+	const workRef = useRef(work);
+	workRef.current = work;
+	/** 前の作業中のメニューを一覧に移したが、一覧を書けずに前のキーを残しているとき（次に書けたら消す） */
+	const legacyPending = useRef(initial.legacyPending);
+	/**
+	 * 描いたあとにフォーカスを移す先（CSS のセレクター）。名前の変更を決めた・やめたあと、メニューを作った・消したあとに、
+	 * フォーカスがページの先頭（body）へ飛ばないようにする
+	 */
+	const focusNext = useRef<string | null>(null);
+	// useLayoutEffect にする（useEffect は前に描いたときの分が次に描く直前に動き、まだ古い画面で探してしまうことがあるため）
+	useLayoutEffect(() => {
+		if (!focusNext.current) return;
+		const el = document.querySelector<HTMLElement>(focusNext.current);
+		focusNext.current = null;
+		el?.focus();
+	});
+	const focusEntry = (id: string) => {
+		focusNext.current = `.builder-app [data-entry="${id}"]`;
+	};
+	/** 見出しの横の「?」の説明を出しているか */
+	const [helpOpen, setHelpOpen] = useState(false);
 
 	// 列の幅: 境目（.splitter）を押さえて左右に動かす。真ん中の列は残りの幅で、狭くなりすぎないようにする
 	const [widths, setWidths] = useState<Widths>(loadWidths);
@@ -219,6 +279,9 @@ export default function Builder({ base }: { base: string }) {
 	const [creating, setCreating] = useState<string | null>(null);
 	/** 開いているメニューの名前を変えている途中の入力（null のときは変えていない） */
 	const [renaming, setRenaming] = useState<string | null>(null);
+	/** renaming と同じ値（すぐ読めるように。Esc でやめたあとに入力欄のフォーカスが外れても、決めないようにする） */
+	const renameRef = useRef<string | null>(null);
+	renameRef.current = renaming;
 	const [importText, setImportText] = useState('');
 	// 並べ替え: 行の「≡」を指やマウスで押さえて上下に動かす（Pointer Events。スマホの指でも動く）
 	const rowsRef = useRef<HTMLOListElement>(null);
@@ -235,7 +298,9 @@ export default function Builder({ base }: { base: string }) {
 	const infos = useMemo(() => new Map(list.map((s) => [s.id, savedInfo(s)])), [list]);
 	const opened = list.find((s) => s.id === openId);
 	const menu: Menu = { theme: menuTheme(opened?.name ?? ''), total: work.total, items: toItems(work.rows) };
-	const query$ = menuToQuery(menu);
+	const query$ = menuQuery(opened?.name ?? '', menu);
+	/** 開いているメニューの保存が読めない（一覧で「読めません」と出る）。開いても直しても保存せず、元の中身を残す */
+	const unreadable = !!opened && !readableQuery(opened.query);
 	const viewUrl = urlOf(query$);
 	const sum = totalMinutes(menu);
 	const openIdRef = useRef(openId);
@@ -248,14 +313,19 @@ export default function Builder({ base }: { base: string }) {
 		listRef.current = next;
 		setList(next);
 		if (store === 'unavailable') return;
-		setStore(writeSaved(next) ? 'ok' : 'failed');
+		const ok = writeSaved(next);
+		setStore(ok ? 'ok' : 'failed');
+		if (ok && legacyPending.current) {
+			legacyPending.current = false;
+			writeKey(LEGACY_WORK_KEY, null);
+		}
 	};
 
-	// 開いているメニューを直したら、そのまま保存する
+	// 開いているメニューを直したら、そのまま保存する（読めない保存は、空のメニューで上書きしないように書かない）
 	useEffect(() => {
 		if (!openId) return;
 		const cur = listRef.current.find((s) => s.id === openId);
-		if (!cur || cur.query === query$) return;
+		if (!cur || cur.query === query$ || !readableQuery(cur.query)) return;
 		commit(listRef.current.map((s) => (s.id === openId ? { ...s, query: query$, updatedAt: Date.now() } : s)));
 	}, [query$, openId]);
 
@@ -332,11 +402,12 @@ export default function Builder({ base }: { base: string }) {
 		setWork(item ? workFromQuery(item.query) : { rows: [] });
 		setOpenId(item?.id ?? null);
 		setRenaming(null);
+		renameRef.current = null;
 		setPopUid(null);
 		setLeaving(new Set());
 		setDrag(null);
 		if (!item) return;
-		writeKey(ACTIVE_KEY, item.id);
+		setActive(item.id);
 		previewScroll.current = 0;
 		setPreviewUrl(urlOf(item.query));
 		animateOpen.current = true;
@@ -345,7 +416,8 @@ export default function Builder({ base }: { base: string }) {
 	const switchTo = (id: string) => (openIdRef.current ? closePanel(() => openMenu(id)) : openMenu(id));
 	const toggle = (id: string) => {
 		if (busy.current) return;
-		if (openId === id) closePanel(() => openMenu(null));
+		finishRename();
+		if (openIdRef.current === id) closePanel(() => openMenu(null));
 		else switchTo(id);
 	};
 	useLayoutEffect(() => {
@@ -386,6 +458,10 @@ export default function Builder({ base }: { base: string }) {
 				{notice.msg}
 			</span>
 		);
+	// URL のメニューがもう一覧にあって、足さずにそれを開いたとき
+	useEffect(() => {
+		if (initial.same) flash('もう一覧にあります', initial.same);
+	}, []);
 	const copy = async (text: string, msg: string, where?: string) => {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -399,10 +475,12 @@ export default function Builder({ base }: { base: string }) {
 	const addMenu = (item: SavedMenu) => {
 		commit([...listRef.current, item]);
 		setPopEntry(item.id);
+		focusEntry(item.id);
 		switchTo(item.id);
 	};
 	const createMenu = () => {
 		if (creating === null || busy.current) return;
+		finishRename();
 		addMenu(newMenu(cleanName(creating), { items: [] }));
 		setCreating(null);
 	};
@@ -412,29 +490,63 @@ export default function Builder({ base }: { base: string }) {
 		const m = parseMenu(q);
 		if (!m) return flash('メニューのURLとして読めませんでした', 'list');
 		if (busy.current) return;
+		finishRename();
 		const item = newMenu(cleanName(m.theme ?? ''), m);
-		addMenu(item);
 		setImportText('');
+		// 題も含めて同じ中身のメニューがもうあれば、足さずにそれを開く（2回押したときに同じメニューが増えないように）
+		const dup = findSame(listRef.current, item.query);
+		if (dup) {
+			if (openIdRef.current !== dup.id) switchTo(dup.id);
+			return flash('もう一覧にあります', dup.id);
+		}
+		addMenu(item);
 		flash('読み込みました', item.id);
 	};
+	/**
+	 * 名前の変更を決める（入力が空なら元の名前のまま）。名前の変更の途中でほかの操作をしたときも、先にこれで決めてから進める。
+	 * 読めない保存は中身（クエリ）を変えずに名前だけ変える
+	 */
 	const finishRename = () => {
-		if (renaming === null || !opened) return;
-		const name = cleanName(renaming);
+		const text = renameRef.current;
+		if (text === null) return;
+		renameRef.current = null;
 		setRenaming(null);
-		if (name === opened.name) return;
+		const cur = listRef.current.find((s) => s.id === openIdRef.current);
+		if (!cur) return;
+		const name = text.trim() ? cleanName(text) : cur.name;
+		if (name === cur.name) return;
 		// 名前と一緒に、題（theme）を変えたクエリも書く
-		const q = menuQuery(name, { total: work.total, items: menu.items });
-		commit(listRef.current.map((s) => (s.id === opened.id ? { ...s, name, query: q, updatedAt: Date.now() } : s)));
+		const w = workRef.current;
+		const q = readableQuery(cur.query) ? menuQuery(name, { total: w.total, items: toItems(w.rows) }) : cur.query;
+		commit(listRef.current.map((s) => (s.id === cur.id ? { ...s, name, query: q, updatedAt: Date.now() } : s)));
+	};
+	/** 名前の変更を決めて（Enter）、またはやめて（Esc）、その行の名前のボタンにフォーカスを戻す */
+	const endRename = (keep: boolean) => {
+		if (keep) finishRename();
+		else {
+			renameRef.current = null;
+			setRenaming(null);
+		}
+		if (openIdRef.current) focusEntry(openIdRef.current);
+	};
+	/** 開いているメニュー（名前の変更の途中なら、先に決める） */
+	const currentOpened = () => {
+		finishRename();
+		return listRef.current.find((s) => s.id === openIdRef.current);
 	};
 	const duplicateMenu = () => {
-		if (!opened || busy.current) return;
-		const item = newMenu(copyName(opened.name, listRef.current), { total: work.total, items: menu.items });
+		if (busy.current) return;
+		const cur = currentOpened();
+		if (!cur) return;
+		const w = workRef.current;
+		const item = newMenu(copyName(cur.name, listRef.current), { total: w.total, items: toItems(w.rows) });
 		addMenu(item);
 		flash('複製しました', item.id);
 	};
 	const deleteMenu = () => {
-		if (!opened || busy.current) return;
-		const s = opened;
+		if (busy.current) return;
+		const s = currentOpened();
+		if (!s) return;
 		if (!window.confirm(`「${s.name}」を消します。元には戻せません。よろしいですか？`)) return;
 		const drop = () => {
 			setLeavingEntry(null);
@@ -444,10 +556,18 @@ export default function Builder({ base }: { base: string }) {
 		};
 		closePanel(() => {
 			openMenu(null);
+			// 押した「消す」はなくなるので、フォーカスを「＋ 新しいメニューを作る」へ移す
+			focusNext.current = '.builder-app .menus-new :is(.new-menu, input)';
 			if (reduceMotion()) return drop();
 			setLeavingEntry(s.id);
 			window.setTimeout(drop, LEAVE_MS);
 		});
+	};
+	/** 一覧の行の「リンクをコピー」（名前の変更の途中なら、先に決めて、新しい題の URL をコピーする） */
+	const copyLink = (id: string) => {
+		finishRename();
+		const s = listRef.current.find((x) => x.id === id);
+		if (s) copy(urlOf(s.query), 'リンクをコピーしました', id);
 	};
 
 	const update = (fn: (rows: Row[]) => Row[]) => setWork((w) => ({ ...w, rows: fn(w.rows) }));
@@ -652,6 +772,7 @@ export default function Builder({ base }: { base: string }) {
 			</section>
 
 			<section class="menu">
+				{unreadable && <p class="menus-warn">このメニューは中身を読めないため、直しても保存しません。</p>}
 				<div class="menu-head">
 					<label class="total">
 						練習全体
@@ -764,10 +885,22 @@ export default function Builder({ base }: { base: string }) {
 		<div class="builder-app">
 			<div class="menus-head">
 				<h2>保存したメニュー</h2>
-				<span class="saved-help" tabIndex={0} title={SAVED_NOTE} aria-label={SAVED_NOTE}>
+				<button
+					type="button"
+					class="saved-help"
+					aria-label="保存先の説明"
+					aria-expanded={helpOpen}
+					aria-controls="saved-help-note"
+					onClick={() => setHelpOpen((o) => !o)}
+				>
 					?
-				</span>
+				</button>
 			</div>
+			{helpOpen && (
+				<p class="saved-help-note" id="saved-help-note">
+					{SAVED_NOTE}
+				</p>
+			)}
 			{store === 'unavailable' && (
 				<p class="menus-warn" title="サイトのデータを残さない設定になっているようです">
 					このブラウザでは保存できません。作ったメニューはページを読み込み直すと消えます。
@@ -805,21 +938,31 @@ export default function Builder({ base }: { base: string }) {
 											class="entry-rename"
 											onSubmit={(e) => {
 												e.preventDefault();
-												finishRename();
+												endRename(true);
 											}}
 										>
+											{/* ほかの所を押してフォーカスが外れたら、入力した名前を決める（同じフォームの「決める」「やめる」へ移るときは除く） */}
 											<input
 												type="text"
 												value={renaming}
 												aria-label="メニュー名"
 												ref={focusOnce(true)}
-												onInput={(e) => setRenaming((e.target as HTMLInputElement).value)}
-												onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+												onInput={(e) => {
+													const v = (e.target as HTMLInputElement).value;
+													renameRef.current = v;
+													setRenaming(v);
+												}}
+												onKeyDown={(e) => e.key === 'Escape' && endRename(false)}
+												onBlur={(e) => {
+													const to = e.relatedTarget as Node | null;
+													if (!to || !(e.currentTarget as HTMLInputElement).form?.contains(to)) finishRename();
+												}}
 											/>
-											<button type="submit" class="ok">
+											{/* 押してもフォーカスを入力欄に残す（入力欄から外れて名前を決めてしまわないように） */}
+											<button type="submit" class="ok" onMouseDown={(e) => e.preventDefault()}>
 												決める
 											</button>
-											<button type="button" class="sub" onClick={() => setRenaming(null)}>
+											<button type="button" class="sub" onMouseDown={(e) => e.preventDefault()} onClick={() => endRename(false)}>
 												やめる
 											</button>
 										</form>
@@ -827,14 +970,18 @@ export default function Builder({ base }: { base: string }) {
 										<button
 											type="button"
 											class="entry-toggle"
+											data-entry={s.id}
 											aria-expanded={isOpen}
-											aria-controls={`menu-panel-${s.id}`}
+											// 閉じているときは3列がないので、指す先を書かない
+											aria-controls={isOpen ? `menu-panel-${s.id}` : undefined}
 											title={isOpen ? '押すと閉じる' : '押すと開く'}
 											onClick={() => toggle(s.id)}
 										>
 											{/* 開閉の矢印（builder.astro の .entry-caret で線で描く） */}
 											<span class="entry-caret" aria-hidden="true" />
 											<span class="entry-name">{s.name}</span>
+											{/* 読み上げで名前と「10分・1本」が続かないように、見えない区切りを入れる */}
+											<span class="sr-only">、</span>
 											<span class="entry-meta">{meta}</span>
 										</button>
 									)}
@@ -843,7 +990,7 @@ export default function Builder({ base }: { base: string }) {
 										type="button"
 										class="sub entry-copy"
 										title="このメニューの表示のページのURLをコピーする"
-										onClick={() => copy(urlOf(s.query), 'リンクをコピーしました', s.id)}
+										onClick={() => copyLink(s.id)}
 									>
 										リンクをコピー
 									</button>
@@ -860,7 +1007,14 @@ export default function Builder({ base }: { base: string }) {
 			)}
 			<div class="menus-new">
 				{creating === null ? (
-					<button type="button" class="new-menu" onClick={() => setCreating('')}>
+					<button
+						type="button"
+						class="new-menu"
+						onClick={() => {
+							finishRename();
+							setCreating('');
+						}}
+					>
 						＋ 新しいメニューを作る
 					</button>
 				) : (
@@ -920,7 +1074,8 @@ function RowBody({
 	patch: (uid: number, p: Partial<MenuItem>) => void;
 	headingMin?: number;
 }) {
-	const num = (v: string) => Math.max(0, Number(v) || 0);
+	// 数は保存するときの書き方（0.1 分の単位、上限 999）に合わせて丸める（saved-menus.ts の tidyMin）
+	const num = (v: string) => tidyMin(Number(v) || 0);
 	if (row.kind === 'heading')
 		return (
 			<span class="body">
@@ -1004,7 +1159,7 @@ function RowBody({
 				type="number"
 				min="1"
 				value={row.sets}
-				onInput={(e) => patch(row.uid, { sets: Math.max(1, Math.round(num((e.target as HTMLInputElement).value))) })}
+				onInput={(e) => patch(row.uid, { sets: tidySets(Number((e.target as HTMLInputElement).value) || 1) })}
 			/>
 			<span class="min">{fmtMin(row.min * row.sets)}</span>
 		</span>

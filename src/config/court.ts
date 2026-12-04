@@ -893,25 +893,37 @@ export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', '
  */
 export const KITCHEN_VOLLEY_ARC = { types: ['volley', 'volleyTrap'] as ShotType[], extraFt: 0.7 } as const;
 /**
- * アウトの球の弧（2026-12-04。vly015〜vly017: アウトになる球を見極めて見送る練習）: 速い球（types）を、コートの外
- * （ベースラインの後ろ・サイドラインの外。outOfCourt）の点に落とす球（miss でない）は、打った高さから上がり続け、
- * 線の riseTo の所で山（データの peak。書かなければ peak の既定値の肩の少し上）になってから、コートの外へ落ちる
- * （components/Court.astro の heightFn）。受ける側のキッチンラインやトランでは、まだ上がっている肩の高さの球に見える
- * （打った人が近くて、肩や胸より上に上がり続ける球はアウトになりやすい）。ドライブの沈む弧で描くと、受ける人の所で腰より低く、
+ * アウトの球の弧（2026-12-04。vly015〜vly017・lob009: アウトになる球を見極めて見送る練習）: types の球（トラップしてから打つ球は元の打ち方で見る。
+ * baseShot）を、コートの外（ベースラインの後ろ・サイドラインの外。outOfCourt）の点に落とす球（miss でない）は、打った高さから上がり続け、
+ * 線の riseTo の所で山になってから、コートの外へ落ちる（components/Court.astro の heightFn）。山は、データの peak があればその高さ、
+ * なければ peak の既定値（肩の少し上）。ownPeak の打ち方（ロブ）は、その打ち方の山（shotHeights）が既定値。
+ * 山が低くてネットの所で白帯より NET_CLEAR_FT 上を通らないときは、山を上げる（ほかの弧と同じ）。
+ * 受ける側のキッチンラインやトランでは、まだ上がっている球に見える（打った人が近くて、肩や胸より上に上がり続ける球はアウトになりやすい。
+ * 頭の上を越えて、まだ上がり続けるロブも同じ）。ドライブの沈む弧やロブの真ん中で山になる弧で描くと、受ける人の所で下がってきて、
  * コートに入る球に見えるため。データには書かない（peak を書けば山の高さだけ変わる）
  */
-export const OUT_BALL = { types: ['drive', 'speedup', 'punch', 'flick', 'roll', 'block', 'doubleBackhand'] as ShotType[], riseTo: 0.75, peak: 'aboveShoulder' as HeightLevel } as const;
+export const OUT_BALL = {
+	types: ['drive', 'speedup', 'punch', 'flick', 'roll', 'block', 'doubleBackhand', 'lob'] as ShotType[],
+	riseTo: 0.75,
+	peak: 'aboveShoulder' as HeightLevel,
+	ownPeak: ['lob'] as ShotType[],
+} as const;
 /** コートの外（ベースラインの後ろ・サイドラインの外）の点か */
 export const outOfCourt = ([x, y]: readonly [number, number]): boolean => x < 0 || x > COURT.width || y < 0 || y > COURT.length;
 /**
- * 球を見送る動き（打球の letGo。2026-12-04。vly015〜vly017・lob009）: 見送る人は、球の通り道（上から見た線）から clearFt より近ければ、
- * 球から離れる向きへ体をずらして通し、すぐ元の所へ戻る（content.config.ts が経由点 via のある動きを足す）。体をずらした所に着くのは、
- * 球がいちばん近くを通る瞬間（components/Court.astro が動き出しと動く時間を決める）。通り道から clearFt 以上離れているか、ずらす幅が minFt より小さければ（小さくずらすと、跳ねたように見える）、動かずに見送る。
- * 球が体の真ん中を通るときは、利き手の側（右利きの手前の人は図の右）へずらす。山が overhead（頭より上）以上の打ち方（ロブ）は
- * 頭の上を通るので、体をずらさない
+ * 球を見送る動き（打球の letGo。2026-12-04。vly015〜vly017・lob009）: 見送る人の体の丸とパドルが、実際に描く球の通り道
+ * （打った人のパドルの面から出る上から見た線。components/Court.astro の lineOf）に近ければ、球から離れる向きへ体をずらして通し、
+ * すぐ元の所へ戻る（components/Court.astro の letGoMovesOf が、経由点 via のある動きを足す）。
+ * 近いかどうか: 球の通り道と、体の丸の縁・パドルの線（太さの半分 paddleHalfFt）の間に、球の半径（上から見た図の大きさ。TOP_BALL_R）と
+ * marginFt のすき間がとれるか。とれなければ、体とパドルが通り道の片側にすき間をとって収まる所まで、通り道に直角にずらす。
+ * 左右どちらにずらすかは、ずらす幅が小さいほう（体の真ん中を通るときは、パドルのある利き手の側になる。差が sameFt より小さければ利き手の側）。
+ * ずらす幅が minFt より小さければ（小さくずらすと、跳ねたように見える）動かない。球がいちばん近くを通るときの高さが overhead（頭より上）
+ * 以上なら（ロブ）、頭の上を通るので動かない。
+ * 体をずらした所に着くのは、球が体の横を通る瞬間（手の始まりから、court-anim.ts の手の長さ = 球と人の動きの data-ms + data-delay の
+ * いちばん長い時間で数える）。行きと帰りを同じ長さにし、打った瞬間より前に動き出さず、手が終わるまでに戻り終える。
+ * 片道が halfMinMs より短くなるときは（跳んで見える）、動かない
  */
-export const LET_GO = { clearFt: 1.8, minFt: 0.4, overhead: 'overhead' as HeightLevel } as const;
-/** 見送る球（letGo）の線の名前の既定値 */
+export const LET_GO = { marginFt: 0.2, paddleHalfFt: 0.225, minFt: 0.4, sameFt: 0.05, overhead: 'overhead' as HeightLevel, halfMinMs: 120 } as const;
 export const LET_GO_LABEL = '見送る';
 // トラップしてから打つ打ち方は、元の打ち方と同じ高さ
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) (shotHeights as Record<string, unknown>)[t] = { ...shotHeights[b], range: undefined };

@@ -1,6 +1,7 @@
 ---
 /**
  * 練習メニューのビルダー（PC向け）。サイトの枠（ヘッダー、ライト／ダークの切り替え）の中に置き、サイドバーは出さない。
+ * 題「練習メニューを作る」の下に保存したメニューの一覧を並べ、押したメニューの下に3列（ドリルを探す・メニュー・プレビュー）を開く（Builder.tsx）。
  * サイドバーやヘッダーからはリンクしない。入口は、トップページの一番下の小さなリンクと、メニュー表示の「このメニューを編集」だけ。
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
@@ -20,7 +21,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style is:global>
 	/* 色はサイト（Starlight）の変数に合わせ、ライト／ダークの切り替えに連動させる */
-	.builder {
+	.builder-app {
 		--bg: var(--sl-color-bg);
 		--panel: var(--sl-color-gray-6);
 		--fg: var(--sl-color-white);
@@ -32,15 +33,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		color: var(--fg);
 		font-size: 15px;
 	}
-	.builder *,
-	.builder *::before,
-	.builder *::after {
+	.builder-app *,
+	.builder-app *::before,
+	.builder-app *::after {
 		box-sizing: border-box;
 	}
-			.builder input,
-	.builder select,
-	.builder button,
-	.builder .button {
+	.builder-app input,
+	.builder-app select,
+	.builder-app button,
+	.builder-app .button {
 		font: inherit;
 		color: inherit;
 		background: var(--bg);
@@ -48,18 +49,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		border-radius: 6px;
 		padding: 4px 8px;
 	}
-	.builder button,
-	.builder .button {
+	.builder-app button,
+	.builder-app .button {
 		cursor: pointer;
 		background: var(--panel);
 		text-decoration: none;
 		display: inline-block;
 	}
-	.builder button:disabled {
+	.builder-app button:disabled {
 		opacity: 0.35;
 		cursor: default;
 	}
-	.builder input[type='number'] {
+	.builder-app input[type='number'] {
 		width: 4.2em;
 	}
 	.builder {
@@ -163,7 +164,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			display: none;
 		}
 	}
-	.builder h2 {
+	.builder h3 {
 		font-size: 1rem;
 		margin: 0 0 8px;
 	}
@@ -251,8 +252,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		align-items: center;
 		gap: 6px;
 	}
-	.builder .menu-head input[type='text'] {
-		width: 16em;
+	/* このメニューの操作（名前を変更・複製・消す）は、合計の右に寄せる */
+	.builder .menu-tools {
+		margin-left: auto;
+		display: flex;
+		gap: 2px;
 	}
 	.builder .sum {
 		margin: 0;
@@ -353,11 +357,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		border-color: var(--sl-color-text-accent);
 		color: var(--sl-color-black);
 	}
-	.builder .actions .danger {
-		border-color: var(--danger);
-		color: var(--danger);
-	}
-	.builder .notice {
+	.builder-app .notice {
 		color: var(--ok);
 		font-size: 0.9rem;
 	}
@@ -375,11 +375,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		pointer-events: none;
 		animation: builder-leave 0.2s ease-in both;
 	}
-	.builder .notice {
+	.builder-app .notice {
 		display: inline-block;
 		animation: builder-notice-rise 0.35s ease-out both;
 	}
-	.builder .notice.leaving {
+	.builder-app .notice.leaving {
 		animation: builder-leave 0.2s ease-in both;
 	}
 	@keyframes builder-row-pop {
@@ -428,23 +428,244 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	@media (prefers-reduced-motion: reduce) {
 		.builder .row.pop,
 		.builder .row.leaving,
-		.builder .notice,
-		.builder .notice.leaving {
+		.builder-app .notice,
+		.builder-app .notice.leaving {
 			animation: none;
 		}
 	}
-	.builder .import {
+	/*
+	 * 保存したメニューの一覧（Builder.tsx）。題「練習メニューを作る」の下に、1行1件で並べる。
+	 * 名前は押すと見る中身が変わる選択なので、アクセントの色にする（docs/principles.md）。開いているメニューはアクセントの縁で囲んだカードにし、
+	 * 名前のすぐ下に3列を開く。「＋ 新しいメニューを作る」は押してほしいものなので、アクセントの色にする。
+	 * 「リンクをコピー」や、メニューの操作（名前を変更・複製・消す）は見る中身を変えないので、小さな灰色の文字にする。
+	 */
+	.builder-app .menus-head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 8px;
+	}
+	.builder-app .menus-head h2 {
+		font-size: 1.05rem;
+		margin: 0;
+	}
+	/* 保存の残り方の説明は小さな「?」のボタンを押すと、見出しの下に1行で出す（もう一度押すと隠す） */
+	.builder-app .saved-help {
+		display: inline-grid;
+		place-items: center;
+		width: 1.1rem;
+		height: 1.1rem;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 50%;
+		background: none;
+		font-size: 0.7rem;
+		line-height: 1;
+		color: var(--muted);
+		cursor: help;
+	}
+	.builder-app .saved-help:hover,
+	.builder-app .saved-help[aria-expanded='true'] {
+		color: var(--fg);
+		border-color: var(--muted);
+	}
+	.builder-app .saved-help-note {
+		margin: 0 0 8px;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.builder-app .menus-warn {
+		margin: 0 0 8px;
+		color: var(--danger);
+		font-size: 0.85rem;
+	}
+	.builder-app .menus-lead {
+		margin: 0 0 10px;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.builder-app .menus-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border-top: 1px solid var(--line);
+	}
+	.builder-app .menu-entry {
+		margin: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	/* 開いているメニューは、名前と3列をまとめてアクセントの縁で囲む（3列がこのメニューのものだと分かるように） */
+	.builder-app .menu-entry.open {
+		margin: 8px 0;
+		border: 2px solid var(--accent);
+		border-radius: 12px;
+	}
+	.builder-app .entry-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 2.6rem;
+		padding: 2px 8px 2px 4px;
+	}
+	.builder-app .menu-entry.open > .entry-head {
+		background: var(--sl-color-accent-low);
+		border-radius: 10px 10px 0 0;
+	}
+	/* 開閉の矢印・名前・「25分・3本」をまとめて1つのボタンにする（押すと開く・閉じる）。名前が長いときは「…」で切る */
+	.builder-app .entry-toggle {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 6px 6px;
+		border-color: transparent;
+		background: none;
+		text-align: left;
+		line-height: 1.4;
+	}
+	.builder-app .entry-toggle:hover .entry-name {
+		text-decoration: underline;
+	}
+	/* 開閉の矢印（閉じているときは右向き ▸、開いているときは下向き ▾）。字の ▸ は小さく見えるので、線で描いて回す */
+	.builder-app .entry-caret {
+		flex: none;
+		align-self: center;
+		display: grid;
+		place-items: center;
+		width: 1em;
+		height: 1em;
+		color: var(--muted);
+	}
+	.builder-app .entry-caret::before {
+		content: '';
+		width: 0.42em;
+		height: 0.42em;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: translateX(-0.08em) rotate(-45deg);
+		transition: transform 0.2s ease-out;
+	}
+	.builder-app .menu-entry.open .entry-caret::before {
+		transform: translateY(-0.08em) rotate(45deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.builder-app .entry-caret::before {
+			transition: none;
+		}
+	}
+	.builder-app .entry-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 700;
+		color: var(--sl-color-text-accent);
+	}
+	.builder-app .menu-entry.open .entry-name,
+	.builder-app .menu-entry.open .entry-caret {
+		color: var(--fg);
+	}
+	.builder-app .entry-meta {
+		flex: none;
+		font-size: 0.8rem;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.builder-app .menu-entry.open .entry-meta {
+		color: var(--fg);
+	}
+	.builder-app .entry-head .notice {
+		white-space: nowrap;
+	}
+	/* 小さな灰色の文字のボタン（リンクをコピー、名前を変更・複製・消す、やめる） */
+	.builder-app .sub {
+		background: none;
+		border-color: transparent;
+		padding: 2px 6px;
+		font-size: 0.8rem;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.builder-app .sub:hover {
+		color: var(--fg);
+		text-decoration: underline;
+	}
+	.builder-app .entry-copy {
+		flex: none;
+	}
+	/* 決める・作る（押してほしいので塗る） */
+	.builder-app .ok {
+		padding: 2px 12px;
+		font-weight: 700;
+		background: var(--sl-color-text-accent);
+		border-color: var(--sl-color-text-accent);
+		color: var(--sl-color-black);
+	}
+	.builder-app .entry-rename,
+	.builder-app .new-form {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 4px 0;
+	}
+	.builder-app .entry-rename input,
+	.builder-app .new-form input {
+		flex: 0 1 26em;
+		min-width: 0;
+	}
+	/* 開いた3列。開閉の間だけ overflow: hidden にする（Builder.tsx。いつも隠すと、左の列とプレビューが画面に付いてこない） */
+	.builder-app .entry-panel {
+		padding: 12px 10px;
+	}
+	.builder-app .entry-panel .builder {
+		padding: 0;
+	}
+	.builder-app .menus-new {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		margin-top: 10px;
+	}
+	.builder-app .new-menu {
+		padding: 6px 14px;
+		background: none;
+		border-color: var(--accent);
+		color: var(--sl-color-text-accent);
+		font-weight: 700;
+	}
+	.builder-app .new-menu:hover {
+		background: var(--sl-color-accent-low);
+	}
+	.builder-app .menu-entry.pop {
+		animation: builder-row-pop 0.5s ease-out both;
+	}
+	.builder-app .menu-entry.leaving {
+		pointer-events: none;
+		animation: builder-leave 0.2s ease-in both;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.builder-app .menu-entry.pop,
+		.builder-app .menu-entry.leaving {
+			animation: none;
+		}
+	}
+	.builder-app .import {
 		margin-top: 20px;
 		color: var(--muted);
 	}
-	.builder .import summary {
+	.builder-app .import summary {
 		cursor: pointer;
 	}
-	.builder .import-row {
+	.builder-app .import-row {
 		display: flex;
 		gap: 8px;
+		max-width: 48rem;
 	}
-	.builder .import-row input {
+	.builder-app .import-row input {
 		flex: 1;
 	}
 </style>

@@ -1,8 +1,8 @@
 /**
- * 練習メニューのビルダー（PC向け）。左でドリルを探して足し、真ん中でメニューを組む。
+ * 練習メニューのビルダー（PC向け）。いちばん上に「保存したメニュー」の帯を置き、その下の左でドリルを探して足し、真ん中でメニューを組む。
  * 横幅が広い画面では、右にメニュー表示のページをスマホの幅で並べ、組んでいる内容を少し遅れて映す（プレビュー）。
  * 作業中の内容はいつもブラウザに残す（STORAGE_KEY）。組んだメニューは、名前を付けてブラウザに保存しておける
- * （「保存」と「保存したメニュー」の一覧。src/lib/saved-menus.ts）。どちらもこの端末のこのブラウザの中だけで、
+ * （真ん中の列の「保存」と、上の「保存したメニュー」の帯。src/lib/saved-menus.ts）。どちらもこの端末のこのブラウザの中だけで、
  * ほかの人に渡すときは URL（メニュー表示のページ）を使う。
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -26,6 +26,7 @@ import {
 	newSavedId,
 	readSaved,
 	sortSaved,
+	summarizeMenu,
 	writeSaved,
 	type SavedMenu,
 } from '../../lib/saved-menus';
@@ -277,7 +278,7 @@ export default function Builder({ base }: { base: string }) {
 
 	// 名前を付けて保存したメニュー（src/lib/saved-menus.ts）。undefined はブラウザに読み書きできない環境
 	const [savedList, setSavedList] = useState<SavedMenu[] | undefined>(readSaved);
-	/** いま開いている保存（一覧のその行に印を付ける。直しても自動では上書きしない） */
+	/** いま開いている保存（そのカードに印を付ける。直しても自動では上書きしない） */
 	const [openedId, setOpenedId] = useState<string | null>(null);
 	/** 保存する名前の入力欄（null のときは閉じている） */
 	const [saveName, setSaveName] = useState<string | null>(null);
@@ -440,6 +441,21 @@ export default function Builder({ base }: { base: string }) {
 			ref={builderRef}
 			style={{ '--cat-w': `${widths.cat}px`, '--prev-w': `${widths.prev}px` }}
 		>
+			<SavedMenus
+				list={savedList}
+				openedId={openedId}
+				currentQuery={query$}
+				canOverwrite={state.rows.length > 0}
+				titleOf={(id) => byId.get(id)?.title}
+				pop={savedPop}
+				onPopEnd={() => setSavedPop(null)}
+				leaving={savedLeaving}
+				onOpen={openSaved}
+				onOverwrite={overwriteSaved}
+				onRename={renameSaved}
+				onDelete={deleteSaved}
+			/>
+
 			<section class="catalog">
 				<div
 					class="splitter splitter-right"
@@ -598,7 +614,7 @@ export default function Builder({ base }: { base: string }) {
 					</a>
 					<button
 						type="button"
-						// メニューが空のとき、ブラウザに読み書きできない環境（一覧の上に理由を出す）では押せない
+						// メニューが空のとき、ブラウザに読み書きできない環境（「保存したメニュー」の帯に理由を出す）では押せない
 						disabled={state.rows.length === 0 || savedList === undefined}
 						aria-expanded={saveName !== null}
 						onClick={() => setSaveName((n) => (n === null ? state.theme.trim() || UNTITLED : null))}
@@ -659,20 +675,6 @@ export default function Builder({ base }: { base: string }) {
 					</form>
 				)}
 
-				<SavedMenus
-					list={savedList}
-					openedId={openedId}
-					currentQuery={query$}
-					canOverwrite={state.rows.length > 0}
-					pop={savedPop}
-					onPopEnd={() => setSavedPop(null)}
-					leaving={savedLeaving}
-					onOpen={openSaved}
-					onOverwrite={overwriteSaved}
-					onRename={renameSaved}
-					onDelete={deleteSaved}
-				/>
-
 				<details class="import">
 					<summary>メニューのURLを読み込む</summary>
 					<p>前に作ったメニューのURLを貼ると、その内容を読み込んで直せます（今の内容は置き換わります）。</p>
@@ -704,12 +706,20 @@ export default function Builder({ base }: { base: string }) {
 	);
 }
 
-/** 「保存したメニュー」の一覧。1行ごとに、開く・上書き・名前を変える・消す。上書きと消すは「全部消す」と同じく2回押す */
+/**
+ * 「保存したメニュー」の帯。ページの見出しのすぐ下、3列の上に、ページの幅いっぱいに置く（2回目からは保存したメニューから
+ * 作り始めることが多いので、左上から見て最初に目に入る所に置く。書き手の指摘 2026-12-04）。
+ * 1つのメニューを1枚のカードにし、横に並べる。1行に入らない分は畳み、「すべて表示」で折り返して出す（新しい順なので、最近のものが1行目に来る）。
+ * カードで押してほしいのは「開く」だけなので、アクセントの色は「開く」に使い、上書き・名前を変える・消すは小さな文字のボタンにする。
+ * 開くのは「開く」ボタンだけ（カード全体にしない。開くと今組んでいるメニューが置き換わるので、うっかり押さないようにする）。
+ * 上書きと消すは「全部消す」と同じく2回押す。保存が1つもないときは、1行の説明だけにする。
+ */
 function SavedMenus({
 	list,
 	openedId,
 	currentQuery,
 	canOverwrite,
+	titleOf,
 	pop,
 	onPopEnd,
 	leaving,
@@ -722,6 +732,8 @@ function SavedMenus({
 	openedId: string | null;
 	currentQuery: string;
 	canOverwrite: boolean;
+	/** ドリルの名前（カードの中身の要約に使う。ドリルの一覧を読み込む前は undefined） */
+	titleOf: (id: string) => string | undefined;
 	pop: string | null;
 	onPopEnd: () => void;
 	leaving: string | null;
@@ -735,6 +747,24 @@ function SavedMenus({
 	const confirmTimer = useRef(0);
 	const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
 	const renameRef = useRef<HTMLInputElement>(null);
+	/** カードの1行の枚数（帯の幅で変わる）。畳んでいる間は1行分だけ出す（下の3列を押し下げすぎないように） */
+	const cardsRef = useRef<HTMLUListElement>(null);
+	const [cols, setCols] = useState(5);
+	const [expanded, setExpanded] = useState(false);
+	const hasCards = !!list && list.length > 0;
+	useEffect(() => {
+		const el = cardsRef.current;
+		if (!el) return;
+		const measure = () => {
+			// 列は auto-fill なので、カードが少なくても1行に入る枚数だけ列がある
+			const n = getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
+			if (n > 0) setCols(n);
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [hasCards]);
 	useEffect(() => {
 		renameRef.current?.focus();
 		renameRef.current?.select();
@@ -753,97 +783,130 @@ function SavedMenus({
 		if (renaming && onRename(s, renaming.text)) setRenaming(null);
 	};
 
+	if (list === undefined)
+		return (
+			<section class="saved saved-none">
+				<h2>保存したメニュー</h2>
+				<p class="saved-note">このブラウザではメニューを保存できません（サイトのデータを残さない設定になっているようです）。</p>
+			</section>
+		);
+	if (list.length === 0)
+		return (
+			<section class="saved saved-none">
+				<h2>保存したメニュー</h2>
+				<p class="saved-note">
+					まだありません。メニューを組んで「保存」を押すと、ここから開けます（この端末のこのブラウザにだけ残ります）。
+				</p>
+			</section>
+		);
+
+	const limit = cols;
+	const shown = expanded ? list : list.slice(0, limit);
+	const hidden = list.length - shown.length;
 	return (
 		<section class="saved">
-			<h2>保存したメニュー</h2>
-			{list === undefined ? (
-				<p class="saved-note">このブラウザではメニューを保存できません（サイトのデータを残さない設定になっているようです）。</p>
-			) : (
+			<div class="saved-head">
+				<h2>
+					保存したメニュー<span class="saved-count">{list.length}件</span>
+				</h2>
 				<p class="saved-note">
-					保存したメニューはこの端末のこのブラウザにだけ残ります。別の端末とは共有されず、ブラウザのデータを消すとなくなります。
+					この端末のこのブラウザにだけ残ります。別の端末とは共有されず、ブラウザのデータを消すとなくなります。
 				</p>
-			)}
-			{list && list.length === 0 && <p class="saved-empty">まだありません。「保存」を押すと、今のメニューに名前を付けて残せます。</p>}
-			{list && list.length > 0 && (
-				<ul class="saved-list">
-					{list.map((s) => {
-						const m = parseMenu(s.query);
-						const opened = openedId === s.id;
-						const isConfirm = (what: 'overwrite' | 'delete') => confirm?.id === s.id && confirm.what === what;
-						return (
-							<li
-								key={s.id}
-								class={`saved-item${opened ? ' opened' : ''}${pop === s.id ? ' pop' : ''}${leaving === s.id ? ' leaving' : ''}`}
-								onAnimationEnd={(e) => {
-									if (e.target === e.currentTarget && pop === s.id) onPopEnd();
-								}}
-							>
-								{renaming?.id === s.id ? (
-									<form
-										class="saved-rename"
-										onSubmit={(e) => {
-											e.preventDefault();
-											finishRename(s);
-										}}
-									>
-										<input
-											ref={renameRef}
-											type="text"
-											value={renaming.text}
-											aria-label="新しい名前"
-											onInput={(e) => setRenaming({ id: s.id, text: (e.target as HTMLInputElement).value })}
-											onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
-										/>
-										<button type="submit">決める</button>
-										<button type="button" onClick={() => setRenaming(null)}>
+			</div>
+			<ul class="saved-cards" ref={cardsRef}>
+				{shown.map((s) => {
+					const m = parseMenu(s.query);
+					const sum = m && summarizeMenu(m, titleOf);
+					const opened = openedId === s.id;
+					const isConfirm = (what: 'overwrite' | 'delete') => confirm?.id === s.id && confirm.what === what;
+					return (
+						<li
+							key={s.id}
+							class={`saved-card${opened ? ' opened' : ''}${pop === s.id ? ' pop' : ''}${leaving === s.id ? ' leaving' : ''}`}
+							onAnimationEnd={(e) => {
+								if (e.target === e.currentTarget && pop === s.id) onPopEnd();
+							}}
+						>
+							{renaming?.id === s.id ? (
+								<form
+									class="saved-rename"
+									onSubmit={(e) => {
+										e.preventDefault();
+										finishRename(s);
+									}}
+								>
+									<input
+										ref={renameRef}
+										type="text"
+										value={renaming.text}
+										aria-label="新しい名前"
+										onInput={(e) => setRenaming({ id: s.id, text: (e.target as HTMLInputElement).value })}
+										onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+									/>
+									<span class="saved-rename-buttons">
+										<button type="submit" class="saved-open">
+											決める
+										</button>
+										<button type="button" class="saved-sub" onClick={() => setRenaming(null)}>
 											やめる
 										</button>
-									</form>
-								) : (
-									<>
-										<span class="saved-name">
-											{s.name}
-											{opened && (
-												<>
-													{' '}
-													<span class="tag">{currentQuery === s.query ? '開いています' : '開いています・未保存の変更あり'}</span>
-												</>
-											)}
-										</span>
-										<span class="saved-meta">
-											<span>{m ? fmtMin(totalMinutes(m)) : ''}</span>
-											<span>{fmtSavedDate(s.savedAt)}</span>
-										</span>
+									</span>
+								</form>
+							) : (
+								<>
+									<p class="saved-name" title={s.name}>
+										{s.name}
+									</p>
+									{opened && (
+										<p class="saved-tag">{currentQuery === s.query ? '開いています' : '開いています・未保存の変更あり'}</p>
+									)}
+									<p class="saved-meta">
+										{[m && fmtMin(totalMinutes(m)), sum && `ドリル${sum.drills}本`, fmtSavedDate(s.savedAt)]
+											.filter(Boolean)
+											.join('・')}
+									</p>
+									{sum && sum.names.length > 0 && (
+										<p class="saved-drills">
+											{sum.names.join('、')}
+											{sum.more && '、…'}
+										</p>
+									)}
+									<div class="saved-foot">
+										<button type="button" class="saved-open" onClick={() => onOpen(s)}>
+											開く
+										</button>
 										<span class="saved-actions">
-											<button type="button" onClick={() => onOpen(s)}>
-												開く
-											</button>
 											<button
 												type="button"
-												class={isConfirm('overwrite') ? 'danger' : ''}
+												class={`saved-sub${isConfirm('overwrite') ? ' danger' : ''}`}
 												disabled={!canOverwrite}
 												title="今組んでいるメニューで置き換える"
 												onClick={() => twice(s, 'overwrite', onOverwrite)}
 											>
 												{isConfirm('overwrite') ? 'もう一度押すと上書き' : '上書き'}
 											</button>
-											<button type="button" onClick={() => setRenaming({ id: s.id, text: s.name })}>
+											<button type="button" class="saved-sub" onClick={() => setRenaming({ id: s.id, text: s.name })}>
 												名前を変える
 											</button>
 											<button
 												type="button"
-												class={isConfirm('delete') ? 'danger' : ''}
+												class={`saved-sub${isConfirm('delete') ? ' danger' : ''}`}
 												onClick={() => twice(s, 'delete', onDelete)}
 											>
 												{isConfirm('delete') ? 'もう一度押すと消す' : '消す'}
 											</button>
 										</span>
-									</>
-								)}
-							</li>
-						);
-					})}
-				</ul>
+									</div>
+								</>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+			{(hidden > 0 || (expanded && list.length > limit)) && (
+				<button type="button" class="saved-more" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
+					{expanded ? '畳む' : `すべて表示（あと${hidden}件）`}
+				</button>
 			)}
 		</section>
 	);

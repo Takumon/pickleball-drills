@@ -3,6 +3,8 @@
  * メニューの中身は、作業中の保存（Builder.tsx の STORAGE_KEY）と同じクエリ文字列で持つ。
  * 古いドリルの ID が入っていても、開くときに parseMenu が今の ID に読み替える（src/lib/menu.ts の RENAMED_IDS）。
  */
+import type { Menu } from './menu';
+
 export interface SavedMenu {
 	id: string;
 	name: string;
@@ -61,4 +63,18 @@ export function fmtSavedDate(t: number, now = new Date()): string {
 	const d = new Date(t);
 	const md = `${d.getMonth() + 1}月${d.getDate()}日`;
 	return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+
+/**
+ * カードに出す中身の要約: ドリルの数と、先頭から順のドリル名（同じドリルは1回だけ。派生形の名前は付けない）。
+ * titleOf がドリルの名前を返さない間（ドリルの一覧を読み込む前など）は、名前を出さない。
+ */
+export function summarizeMenu(
+	m: Menu,
+	titleOf: (id: string) => string | undefined,
+	max = 3,
+): { drills: number; names: string[]; more: boolean } {
+	const drills = m.items.filter((it) => it.kind === 'drill');
+	const titles = [...new Set(drills.map((it) => titleOf(it.id)).filter((t): t is string => !!t))];
+	return { drills: drills.length, names: titles.slice(0, max), more: titles.length > max };
 }

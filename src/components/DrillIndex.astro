@@ -7,8 +7,8 @@
  *
  * 1行ずつのカード（書き手と決めた 2026-11-28、案A。中身は DrillRow）: 左に小さな図、右に題名・練習の目的。
  * 小さな図は、共有の画像（public/og/<ID>.png）の右のコートのタイルだけを切り出して見せる（決めの場面の止まった図）。
- * 上には、人数の絞り込みのボタン（2人・3人・4人）、その下にカテゴリへ飛ぶ小さなボタンの帯を置く。
- * 帯の右端には、カードの見せ方の切り替え（かんたん・くわしく）を置く。帯は上にくっつくので、スクロールしても切り替えが見える。
+ * 上には、人数の絞り込みのボタン（2人・3人・4人）、その下にカテゴリへ飛ぶ小さなボタンの帯（上にくっつく）を置く。
+ * カードの見せ方の切り替え（かんたん・くわしく）は、画面の右下に浮かせた小さな丸いボタン1つにする（スクロールしても押せる）。
  * 人数: 1組の人数（src/lib/drill-people.ts）。どれも押していないときは全部。押した人数で練習できるドリルだけ残し、空になったカテゴリは隠す（書き手と決めた 2026-12-01）。
  * 見せ方: 選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない。何も選んでいない人には、かんたんを出す（書き手と決めた 2026-12-04）。
  *
@@ -62,38 +62,35 @@ type Row = (typeof drills)[number];
 		</div>
 	</div>
 	<p class="empty" hidden>この人数で練習できるドリルはまだありません。</p>
-	{/* 上にくっつく帯: 左にカテゴリへ飛ぶボタン（横に送れる）、右端に見せ方の切り替え（送っても動かない） */}
-	<div class="cat-bar">
-		<nav class="cat-nav" aria-label="カテゴリ">
-			{sections.map((c) => <a href={`#${c.code}`} data-cat={c.code}>{c.label}</a>)}
-		</nav>
-		{/* カードの見せ方の切り替え: よくあるアイコンだけの2つ並びのボタン。文字は出さず、aria-label と title で名前を伝える */}
-		<div class="view-toggle" role="group" aria-label="カードの見せ方">
-			<button type="button" data-view="simple" aria-pressed="true" aria-label="かんたん表示" title="かんたん表示">
-				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-					<g fill="currentColor">
-						<rect x="1.5" y="2" width="3" height="3" rx="0.6" />
-						<rect x="1.5" y="6.5" width="3" height="3" rx="0.6" />
-						<rect x="1.5" y="11" width="3" height="3" rx="0.6" />
-					</g>
-					<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-						<path d="M7 3.5h7.5M7 8h7.5M7 12.5h7.5" />
-					</g>
-				</svg>
-			</button>
-			<button type="button" data-view="detail" aria-pressed="false" aria-label="くわしく表示" title="くわしく表示">
-				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-					<g fill="currentColor">
-						<rect x="1.5" y="1.5" width="5" height="5.5" rx="0.8" />
-						<rect x="1.5" y="9" width="5" height="5.5" rx="0.8" />
-					</g>
-					<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-						<path d="M9 2.75h5.5M9 5.75h3.5M9 10.25h5.5M9 13.25h3.5" />
-					</g>
-				</svg>
-			</button>
-		</div>
-	</div>
+	<nav class="cat-nav" aria-label="カテゴリ">
+		{sections.map((c) => <a href={`#${c.code}`} data-cat={c.code}>{c.label}</a>)}
+	</nav>
+	{/*
+	 * カードの見せ方の切り替え: 画面の右下に浮かせた、アイコンだけの小さな丸いボタン1つ。押すたびに、かんたん・くわしくが入れ替わる。
+	 * アイコンは「押すとなる方」の形を出す（かんたんのときはくわしくの形、くわしくのときはかんたんの形）。どちらを出すかは一覧の data-view で CSS が決める。
+	 * 名前（aria-label と title）も押すとどうなるかにする。最初はかんたんのときの名前で、くわしくのときはスクリプトが書き換える
+	 */}
+	<button type="button" class="view-fab" aria-label="くわしく表示にする" title="くわしく表示にする">
+		<svg class="to-detail" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+			<g fill="currentColor">
+				<rect x="1.5" y="1.5" width="5" height="5.5" rx="0.8" />
+				<rect x="1.5" y="9" width="5" height="5.5" rx="0.8" />
+			</g>
+			<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+				<path d="M9 2.75h5.5M9 5.75h3.5M9 10.25h5.5M9 13.25h3.5" />
+			</g>
+		</svg>
+		<svg class="to-simple" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+			<g fill="currentColor">
+				<rect x="1.5" y="2" width="3" height="3" rx="0.6" />
+				<rect x="1.5" y="6.5" width="3" height="3" rx="0.6" />
+				<rect x="1.5" y="11" width="3" height="3" rx="0.6" />
+			</g>
+			<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+				<path d="M7 3.5h7.5M7 8h7.5M7 12.5h7.5" />
+			</g>
+		</svg>
+	</button>
 	{
 		sections.map((c) => (
 			<section data-cat={c.code}>
@@ -109,12 +106,10 @@ type Row = (typeof drills)[number];
 
 <script>
 	// 上のボタンの色は、今見ているカテゴリに合わせて動かす（書き手と決めた 2026-11-30: 押したボタンの色が、スクロールしても残って食い違っていた）。
-	// 今見ているカテゴリ = 節の上端が、上に残る帯の下端から 120px より上へ来た、いちばん下のカテゴリ。まだどれも来ていなければ最初のカテゴリ。
-	// 見出しは scroll-margin があり、ボタンで飛んだ後も帯の下端から約80px 下に止まるので、余裕を 120px にした。
+	// 今見ているカテゴリ = 節の上端が、上に残るボタンの並びの下端から 120px より上へ来た、いちばん下のカテゴリ。まだどれも来ていなければ最初のカテゴリ。
+	// 見出しは scroll-margin があり、ボタンで飛んだ後も並びの下端から約80px 下に止まるので、余裕を 120px にした。
 	// 色の付いたボタンが見えるよう、ボタンの並びだけを横に動かす（ページは動かさない）。
 	const nav = document.querySelector<HTMLElement>('.drill-index .cat-nav');
-	// 上にくっつく帯（カテゴリのボタンと見せ方の切り替え）。画面の上で隠れる所の下端は、この帯の下端で測る
-	const bar = document.querySelector<HTMLElement>('.drill-index .cat-bar');
 	const links = [...document.querySelectorAll<HTMLAnchorElement>('.drill-index .cat-nav a')];
 	const sections = [...document.querySelectorAll<HTMLElement>('.drill-index section[data-cat]')];
 	// 人数で絞り込んで隠れたカテゴリは、位置の計算から外す
@@ -130,8 +125,8 @@ type Row = (typeof drills)[number];
 	};
 	const mark = (fromScroll = false) => {
 		const heads = visibleHeads();
-		if (!nav || !bar || heads.length === 0) return;
-		const line = bar.getBoundingClientRect().bottom + 120;
+		if (!nav || heads.length === 0) return;
+		const line = nav.getBoundingClientRect().bottom + 120;
 		const idOf = (sec: HTMLElement) => sec.querySelector('h2')?.id ?? '';
 		let code = idOf(heads[0]);
 		for (const h of heads) if (h.getBoundingClientRect().top <= line) code = idOf(h);
@@ -208,19 +203,20 @@ type Row = (typeof drills)[number];
 		});
 
 	// カードの見せ方（かんたん・くわしく）の切り替え。選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない（書き手と決めた 2026-12-04）。
-	// 最初の形は、一覧の頭の is:inline のスクリプトが data-view に付けてある。ここではボタンの aria-pressed をそれに合わせる。
+	// 最初の形は、一覧の頭の is:inline のスクリプトが data-view に付けてある。ここではボタンの名前（押すとどうなるか）をそれに合わせる。
+	// ボタンの名前が押すたびに入れ替わるので、aria-pressed は付けない（名前と「押されている」が食い違うため）。
 	// localStorage が使えない環境でも切り替えだけは効くよう、読み書きは try で囲む
 	const VIEW_KEY = 'drill-index-view';
-	const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .view-toggle button')];
+	const viewFab = document.querySelector<HTMLButtonElement>('.drill-index .view-fab');
 	// 切り替えるとカードの高さが変わり、同じスクロール位置のまま別のドリルが見えてしまう。
 	// そこで切り替える前に、画面の一番上に見えているカード（なければ節の見出し）と、その画面の上からの位置を覚えておき、
 	// 切り替えたあと、そのカードが同じ位置に来るようにスクロールし直す。
-	// 「画面の一番上」は、上に残る帯（カテゴリのボタンと見せ方の切り替え）の下端から下（帯に隠れたカードは見えていないものとして扱う）。
-	// 帯の下端より下から始まるカードのうち一番上のものを選ぶ。どれもなければ（1枚のカードが画面をふさいでいるとき）、帯の下端にかかるものを選ぶ。
+	// 「画面の一番上」は、上に残るカテゴリのボタンの並びの下端から下（並びに隠れたカードは見えていないものとして扱う）。
+	// 並びの下端より下から始まるカードのうち一番上のものを選ぶ。どれもなければ（1枚のカードが画面をふさいでいるとき）、並びの下端にかかるものを選ぶ。
 	// ページの一番上にいるとき（スクロールしていない）は何もしない
 	const pickAnchor = () => {
 		if (window.scrollY < 1) return null;
-		const line = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+		const line = nav ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
 		const items = [...document.querySelectorAll<HTMLElement>('.drill-index li.row, .drill-index .cat-head')]
 			.map((el) => ({ el, rect: el.getBoundingClientRect() }))
 			.filter(({ rect }) => rect.height > 0);
@@ -234,7 +230,11 @@ type Row = (typeof drills)[number];
 		const anchor = pickAnchor();
 		if (view === 'detail') root.dataset.view = 'detail';
 		else delete root.dataset.view;
-		for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === (view === 'detail' ? 'detail' : 'simple')));
+		if (viewFab) {
+			const label = view === 'detail' ? 'かんたん表示にする' : 'くわしく表示にする';
+			viewFab.setAttribute('aria-label', label);
+			viewFab.title = label;
+		}
 		if (anchor) {
 			const moved = anchor.el.getBoundingClientRect().top - anchor.top;
 			if (Math.abs(moved) >= 1) window.scrollTo({ top: window.scrollY + moved, behavior: 'instant' });
@@ -244,14 +244,13 @@ type Row = (typeof drills)[number];
 		mark();
 	};
 	applyView(root?.dataset.view === 'detail' ? 'detail' : 'simple');
-	for (const b of viewButtons)
-		b.addEventListener('click', () => {
-			const view = b.dataset.view === 'detail' ? 'detail' : 'simple';
-			applyView(view);
-			try {
-				localStorage.setItem(VIEW_KEY, view);
-			} catch {}
-		});
+	viewFab?.addEventListener('click', () => {
+		const view = root?.dataset.view === 'detail' ? 'simple' : 'detail';
+		applyView(view);
+		try {
+			localStorage.setItem(VIEW_KEY, view);
+		} catch {}
+	});
 </script>
 
 <style>
@@ -284,7 +283,7 @@ type Row = (typeof drills)[number];
 		border-radius: 999px;
 		background: #c6df4a;
 	}
-	/* 一覧の上の行: 人数の絞り込み。見せ方の切り替えは、下のカテゴリのボタンの帯の右端に置く */
+	/* 一覧の上の行: 人数の絞り込み。見せ方の切り替えは、画面の右下に浮かせる（.view-fab） */
 	.index-tools {
 		display: flex;
 		margin: 0.75rem 0;
@@ -300,43 +299,60 @@ type Row = (typeof drills)[number];
 		margin: 0;
 	}
 	/*
-	 * 見せ方の切り替え: アイコンだけの2つのボタンを1つの枠にまとめる。押している方に色を敷く。
-	 * 上にくっつく帯の右端に置き、スクロールしても見えるようにする（書き手と決めた 2026-12-04、案A: 一番上まで戻らないと切り替えが見えなかった。
-	 * 右下に浮かせるボタンは邪魔になるのでやめた）。カテゴリのボタンを送る幅が狭くならないよう、小さめにする（高さはカテゴリのボタンにそろえる）
+	 * 見せ方の切り替え: 画面の右下に浮かせた、アイコンだけの小さな丸いボタン（直径 40px）。ドリル一覧（このコンポーネント）にだけ出る。
+	 * 経緯: 一覧の上の行の右端 → 上にくっつくカテゴリの帯の右端（一番上まで戻らないと見えなかったため）→ 右下（書き手の指摘 2026-12-04:
+	 * 帯の右端は「すげえ邪魔」。前に「右下に浮かせるボタンは、うざいかな」とも言っていたので、小さく控えめにし、中身を隠さないことを第一にする）。
+	 * - 下の真ん中（開発サーバーでは Astro の道具の帯が出る）にかからないよう、右の端に寄せる。iPhone の下の安全な余白の分だけ上げる。
+	 * - 下のカードの「›」にかかっても読めるよう、地を少し透かし、影は薄くする。押せる所だと分かるよう枠は付ける
 	 */
-	.view-toggle {
-		flex: none;
-		display: flex;
-		margin: 0;
-		padding: 2px;
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.6rem;
-	}
-	.view-toggle button {
+	.view-fab {
+		position: fixed;
+		right: calc(0.75rem + env(safe-area-inset-right, 0px));
+		bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+		z-index: 4;
 		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す（人数のボタンと同じ） */
 		margin: 0;
 		display: grid;
 		place-items: center;
-		width: 1.75rem;
-		height: 1.5rem;
+		width: 2.5rem;
+		height: 2.5rem;
 		padding: 0;
-		border: 0;
-		border-radius: 0.45rem;
-		background: transparent;
-		color: var(--sl-color-gray-3);
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--sl-color-black) 72%, transparent);
+		-webkit-backdrop-filter: blur(6px);
+		backdrop-filter: blur(6px);
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+		color: var(--sl-color-gray-2);
 		cursor: pointer;
 	}
-	.view-toggle button:hover {
+	/* 2つ目のアイコンにも「前の要素の下に空き」がかかり、下へずれるのを打ち消す */
+	.view-fab svg {
+		margin: 0;
+	}
+	.view-fab:hover {
+		border-color: var(--sl-color-accent);
 		color: var(--sl-color-white);
 	}
 	/*
-	 * 押している方の色は aria-pressed ではなく、一覧の data-view で決める。
-	 * data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、読み込み直後に色の付いたボタンが入れ替わって見えない
+	 * 出すアイコンは aria-label ではなく、一覧の data-view で決める（押すとなる方の形）。
+	 * data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、読み込み直後にアイコンが入れ替わって見えない
 	 */
-	.drill-index:not([data-view='detail']) .view-toggle button[data-view='simple'],
-	.drill-index[data-view='detail'] .view-toggle button[data-view='detail'] {
-		background: color-mix(in srgb, var(--sl-color-accent) 28%, transparent);
-		color: var(--sl-color-white);
+	.drill-index[data-view='detail'] .view-fab .to-detail,
+	.drill-index:not([data-view='detail']) .view-fab .to-simple {
+		display: none;
+	}
+	/*
+	 * ページの一番下まで送ったとき、最後の行（フッターの表記）がボタンの下に隠れないよう、このページだけ下に空きを足す
+	 * （ボタンの高さ 2.5rem と下の空き 1rem の分）
+	 */
+	:global(.main-frame:has(.drill-index)) {
+		padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+	}
+	@media print {
+		.view-fab {
+			display: none;
+		}
 	}
 	.pf-label {
 		margin: 0;
@@ -380,49 +396,24 @@ type Row = (typeof drills)[number];
 	.drill-index :global([hidden]) {
 		display: none !important;
 	}
-	/*
-	 * 上にくっつく帯: 左にカテゴリへ飛ぶボタン、右端に見せ方の切り替え。スクロールしても上に残す。
-	 * 帯がページの途中にあるときも、上にくっついたときも、切り替えは同じ右端に出る
-	 */
-	.cat-bar {
+	/* カテゴリへ飛ぶボタン: 横に並べ、はみ出したら横にスクロールする。スクロールしても上に残す */
+	.cat-nav {
 		position: sticky;
 		top: var(--sl-nav-height, 3.5rem);
 		z-index: 4;
 		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0 calc(-1 * var(--sl-content-pad-x, 1rem));
-		padding: 0 var(--sl-content-pad-x, 1rem) 0 0;
-		background: var(--sl-color-black);
-		border-bottom: 1px solid var(--sl-color-gray-6);
-	}
-	/*
-	 * カテゴリへ飛ぶボタン: 横に並べ、はみ出したら横にスクロールする（切り替えは送っても動かない）。
-	 * 右の端は薄くぼかし、まだ右にボタンがあることを見せる。最後のボタンがぼかしにかからないよう、末尾に空きを足す。
-	 * position: relative は、今のカテゴリのボタンを真ん中へ送る計算（offsetLeft）を、この並びの左端から測るため
-	 */
-	.cat-nav {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		display: flex;
 		gap: 0.4rem;
 		overflow-x: auto;
-		margin: 0;
-		padding: 0.6rem 0 0.6rem var(--sl-content-pad-x, 1rem);
+		margin: 0 calc(-1 * var(--sl-content-pad-x, 1rem));
+		padding: 0.6rem var(--sl-content-pad-x, 1rem);
+		background: var(--sl-color-black);
+		border-bottom: 1px solid var(--sl-color-gray-6);
 		scrollbar-width: none;
-		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1rem), transparent);
-		mask-image: linear-gradient(to right, #000 calc(100% - 1rem), transparent);
-	}
-	.cat-nav::after {
-		content: '';
-		flex: none;
-		width: 0.6rem;
 	}
 	/* スマホではヘッダーが画面に残らない（custom.css）ので、画面の一番上に残す */
 	@media (max-width: 50rem) {
-		/* 右上に残るメニューボタンにかぶらないよう、右の余白を広げる（切り替えはメニューボタンの左に来る） */
-		.cat-bar {
+		/* 右上に残るメニューボタンにかぶらないよう、右の余白を広げる */
+		.cat-nav {
 			top: 0;
 			padding-right: 3.5rem;
 		}

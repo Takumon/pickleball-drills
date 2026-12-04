@@ -8,7 +8,7 @@
  * 1行ずつのカード（書き手と決めた 2026-11-28、案A。中身は DrillRow）: 左に小さな図、右に題名・練習の目的。
  * 小さな図は、共有の画像（public/og/<ID>.png）の右のコートのタイルだけを切り出して見せる（決めの場面の止まった図）。
  * 上には、人数の絞り込みのボタン（2人・3人・4人）、その下にカテゴリへ飛ぶ小さなボタンの帯（上にくっつく）を置く。
- * カードの見せ方の切り替え（かんたん・くわしく）は、画面の右下に浮かせた小さな丸いボタン1つにする（スクロールしても押せる）。
+ * カードの見せ方の切り替え（かんたん・くわしく）は、画面の右下に浮かせた、縦に2つ並べた小さなボタンにする（スクロールしても押せる）。
  * 人数: 1組の人数（src/lib/drill-people.ts）。どれも押していないときは全部。押した人数で練習できるドリルだけ残し、空になったカテゴリは隠す（書き手と決めた 2026-12-01）。
  * 見せ方: 選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない。何も選んでいない人には、かんたんを出す（書き手と決めた 2026-12-04）。
  *
@@ -66,31 +66,34 @@ type Row = (typeof drills)[number];
 		{sections.map((c) => <a href={`#${c.code}`} data-cat={c.code}>{c.label}</a>)}
 	</nav>
 	{/*
-	 * カードの見せ方の切り替え: 画面の右下に浮かせた、アイコンだけの小さな丸いボタン1つ。押すたびに、かんたん・くわしくが入れ替わる。
-	 * アイコンは「押すとなる方」の形を出す（かんたんのときはくわしくの形、くわしくのときはかんたんの形）。どちらを出すかは一覧の data-view で CSS が決める。
-	 * 名前（aria-label と title）も押すとどうなるかにする。最初はかんたんのときの名前で、くわしくのときはスクリプトが書き換える
+	 * カードの見せ方の切り替え: 画面の右下に浮かせた、縦長の小さな枠に2つのボタン（上: かんたん、下: くわしく）。今の表示の方に色を塗る。
+	 * 塗る方は一覧の data-view で CSS が決める。aria-pressed はスクリプトが data-view に合わせる（最初はかんたんのときの値）
 	 */}
-	<button type="button" class="view-fab" aria-label="くわしく表示にする" title="くわしく表示にする">
-		<svg class="to-detail" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-			<g fill="currentColor">
-				<rect x="1.5" y="1.5" width="5" height="5.5" rx="0.8" />
-				<rect x="1.5" y="9" width="5" height="5.5" rx="0.8" />
-			</g>
-			<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-				<path d="M9 2.75h5.5M9 5.75h3.5M9 10.25h5.5M9 13.25h3.5" />
-			</g>
-		</svg>
-		<svg class="to-simple" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-			<g fill="currentColor">
-				<rect x="1.5" y="2" width="3" height="3" rx="0.6" />
-				<rect x="1.5" y="6.5" width="3" height="3" rx="0.6" />
-				<rect x="1.5" y="11" width="3" height="3" rx="0.6" />
-			</g>
-			<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-				<path d="M7 3.5h7.5M7 8h7.5M7 12.5h7.5" />
-			</g>
-		</svg>
-	</button>
+	<div class="view-fab" role="group" aria-label="カードの見せ方">
+		<button type="button" data-view="simple" aria-pressed="true" aria-label="かんたん表示" title="かんたん表示">
+			<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<g fill="currentColor">
+					<rect x="1.5" y="2" width="3" height="3" rx="0.6" />
+					<rect x="1.5" y="6.5" width="3" height="3" rx="0.6" />
+					<rect x="1.5" y="11" width="3" height="3" rx="0.6" />
+				</g>
+				<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+					<path d="M7 3.5h7.5M7 8h7.5M7 12.5h7.5" />
+				</g>
+			</svg>
+		</button>
+		<button type="button" data-view="detail" aria-pressed="false" aria-label="くわしく表示" title="くわしく表示">
+			<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<g fill="currentColor">
+					<rect x="1.5" y="1.5" width="5" height="5.5" rx="0.8" />
+					<rect x="1.5" y="9" width="5" height="5.5" rx="0.8" />
+				</g>
+				<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+					<path d="M9 2.75h5.5M9 5.75h3.5M9 10.25h5.5M9 13.25h3.5" />
+				</g>
+			</svg>
+		</button>
+	</div>
 	{
 		sections.map((c) => (
 			<section data-cat={c.code}>
@@ -203,11 +206,10 @@ type Row = (typeof drills)[number];
 		});
 
 	// カードの見せ方（かんたん・くわしく）の切り替え。選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない（書き手と決めた 2026-12-04）。
-	// 最初の形は、一覧の頭の is:inline のスクリプトが data-view に付けてある。ここではボタンの名前（押すとどうなるか）をそれに合わせる。
-	// ボタンの名前が押すたびに入れ替わるので、aria-pressed は付けない（名前と「押されている」が食い違うため）。
+	// 最初の形は、一覧の頭の is:inline のスクリプトが data-view に付けてある。ここではボタンの aria-pressed をそれに合わせる。
 	// localStorage が使えない環境でも切り替えだけは効くよう、読み書きは try で囲む
 	const VIEW_KEY = 'drill-index-view';
-	const viewFab = document.querySelector<HTMLButtonElement>('.drill-index .view-fab');
+	const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .view-fab button')];
 	// 切り替えるとカードの高さが変わり、同じスクロール位置のまま別のドリルが見えてしまう。
 	// そこで切り替える前に、画面の一番上に見えているカード（なければ節の見出し）と、その画面の上からの位置を覚えておき、
 	// 切り替えたあと、そのカードが同じ位置に来るようにスクロールし直す。
@@ -230,11 +232,7 @@ type Row = (typeof drills)[number];
 		const anchor = pickAnchor();
 		if (view === 'detail') root.dataset.view = 'detail';
 		else delete root.dataset.view;
-		if (viewFab) {
-			const label = view === 'detail' ? 'かんたん表示にする' : 'くわしく表示にする';
-			viewFab.setAttribute('aria-label', label);
-			viewFab.title = label;
-		}
+		for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === (view === 'detail' ? 'detail' : 'simple')));
 		if (anchor) {
 			const moved = anchor.el.getBoundingClientRect().top - anchor.top;
 			if (Math.abs(moved) >= 1) window.scrollTo({ top: window.scrollY + moved, behavior: 'instant' });
@@ -244,13 +242,16 @@ type Row = (typeof drills)[number];
 		mark();
 	};
 	applyView(root?.dataset.view === 'detail' ? 'detail' : 'simple');
-	viewFab?.addEventListener('click', () => {
-		const view = root?.dataset.view === 'detail' ? 'simple' : 'detail';
-		applyView(view);
-		try {
-			localStorage.setItem(VIEW_KEY, view);
-		} catch {}
-	});
+	for (const b of viewButtons)
+		b.addEventListener('click', () => {
+			const view = b.dataset.view === 'detail' ? 'detail' : 'simple';
+			// 今の表示の方を押したときは何もしない
+			if (view === (root?.dataset.view === 'detail' ? 'detail' : 'simple')) return;
+			applyView(view);
+			try {
+				localStorage.setItem(VIEW_KEY, view);
+			} catch {}
+		});
 </script>
 
 <style>
@@ -299,11 +300,14 @@ type Row = (typeof drills)[number];
 		margin: 0;
 	}
 	/*
-	 * 見せ方の切り替え: 画面の右下に浮かせた、アイコンだけの小さな丸いボタン（直径 40px）。ドリル一覧（このコンポーネント）にだけ出る。
-	 * 経緯: 一覧の上の行の右端 → 上にくっつくカテゴリの帯の右端（一番上まで戻らないと見えなかったため）→ 右下（書き手の指摘 2026-12-04:
-	 * 帯の右端は「すげえ邪魔」。前に「右下に浮かせるボタンは、うざいかな」とも言っていたので、小さく控えめにし、中身を隠さないことを第一にする）。
+	 * 見せ方の切り替え: 画面の右下に浮かせた、幅 40px・高さ 76px の縦長の角丸の枠。上にかんたん、下にくわしくのボタンを並べ、今の表示の方を塗る。
+	 * ドリル一覧（このコンポーネント）にだけ出る。
+	 * 経緯: 一覧の上の行の右端 → 上にくっつくカテゴリの帯の右端（一番上まで戻らないと見えなかったため）→ 右下の丸いボタン1つ（書き手の指摘 2026-12-04:
+	 * 帯の右端は「すげえ邪魔」。前に「右下に浮かせるボタンは、うざいかな」とも言っていたので、小さく控えめにし、中身を隠さないことを第一にする）
+	 * → 縦に2つ並べる（書き手 2026-12-04: 「配置はいいんですけど、トグル感がない」。幅はそのままで、高さだけ約2倍にする案A）。
 	 * - 下の真ん中（開発サーバーでは Astro の道具の帯が出る）にかからないよう、右の端に寄せる。iPhone の下の安全な余白の分だけ上げる。
 	 * - 下のカードの「›」にかかっても読めるよう、地を少し透かし、影は薄くする。押せる所だと分かるよう枠は付ける
+	 * - 押せる所は枠の中を上下に半分ずつ（それぞれ約 38×37px）。塗りはその内側に一回り小さく敷く
 	 */
 	.view-fab {
 		position: fixed;
@@ -312,10 +316,11 @@ type Row = (typeof drills)[number];
 		z-index: 4;
 		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す（人数のボタンと同じ） */
 		margin: 0;
+		box-sizing: border-box;
 		display: grid;
-		place-items: center;
+		grid-template-rows: 1fr 1fr;
 		width: 2.5rem;
-		height: 2.5rem;
+		height: 4.75rem;
 		padding: 0;
 		border: 1px solid var(--sl-color-gray-5);
 		border-radius: 999px;
@@ -323,31 +328,65 @@ type Row = (typeof drills)[number];
 		-webkit-backdrop-filter: blur(6px);
 		backdrop-filter: blur(6px);
 		box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+	}
+	/*
+	 * 今の表示の方の塗り。ボタンの後ろに1つだけ敷き、くわしくのときは下へずらす（切り替えると上下にすべって移る）。
+	 * 塗る方は aria-pressed ではなく、一覧の data-view で決める。data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、
+	 * くわしくを選んでいる人でも、読み込み直後に塗りが上から下へ動いて見えない。
+	 * 地はアクセントの色にし、アイコンは地の色で抜く（上のカテゴリのボタンの、今見ている所と同じ色の組み合わせ）
+	 */
+	.view-fab::before {
+		content: '';
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		right: 3px;
+		height: calc(50% - 6px);
+		border-radius: 999px;
+		background: var(--sl-color-accent);
+		transition: transform 150ms ease;
+	}
+	.drill-index[data-view='detail'] .view-fab::before {
+		/* 自分の高さ + 上下の空き（3px ずつ）= 半分の高さだけ下げる */
+		transform: translateY(calc(100% + 6px));
+	}
+	.view-fab button {
+		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す。これがないと、下のボタンだけ下へずれる */
+		margin: 0;
+		position: relative;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
 		color: var(--sl-color-gray-2);
 		cursor: pointer;
+		transition: color 150ms ease;
 	}
-	/* 2つ目のアイコンにも「前の要素の下に空き」がかかり、下へずれるのを打ち消す */
 	.view-fab svg {
 		margin: 0;
 	}
-	.view-fab:hover {
-		border-color: var(--sl-color-accent);
+	.view-fab button:hover {
 		color: var(--sl-color-white);
 	}
-	/*
-	 * 出すアイコンは aria-label ではなく、一覧の data-view で決める（押すとなる方の形）。
-	 * data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、読み込み直後にアイコンが入れ替わって見えない
-	 */
-	.drill-index[data-view='detail'] .view-fab .to-detail,
-	.drill-index:not([data-view='detail']) .view-fab .to-simple {
-		display: none;
+	.drill-index:not([data-view='detail']) .view-fab button[data-view='simple'],
+	.drill-index[data-view='detail'] .view-fab button[data-view='detail'] {
+		color: var(--sl-color-black);
+		cursor: default;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.view-fab::before,
+		.view-fab button {
+			transition: none;
+		}
 	}
 	/*
 	 * ページの一番下まで送ったとき、最後の行（フッターの表記）がボタンの下に隠れないよう、このページだけ下に空きを足す
-	 * （ボタンの高さ 2.5rem と下の空き 1rem の分）
+	 * （枠の高さ 4.75rem と下の空き 1rem の分）
 	 */
 	:global(.main-frame:has(.drill-index)) {
-		padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+		padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 	}
 	@media print {
 		.view-fab {

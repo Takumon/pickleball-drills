@@ -453,145 +453,58 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		min-width: 0;
 	}
 	/*
-	 * 保存したメニューの帯（Builder.tsx の SavedMenus）。ページの見出しのすぐ下、3列の上に、ページの幅いっぱいに置く。
-	 * 3列の枠（灰色の箱と行の一覧）と見分けられるよう、1つのメニューを1枚のカードにして横に並べ、帯そのものは箱にしない。
-	 * カードの地と縁はアクセントの色をごく薄く混ぜて、ほかの枠と違う所だと分かるようにする。押せるのはボタンだけで、
-	 * カードは押せない（触っても変わらない）。アクセントの色で塗るのは押してほしい「開く」だけ（docs/principles.md）。
+	 * 保存したメニュー（Builder.tsx の SavedMenus）。真ん中の列の一番上、「テーマ」の行の上に置く。
+	 * 1つの保存を、名前と「25分・3本」だけの小さなチップにして横に並べ、列の幅で折り返す。
+	 * チップは押すとメニューの中身が変わる選択なので、縁と名前をアクセントの色にして、ほかの灰色の部品と見分けられるようにする（docs/principles.md）。
+	 * 開いている保存のチップは、アクセントの薄い色で塗る。
 	 */
 	.builder .saved {
-		grid-column: 1 / -1;
-		--card-bg: color-mix(in srgb, var(--sl-color-accent-low) 40%, var(--bg));
-		--card-line: color-mix(in srgb, var(--sl-color-accent) 30%, var(--line));
-	}
-	.builder .saved h2 {
-		font-size: 1.05rem;
-		margin: 0;
+		margin-bottom: 14px;
 	}
 	.builder .saved-head {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 4px 16px;
-		margin-bottom: 10px;
-	}
-	.builder .saved-count {
-		margin-left: 8px;
-		font-size: 0.85rem;
-		font-weight: 400;
-		color: var(--muted);
-	}
-	.builder .saved-note {
-		margin: 0;
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	/* 保存が1つもないとき（初めての人）は、1行の説明だけにして、下の3列の邪魔をしない */
-	.builder .saved-none {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 4px 16px;
-	}
-	.builder .saved-none h2 {
-		font-size: 0.95rem;
-		font-weight: 400;
-		color: var(--muted);
-	}
-	/* 帯の幅に入るだけ横に並べる（1400px で5枚、1000px で4枚）。「すべて表示」を押すと、入らない分を折り返して出す */
-	.builder .saved-cards {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: 12px;
-	}
-	.builder .saved-card {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		min-width: 0;
-		margin: 0;
-		padding: 12px 12px 10px;
-		background: var(--card-bg);
-		border: 1px solid var(--card-line);
-		border-radius: 12px;
-	}
-	/* 開いている保存は縁をアクセントの色にする（見ている中身がこのメニューだと分かるように） */
-	.builder .saved-card.opened {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	.builder .saved-card p {
-		margin: 0;
-	}
-	/* 名前は2行まで（長い名前は全体を title で出す） */
-	.builder .saved-name {
-		font-size: 1.05rem;
-		font-weight: 700;
-		line-height: 1.35;
-		color: var(--fg);
-		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
-	}
-	.builder .saved-tag {
-		align-self: flex-start;
-		font-size: 0.75rem;
-		color: var(--muted);
-		border: 1px solid var(--line);
-		border-radius: 4px;
-		padding: 0 6px;
-	}
-	.builder .saved-meta {
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	/* 中身の要約（先頭からのドリル名）。2行までにする */
-	.builder .saved-drills {
-		font-size: 0.8rem;
-		line-height: 1.5;
-		color: var(--muted);
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
-	}
-	.builder .saved-foot {
-		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px;
-		margin-top: auto;
-		padding-top: 8px;
+		gap: 4px 6px;
+		min-height: 1.5rem;
+		margin-bottom: 6px;
 	}
-	.builder .saved-open {
-		padding: 2px 12px;
+	.builder .saved h2 {
+		font-size: 0.8rem;
 		font-weight: 700;
-		background: var(--sl-color-text-accent);
-		border-color: var(--sl-color-text-accent);
-		color: var(--sl-color-black);
+		color: var(--muted);
+		margin: 0;
 	}
-	/* 上書き・名前を変える・消すは、枠のない小さな文字のボタンにして目立たせない */
-	.builder .saved-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 0;
-		margin-left: auto;
+	/* 保存の残り方の説明は、小さな「?」に乗せたときだけ出す（title） */
+	.builder .saved-help {
+		display: inline-grid;
+		place-items: center;
+		width: 1.1rem;
+		height: 1.1rem;
+		border: 1px solid var(--line);
+		border-radius: 50%;
+		font-size: 0.7rem;
+		line-height: 1;
+		color: var(--muted);
+		cursor: help;
 	}
+	.builder .saved .saved-edit,
 	.builder .saved .saved-sub,
 	.builder .saved .saved-more {
 		background: none;
 		border-color: transparent;
-		padding: 2px 3px;
+		padding: 1px 4px;
 		font-size: 0.75rem;
 		color: var(--muted);
 	}
+	.builder .saved .saved-edit {
+		margin-left: 4px;
+	}
+	.builder .saved .saved-edit[aria-pressed='true'] {
+		color: var(--fg);
+		border-color: var(--line);
+	}
+	.builder .saved .saved-edit:hover,
 	.builder .saved .saved-sub:not(:disabled):hover,
 	.builder .saved .saved-more:hover {
 		color: var(--fg);
@@ -601,34 +514,153 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		border-color: var(--danger);
 		color: var(--danger);
 	}
-	.builder .saved .saved-more {
-		margin-top: 6px;
+	/* 保存が1つもないときは、見出しの行だけにして、真ん中の列の上を空けない */
+	.builder .saved-none {
+		margin-bottom: 8px;
+	}
+	.builder .saved-none .saved-head {
+		margin-bottom: 0;
+	}
+	.builder .saved-empty {
+		margin-left: 4px;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	/* 項目の上端をそろえる（畳むときに、上端で何行目かを数える。Builder.tsx の SavedMenus） */
+	.builder .saved-chips {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 6px;
+	}
+	.builder .saved-item {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		max-width: 100%;
+		margin: 0;
+	}
+	.builder .saved .saved-chip {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 6px;
+		min-width: 0;
+		max-width: 20em;
+		padding: 3px 12px;
+		border: 1px solid var(--accent);
+		border-radius: 999px;
+		background: var(--bg);
 		font-size: 0.85rem;
+		line-height: 1.4;
+	}
+	.builder .saved .saved-chip:hover {
+		background: color-mix(in srgb, var(--sl-color-accent-low) 45%, var(--bg));
+	}
+	/* 開いている保存は塗る（見ている中身がこのメニューだと分かるように） */
+	.builder .saved .saved-chip.opened {
+		background: var(--sl-color-accent-low);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.builder .saved .saved-chip.confirm {
+		border-color: var(--danger);
+		box-shadow: inset 0 0 0 1px var(--danger);
+	}
+	.builder .saved-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-weight: 700;
+		color: var(--sl-color-text-accent);
+	}
+	.builder .saved-chip.opened .saved-name {
+		color: var(--fg);
+	}
+	/* 直して保存していない印 */
+	.builder .saved-dirty {
+		margin-left: -4px;
+		font-weight: 700;
+		color: var(--sl-color-text-accent);
+	}
+	.builder .saved-chip.opened .saved-dirty {
+		color: var(--fg);
+	}
+	.builder .saved-meta {
+		font-size: 0.75rem;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.builder .saved-chip.opened .saved-meta {
+		color: var(--fg);
+	}
+	/* 「もう一度押すと開く」はチップのすぐ下に重ねて出す（ほかのチップや下の行を動かさない） */
+	.builder .saved-confirm {
+		position: absolute;
+		left: 6px;
+		top: calc(100% + 4px);
+		z-index: 4;
+		padding: 1px 8px;
+		border: 1px solid var(--danger);
+		border-radius: 6px;
+		background: var(--bg);
+		color: var(--danger);
+		font-size: 0.75rem;
+		white-space: nowrap;
+		pointer-events: none;
+		box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+	}
+	.builder .saved .saved-more {
+		padding: 4px 6px;
+	}
+	/* 編集の間は1行に1つずつ並べ、上書き・名前・消すを右に出す */
+	.builder .saved-chips.editing {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 4px;
+	}
+	.builder .saved-chips.editing .saved-item {
+		padding-bottom: 4px;
+		border-bottom: 1px dashed var(--line);
+	}
+	.builder .saved-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		margin-left: auto;
 	}
 	.builder .saved-rename {
 		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		width: 100%;
 	}
 	.builder .saved-rename input {
-		width: 100%;
+		flex: 1 1 14em;
 		min-width: 0;
 		color: var(--fg);
 	}
-	.builder .saved-rename-buttons {
-		display: flex;
-		gap: 6px;
+	.builder .saved .saved-ok {
+		font-weight: 700;
+		background: var(--sl-color-text-accent);
+		border-color: var(--sl-color-text-accent);
+		color: var(--sl-color-black);
 	}
-	.builder .saved-card.pop {
+	.builder .saved-item.pop {
 		animation: builder-row-pop 0.5s ease-out both;
 	}
-	.builder .saved-card.leaving {
+	.builder .saved-item.leaving {
 		pointer-events: none;
 		animation: builder-leave 0.2s ease-in both;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.builder .saved-card.pop,
-		.builder .saved-card.leaving {
+		.builder .saved-item.pop,
+		.builder .saved-item.leaving {
 			animation: none;
 		}
 	}

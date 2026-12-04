@@ -3,7 +3,7 @@
  * メニューの中身は、作業中の保存（Builder.tsx の STORAGE_KEY）と同じクエリ文字列で持つ。
  * 古いドリルの ID が入っていても、開くときに parseMenu が今の ID に読み替える（src/lib/menu.ts の RENAMED_IDS）。
  */
-import type { Menu } from './menu';
+import { menuToQuery, parseMenu, totalMinutes } from './menu';
 
 export interface SavedMenu {
 	id: string;
@@ -58,23 +58,17 @@ export function writeSaved(list: SavedMenu[]): boolean {
 
 export const newSavedId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** 保存した日の表示（今年なら「12月4日」、ほかの年なら「2025年12月4日」） */
-export function fmtSavedDate(t: number, now = new Date()): string {
-	const d = new Date(t);
-	const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-	return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}年${md}`;
-}
-
 /**
- * カードに出す中身の要約: ドリルの数と、先頭から順のドリル名（同じドリルは1回だけ。派生形の名前は付けない）。
- * titleOf がドリルの名前を返さない間（ドリルの一覧を読み込む前など）は、名前を出さない。
+ * チップに出す中身（合計の分数とドリルの本数）と、今組んでいるメニューと比べるためのクエリ。
+ * 比べるクエリは保存したクエリを読んでから書き直したもの（古いドリルの ID は今の ID に読み替わるので、開いた直後に「直した」と見なさないように）。
+ * 読めない中身なら undefined。
  */
-export function summarizeMenu(
-	m: Menu,
-	titleOf: (id: string) => string | undefined,
-	max = 3,
-): { drills: number; names: string[]; more: boolean } {
-	const drills = m.items.filter((it) => it.kind === 'drill');
-	const titles = [...new Set(drills.map((it) => titleOf(it.id)).filter((t): t is string => !!t))];
-	return { drills: drills.length, names: titles.slice(0, max), more: titles.length > max };
+export function savedInfo(s: SavedMenu): { minutes: number; drills: number; query: string } | undefined {
+	const m = parseMenu(s.query);
+	if (!m) return undefined;
+	return {
+		minutes: totalMinutes(m),
+		drills: m.items.filter((it) => it.kind === 'drill').length,
+		query: menuToQuery(m),
+	};
 }

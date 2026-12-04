@@ -262,8 +262,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		position: fixed;
 		z-index: 50;
 		visibility: hidden;
+		/* 幅は Builder.tsx で決める（一覧の右の場所が狭いときは縮める） */
 		width: 380px;
 		overflow-y: auto;
+		/* カードの中を端までスクロールしても、ページはスクロールさせない（ページが動くとカードが消えるため） */
+		overscroll-behavior: contain;
 		padding: 10px 12px 12px;
 		background: var(--panel);
 		border: 1px solid var(--line);

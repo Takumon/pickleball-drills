@@ -25,6 +25,7 @@ import {
 	parseMenu,
 	totalMinutes,
 	type CatalogDrill,
+	type CatalogPeek,
 	type Menu,
 	type MenuItem,
 } from '../../lib/menu';
@@ -70,6 +71,20 @@ const loadWidths = (): Widths => {
 		/* 読めなければ既定の幅 */
 	}
 	return { cat: COL.cat.def, prev: COL.prev.def };
+};
+/**
+ * 残した幅が今の 3列の幅に収まらない（広い窓で広げて、狭い窓で開いた）ときに、真ん中の列の最小の幅が残るよう、左と右を縮めた幅。
+ * 左と右はそれぞれの最小の幅を超えている分の割合で縮める。残した幅は書き換えず、窓を広げれば元の幅に戻る
+ * （左の列が広すぎると、ドリルの中身のカード（DrillPeek）を出す場所が一覧の右に残らず、一覧と「＋」に重なるため）
+ */
+const fitWidths = (w: Widths, total: number): Widths => {
+	const room = total - COL.menuMin - COL.gap * 2;
+	const over = w.cat + w.prev - room;
+	if (!total || over <= 0) return w;
+	const extraCat = Math.max(0, w.cat - COL.cat.min);
+	const extraPrev = Math.max(0, w.prev - COL.prev.min);
+	const k = extraCat + extraPrev > 0 ? Math.min(1, over / (extraCat + extraPrev)) : 0;
+	return { cat: Math.round(w.cat - extraCat * k), prev: Math.round(w.prev - extraPrev * k) };
 };
 /** 行と知らせが消えるのにかける時間（builder.astro の .row.leaving・.notice.leaving の 0.2s と合わせる。図の表示の消え方と同じ） */
 const LEAVE_MS = 200;
@@ -185,12 +200,19 @@ const focusOnce = (select: boolean) => (el: HTMLInputElement | null) => {
 };
 
 /**
- * 中身のカードを出すまでに待つ時間（名前の上を通り過ぎただけでは出さない）。出ているときに別の名前へ移ったら、短く待って切り替える。
+ * 中身のカードを出すまでに待つ時間（名前の上を通り過ぎただけでは出さない）。出ているときに別の名前へ移ったら、短く待って切り替える
+ * （名前からカードへ斜めにマウスを動かす途中で、ほかの行を横切っただけでは切り替えない長さ）。
  * 名前から離れてから消すまでの猶予（その間にカードの上へ移れば消さない）
  */
 const PEEK_DELAY = 300;
-const PEEK_SWITCH = 100;
+const PEEK_SWITCH = 200;
 const PEEK_GRACE = 250;
+/** 一覧の名前の行（anchor）が、一覧の中で画面に見えているか */
+const rowInView = (anchor: HTMLElement) => {
+	const r = anchor.getBoundingClientRect();
+	const box = anchor.closest('.catalog-list')?.getBoundingClientRect();
+	return r.bottom > Math.max(0, box?.top ?? 0) && r.top < Math.min(window.innerHeight, box?.bottom ?? Infinity);
+};
 /** 共有の画像の大きさ（src/pages/og/[id].astro）。カードの画像の枠を、読み込む前から同じ形で取っておく */
 const OG_W = 1200;
 const OG_H = 630;
@@ -235,6 +257,9 @@ export default function Builder({ base }: { base: string }) {
 	const [widths, setWidths] = useState<Widths>(loadWidths);
 	const [resizing, setResizing] = useState(false);
 	const builderRef = useRef<HTMLDivElement>(null);
+	/** 3列の幅（窓の大きさが変わったら測り直す）。残した幅が収まらないときは、収まるように縮めて出す（fitWidths） */
+	const [boxW, setBoxW] = useState(0);
+	const shownWidths = fitWidths(widths, boxW);
 	const startResize = (side: 'cat' | 'prev', e: PointerEvent) => {
 		e.preventDefault();
 		const el = e.currentTarget as HTMLElement;
@@ -244,7 +269,8 @@ export default function Builder({ base }: { base: string }) {
 			/* 続ける */
 		}
 		const startX = e.clientX;
-		const start = { ...widths };
+		// 縮めて出しているときは、見えている幅から動かす（残した幅から動かすと、押さえた所から境目が跳ぶため）
+		const start = { ...shownWidths };
 		const total = builderRef.current?.getBoundingClientRect().width ?? window.innerWidth;
 		setResizing(true);
 		let latest = start;
@@ -304,11 +330,30 @@ export default function Builder({ base }: { base: string }) {
 	const [drag, setDrag] = useState<{ from: number; dy: number; to: number } | null>(null);
 	const dragInfo = useRef<{ from: number; startPageY: number; mids: number[]; clientY: number; raf: number } | null>(null);
 
+	/**
+	 * ドリルの説明・やり方など、足す前に中身を思い出すためのもの（/builder-catalog.json。ビルダーしか読まない）。
+	 * 並びや名前はメニュー表示（右のプレビュー）と同じ /drills.json を読む（ブラウザに残った分を使い回せる）
+	 */
+	const [peeks, setPeeks] = useState<Record<string, CatalogPeek>>({});
 	useEffect(() => {
 		fetch(`${base}/drills.json`)
 			.then((r) => r.json())
 			.then(setCatalog);
+		fetch(`${base}/builder-catalog.json`)
+			.then((r) => r.json())
+			.then(setPeeks)
+			.catch(() => {
+				/* 読めなければ、説明とカードの中身なしで続ける */
+			});
 	}, []);
+	// 3列の幅を測る（開いているメニューが変わると、3列を描き直すので測り直す）
+	useEffect(() => {
+		const el = builderRef.current;
+		if (!el) return;
+		const ro = new ResizeObserver(() => setBoxW(el.getBoundingClientRect().width));
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [openId]);
 
 	const byId = useMemo(() => new Map(catalog.map((d) => [d.id, d])), [catalog]);
 	const infos = useMemo(() => new Map(list.map((s) => [s.id, savedInfo(s)])), [list]);
@@ -430,43 +475,53 @@ export default function Builder({ base }: { base: string }) {
 
 	/**
 	 * 左の一覧でマウスを乗せた・フォーカスしたドリルの中身のカード（anchor は名前と説明の行。カードはその高さに合わせて出す）。
-	 * 出すまで少し待ち（PEEK_DELAY）、名前から離れたら少しの猶予（PEEK_GRACE）のあとで消す。その間にカードの上へ移れば消さない
+	 * 出すまで少し待ち（PEEK_DELAY）、名前から離れたら少しの猶予（PEEK_GRACE）のあとで消す。その間にカードの上へ移れば消さない。
+	 * at はスクロールで位置を合わせ直すたびに増やす（DrillPeek が位置を計算し直す）
 	 */
-	const [peek, setPeek] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+	const [peek, setPeek] = useState<{ id: string; anchor: HTMLElement; at: number } | null>(null);
 	const peekRef = useRef(peek);
 	peekRef.current = peek;
 	const peekTimer = useRef(0);
+	/** 出すのを待っている・出しているカードのドリル */
+	const peekWant = useRef<string | null>(null);
+	/**
+	 * フォーカスしている名前（キーボードなど）。フォーカスした名前をブラウザが見える所へ動かすと一覧がスクロールするので、
+	 * そのスクロールではカードを消さない（消すと、待っている途中のカードが出なくなる）
+	 */
+	const peekFocus = useRef<{ id: string; link: HTMLElement; anchor: HTMLElement } | null>(null);
 	/** Esc や名前を押して消したドリル。名前からマウスかフォーカスが離れるまで、もう一度は出さない */
 	const peekBlocked = useRef<string | null>(null);
 	const hidePeek = () => {
 		window.clearTimeout(peekTimer.current);
 		// 描き直す前に消しておく（消したすぐあとに別の名前へマウスが乗ったとき、まだ出ている扱いにして短い待ち時間で出さないように）
 		peekRef.current = null;
+		peekWant.current = null;
 		setPeek(null);
 	};
+	// 共有の画像はカードを出すとき（DrillPeek の img）に初めて読み込む。一覧の上をマウスが通り過ぎただけでは読み込まない
 	const schedulePeek = (d: CatalogDrill, anchor: HTMLElement) => {
 		if (peekBlocked.current === d.id) return;
 		window.clearTimeout(peekTimer.current);
-		// 待っている間に画像を読み始める（カードを出したときに、すぐ見えるように）
-		if (d.og) new Image().src = d.og;
+		peekWant.current = d.id;
 		peekTimer.current = window.setTimeout(
-			() => anchor.isConnected && setPeek({ id: d.id, anchor }),
+			() => anchor.isConnected && setPeek({ id: d.id, anchor, at: 0 }),
 			peekRef.current ? PEEK_SWITCH : PEEK_DELAY,
 		);
 	};
 	const leavePeek = () => {
 		window.clearTimeout(peekTimer.current);
-		peekTimer.current = window.setTimeout(() => setPeek(null), PEEK_GRACE);
+		peekTimer.current = window.setTimeout(hidePeek, PEEK_GRACE);
 	};
 	/** マウスやフォーカスが名前から離れたら、また出せるようにする */
 	const unblockPeek = (id: string) => {
 		if (peekBlocked.current === id) peekBlocked.current = null;
 	};
-	// Esc で消す（カードを出している間だけ受ける）
+	// Esc で消す（カードを出している間だけ受ける）。ほかの処理が使った Esc と、入力欄（検索・名前の変更）の Esc は除く（その欄の取り消しに使う）
 	useEffect(() => {
 		if (!peek) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape') return;
+			if (e.key !== 'Escape' || e.defaultPrevented) return;
+			if ((e.target as Element | null)?.closest?.('input, select, textarea, [contenteditable]')) return;
 			peekBlocked.current = peek.id;
 			hidePeek();
 		};
@@ -474,10 +529,22 @@ export default function Builder({ base }: { base: string }) {
 		return () => window.removeEventListener('keydown', onKey);
 	}, [peek]);
 	// 一覧やページをスクロールしたら・窓の大きさを変えたら消す（カードの位置が名前からずれるため）。
-	// 出す前に待っている途中でも消す（スクロールで名前がマウスの下を通り過ぎただけでは出さない）
+	// 出す前に待っている途中でも消す（スクロールで名前がマウスの下を通り過ぎただけでは出さない）。
+	// ただし、フォーカスしている名前のカードは消さず、名前が一覧の中に見えている間は、位置を合わせ直す（待っている途中なら、そのまま待つ）
 	useEffect(() => {
 		const onScroll = (e: Event) => {
-			if (!(e.target instanceof Node && document.querySelector('.drill-peek')?.contains(e.target))) hidePeek();
+			if (e.target instanceof Node && document.querySelector('.drill-peek')?.contains(e.target)) return;
+			const f = peekFocus.current;
+			if (f && document.activeElement === f.link && peekWant.current === f.id && rowInView(f.anchor)) {
+				const p = peekRef.current;
+				if (p?.id === f.id) {
+					const next = { ...p, at: p.at + 1 };
+					peekRef.current = next;
+					setPeek(next);
+				}
+				return;
+			}
+			hidePeek();
 		};
 		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 		window.addEventListener('resize', hidePeek);
@@ -822,7 +889,7 @@ export default function Builder({ base }: { base: string }) {
 		<div
 			class={`builder${resizing ? ' resizing' : ''}`}
 			ref={builderRef}
-			style={{ '--cat-w': `${widths.cat}px`, '--prev-w': `${widths.prev}px` }}
+			style={{ '--cat-w': `${shownWidths.cat}px`, '--prev-w': `${shownWidths.prev}px` }}
 		>
 			<section class="catalog">
 				<div
@@ -857,8 +924,11 @@ export default function Builder({ base }: { base: string }) {
 						const tags = [d.people && peopleLabel(d.people), d.rally].filter(Boolean).join('・');
 						return (
 							<li>
-								{/* 「＋」と派生形のボタンにマウスを移したら、カードはすぐ消す（足す邪魔をしない） */}
-								<button type="button" class="add" onClick={() => addDrill(d)} onPointerEnter={hidePeek} title="メニューに足す">
+								{/*
+								  * 「＋」と派生形のボタンは名前と説明の行（.peek-target）の外にあるので、マウスを移すと、少しの猶予のあとでカードが消える（足す邪魔をしない）。
+								  * すぐには消さない（名前からカードへ斜めに動かす途中で、派生形のボタンを横切っただけで消えないように）
+								  */}
+								<button type="button" class="add" onClick={() => addDrill(d)} title="メニューに足す">
 									＋
 								</button>
 								<span class="title">
@@ -878,8 +948,14 @@ export default function Builder({ base }: { base: string }) {
 												href={d.url}
 												target="_blank"
 												rel="noopener"
-												onFocus={(e) => schedulePeek(d, (e.currentTarget as HTMLElement).closest<HTMLElement>('.peek-target')!)}
+												onFocus={(e) => {
+													const link = e.currentTarget as HTMLElement;
+													const anchor = link.closest<HTMLElement>('.peek-target')!;
+													peekFocus.current = { id: d.id, link, anchor };
+													schedulePeek(d, anchor);
+												}}
 												onBlur={() => {
+													if (peekFocus.current?.id === d.id) peekFocus.current = null;
 													// 別のタブへ移っただけ（ページの中でフォーカスが動いていない）なら、戻ったときにまた出さない
 													if (document.hasFocus()) unblockPeek(d.id);
 													hidePeek();
@@ -900,7 +976,7 @@ export default function Builder({ base }: { base: string }) {
 												</>
 											)}
 										</span>
-										{d.description && <span class="drill-desc">{d.description}</span>}
+										{peeks[d.id]?.description && <span class="drill-desc">{peeks[d.id].description}</span>}
 									</span>
 									{/* 派生形があるドリルは、派生形を選んで足せる */}
 									{d.variants.length > 0 && (
@@ -910,7 +986,6 @@ export default function Builder({ base }: { base: string }) {
 													type="button"
 													class="variant-add"
 													onClick={() => addDrill(d, v.key)}
-													onPointerEnter={hidePeek}
 													title={`${v.name}で足す`}
 												>
 													＋{v.name}
@@ -1235,18 +1310,47 @@ export default function Builder({ base }: { base: string }) {
 			</details>
 			{/* 中身のカード。3列の中に置くと、開閉の間の overflow: hidden で切れるので、ここに置いて画面に固定する */}
 			{peeked && peek && (
-				<DrillPeek d={peeked} anchor={peek.anchor} onEnter={() => window.clearTimeout(peekTimer.current)} onLeave={leavePeek} />
+				<DrillPeek
+					d={peeked}
+					info={peeks[peeked.id] ?? NO_PEEK}
+					anchor={peek.anchor}
+					at={peek.at}
+					onEnter={() => window.clearTimeout(peekTimer.current)}
+					onLeave={leavePeek}
+				/>
 			)}
 		</div>
 	);
 }
 
+/** 中身のカードの幅（ふだん）と、一覧の右の場所が狭いときに縮める下限 */
+const PEEK_W = 380;
+const PEEK_MIN_W = 260;
+/** 説明などをまだ読み込んでいない・読めなかったときのカードの中身 */
+const NO_PEEK: CatalogPeek = {};
+
 /**
  * 左の一覧の名前にマウスを乗せた・フォーカスしたときに出す、ドリルの中身のカード。
  * 一覧の列のすぐ右（真ん中の列の上）に、名前の行と同じ高さで出し、画面の下にはみ出すときは上へずらす。一覧の上には重ねない（「＋」や派生形のボタンを隠さないため）。
+ * 一覧の右の場所が狭いときは、カードの幅を縮めて収める。
  * 中身は読むだけ。名前と説明・人数の印は一覧の行にあり、全部はリンク先のドリルのページで読めるので、読み上げでは読ませない（aria-hidden）。
+ * at は一覧がスクロールしたときに増える（位置を計算し直す）。
  */
-function DrillPeek({ d, anchor, onEnter, onLeave }: { d: CatalogDrill; anchor: HTMLElement; onEnter: () => void; onLeave: () => void }) {
+function DrillPeek({
+	d,
+	info,
+	anchor,
+	at,
+	onEnter,
+	onLeave,
+}: {
+	d: CatalogDrill;
+	info: CatalogPeek;
+	anchor: HTMLElement;
+	at: number;
+	onEnter: () => void;
+	onLeave: () => void;
+}) {
 	const ref = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		const el = ref.current;
@@ -1256,38 +1360,40 @@ function DrillPeek({ d, anchor, onEnter, onLeave }: { d: CatalogDrill; anchor: H
 		// サイトのヘッダーの下から、画面の下の端までに収める
 		const topMin = (document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0) + 8;
 		const bottomMax = window.innerHeight - 8;
-		const left = Math.max(8, Math.min(list.right + 12, window.innerWidth - el.offsetWidth - 8));
+		const right = window.innerWidth - 8;
+		el.style.width = `${Math.max(PEEK_MIN_W, Math.min(PEEK_W, right - (list.right + 12)))}px`;
+		el.style.maxHeight = `${bottomMax - topMin}px`;
+		const left = Math.max(8, Math.min(list.right + 12, right - el.offsetWidth));
 		const top = Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight));
 		el.style.left = `${left}px`;
 		el.style.top = `${top}px`;
-		el.style.maxHeight = `${bottomMax - topMin}px`;
 		el.style.visibility = 'visible';
-	}, [d.id, anchor]);
+	}, [d.id, anchor, at, info]);
 	const tags = [d.people && peopleLabel(d.people), d.rally].filter(Boolean).join('・');
 	const variants = d.variants.map((v) => v.name).join('／');
-	const more = (d.stepCount ?? 0) - (d.steps?.length ?? 0);
+	const more = (info.stepCount ?? 0) - (info.steps?.length ?? 0);
 	return (
 		<div class="drill-peek" ref={ref} aria-hidden="true" onPointerEnter={onEnter} onPointerLeave={onLeave}>
-			{/* 図のないドリルは、共有の画像がないので出さない。画像を読み込むまで、同じ形の枠を取っておく */}
-			{d.og ? (
+			{/* 図のないドリルは、共有の画像がないので出さない。画像はカードを出したときに読み込み、読み込むまで同じ形の枠を取っておく */}
+			{info.og ? (
 				<span class="peek-img">
-					<img src={d.og} alt="" width={OG_W} height={OG_H} loading="lazy" decoding="async" />
+					<img src={info.og} alt="" width={OG_W} height={OG_H} decoding="async" />
 				</span>
 			) : (
 				<p class="peek-title">{d.title}</p>
 			)}
-			{d.description && <p class="peek-desc">{d.description}</p>}
-			{d.focus && (
+			{info.description && <p class="peek-desc">{info.description}</p>}
+			{info.focus && (
 				<div class="peek-item">
 					<p class="peek-label">練習の目的</p>
-					<p>{d.focus}</p>
+					<p>{info.focus}</p>
 				</div>
 			)}
-			{d.steps && d.steps.length > 0 && (
+			{info.steps && info.steps.length > 0 && (
 				<div class="peek-item">
 					<p class="peek-label">やり方</p>
 					<ol>
-						{d.steps.map((s) => (
+						{info.steps.map((s) => (
 							<li>{s}</li>
 						))}
 					</ol>
@@ -1297,7 +1403,7 @@ function DrillPeek({ d, anchor, onEnter, onLeave }: { d: CatalogDrill; anchor: H
 			{(tags || variants) && (
 				<p class="peek-tags">
 					{tags && <span>{tags}</span>}
-					{variants && <span>派生形：{variants}</span>}
+					{variants && <span>選べる形：{variants}</span>}
 				</p>
 			)}
 		</div>

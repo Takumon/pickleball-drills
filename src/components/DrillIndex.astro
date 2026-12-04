@@ -207,11 +207,33 @@ type Row = (typeof drills)[number];
 	// localStorage が使えない環境でも切り替えだけは効くよう、読み書きは try で囲む
 	const VIEW_KEY = 'drill-index-view';
 	const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .view-toggle button')];
+	// 切り替えるとカードの高さが変わり、同じスクロール位置のまま別のドリルが見えてしまう。
+	// そこで切り替える前に、画面の一番上に見えているカード（なければ節の見出し）と、その画面の上からの位置を覚えておき、
+	// 切り替えたあと、そのカードが同じ位置に来るようにスクロールし直す。
+	// 「画面の一番上」は、上に残るカテゴリのボタンの並びの下端から下（並びに隠れたカードは見えていないものとして扱う）。
+	// 並びの下端より下から始まるカードのうち一番上のものを選ぶ。どれもなければ（1枚のカードが画面をふさいでいるとき）、並びの下端にかかるものを選ぶ。
+	// ページの一番上にいるとき（スクロールしていない）は何もしない
+	const pickAnchor = () => {
+		if (window.scrollY < 1) return null;
+		const line = nav ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
+		const items = [...document.querySelectorAll<HTMLElement>('.drill-index li.row, .drill-index .cat-head')]
+			.map((el) => ({ el, rect: el.getBoundingClientRect() }))
+			.filter(({ rect }) => rect.height > 0);
+		const below = items.filter(({ rect }) => rect.top >= line - 1 && rect.top < window.innerHeight);
+		// 同じ高さに並ぶカード（横に2列のとき）は、ページの順で先の左のカードを選ぶ
+		const hit = below.length > 0 ? below.reduce((a, b) => (b.rect.top < a.rect.top ? b : a)) : items.find(({ rect }) => rect.top < line && rect.bottom > line);
+		return hit ? { el: hit.el, top: hit.rect.top } : null;
+	};
 	const applyView = (view: string) => {
 		if (!root) return;
+		const anchor = pickAnchor();
 		if (view === 'detail') root.dataset.view = 'detail';
 		else delete root.dataset.view;
 		for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === (view === 'detail' ? 'detail' : 'simple')));
+		if (anchor) {
+			const moved = anchor.el.getBoundingClientRect().top - anchor.top;
+			if (Math.abs(moved) >= 1) window.scrollTo({ top: window.scrollY + moved, behavior: 'instant' });
+		}
 		// カードの高さが変わると節の位置も変わるので、今見ているカテゴリを測り直す
 		current = '';
 		mark();

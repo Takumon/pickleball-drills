@@ -31,7 +31,10 @@ const switchable = drill.diagram && drill.variants.some((v) => v.diagram);
 const resolved = resolveVariants(drill);
 const defaultKey = drill.variants.find((v) => v.default)?.key;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-/** カテゴリの印: メインのカテゴリ、サブカテゴリの順。押すとドリル一覧のそのカテゴリへ飛ぶ */
+/**
+ * カテゴリの印: メインのカテゴリ、サブカテゴリの順。メインのカテゴリだけ、押すとドリル一覧のそのカテゴリへ飛ぶ。
+ * サブカテゴリはリンクにしない（ドリル一覧の各カテゴリにはメインのカテゴリのドリルしか載らず、押しても探しているドリルがないため）
+ */
 const catTags = [drill.category, ...(drill.subCategories ?? [])].map((code, i) => ({
 	code,
 	main: i === 0,
@@ -169,7 +172,17 @@ const serviceOf = (url: string) => {
 	{
 		!compact && (
 			<p class="tags">
-				{catTags.map((c) => <a class="cat-tag" data-main={c.main ? 'yes' : 'no'} href={`${base}/drills/#${c.code}`}>{c.label}</a>)}
+				{catTags.map((c) =>
+					c.main ? (
+						<a class="cat-tag" data-main="yes" href={`${base}/drills/#${c.code}`}>
+							{c.label}
+						</a>
+					) : (
+						<span class="cat-tag" data-main="no">
+							{c.label}
+						</span>
+					),
+				)}
 				{people && <span class="people-tag">{peopleLabel(people)}</span>}
 				{drill.diagram && <span class="rally-tag" data-rally={drill.diagram.rally === false ? 'no' : 'yes'}>{rallyLabel(drill.diagram.rally)}</span>}
 			</p>
@@ -385,7 +398,7 @@ const serviceOf = (url: string) => {
 		color: var(--sl-color-gray-3);
 		text-decoration: none;
 	}
-	.cat-tag:hover {
+	a.cat-tag:hover {
 		text-decoration: underline;
 	}
 	.cat-tag[data-main='yes'] {

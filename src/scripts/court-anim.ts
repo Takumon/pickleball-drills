@@ -1396,9 +1396,9 @@ function setup(root: HTMLElement) {
 				? balls.map((b, k) => {
 						const p = ballStarts[k];
 						const q = ballEnds[k];
-						return { el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver, from: [p.x, p.y] as Vec, to: [q.x, q.y] as Vec };
+						return { el: ballEls[k].b, hitter: b.dataset.hitter, receiver: b.dataset.receiver, letGo: b.dataset.letGo, from: [p.x, p.y] as Vec, to: [q.x, q.y] as Vec };
 					})
-				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined, from: undefined, to: undefined }];
+				: [{ el: ball as SVGGElement, hitter: undefined, receiver: undefined, letGo: undefined, from: undefined, to: undefined }];
 			// ペア = 同じ側（同じコートの半分。上から見た向き data-facing が同じ）にいる人
 			const facingOf = new Map(groups.map((g) => [g.dataset.playerId ?? '', g.dataset.facing]));
 			const involved = new Set(targets.flatMap((tg) => [tg.hitter, tg.receiver]));
@@ -1411,13 +1411,16 @@ function setup(root: HTMLElement) {
 				const trackT0 = trackT;
 				trackT = now;
 				// 見えているボールだけ（ループで消している間、まだ出していない球は数えない）
-				const shown = targets.flatMap((tg) => {
+				const shownAll = targets.flatMap((tg) => {
 					if (tg.el.style.opacity === '0' || /translate\(-10 -10\)/.test(getAttr(tg.el, 'transform') ?? '')) return [];
 					const [x, y] = translateOf(tg.el);
 					return [{ ...tg, x, y }];
 				});
 				for (const g of groups) {
 					const id = g.dataset.playerId ?? '';
+					// 球を見送る人（data-let-go。content.config.ts の letGo）は、その球をパドルで指さない（パドルを体の前に構えたまま通す。
+					// 指すと、取りに行くように見える）。ほかに指す球がなければ、元の構えのまま
+					const shown = shownAll.filter((b) => b.letGo !== id);
 					const set = part(g, '.arm-set');
 					const arm = part(g, '.arm');
 					const paddle = part(g, '.paddle');

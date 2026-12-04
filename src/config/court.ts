@@ -892,6 +892,27 @@ export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', '
  * データには書かない。トランやベースラインが絡むボレー、速めのボレーボレー（block で描く）、パンチ・ブロックなどの強い球は変えない
  */
 export const KITCHEN_VOLLEY_ARC = { types: ['volley', 'volleyTrap'] as ShotType[], extraFt: 0.7 } as const;
+/**
+ * アウトの球の弧（2026-12-04。vly015〜vly017: アウトになる球を見極めて見送る練習）: 速い球（types）を、コートの外
+ * （ベースラインの後ろ・サイドラインの外。outOfCourt）の点に落とす球（miss でない）は、打った高さから上がり続け、
+ * 線の riseTo の所で山（データの peak。書かなければ peak の既定値の肩の少し上）になってから、コートの外へ落ちる
+ * （components/Court.astro の heightFn）。受ける側のキッチンラインやトランでは、まだ上がっている肩の高さの球に見える
+ * （打った人が近くて、肩や胸より上に上がり続ける球はアウトになりやすい）。ドライブの沈む弧で描くと、受ける人の所で腰より低く、
+ * コートに入る球に見えるため。データには書かない（peak を書けば山の高さだけ変わる）
+ */
+export const OUT_BALL = { types: ['drive', 'speedup', 'punch', 'flick', 'roll', 'block', 'doubleBackhand'] as ShotType[], riseTo: 0.75, peak: 'aboveShoulder' as HeightLevel } as const;
+/** コートの外（ベースラインの後ろ・サイドラインの外）の点か */
+export const outOfCourt = ([x, y]: readonly [number, number]): boolean => x < 0 || x > COURT.width || y < 0 || y > COURT.length;
+/**
+ * 球を見送る動き（打球の letGo。2026-12-04。vly015〜vly017・lob009）: 見送る人は、球の通り道（上から見た線）から clearFt より近ければ、
+ * 球から離れる向きへ体をずらして通し、すぐ元の所へ戻る（content.config.ts が経由点 via のある動きを足す）。体をずらした所に着くのは、
+ * 球がいちばん近くを通る瞬間（components/Court.astro が動き出しと動く時間を決める）。通り道から clearFt 以上離れているか、ずらす幅が minFt より小さければ（小さくずらすと、跳ねたように見える）、動かずに見送る。
+ * 球が体の真ん中を通るときは、利き手の側（右利きの手前の人は図の右）へずらす。山が overhead（頭より上）以上の打ち方（ロブ）は
+ * 頭の上を通るので、体をずらさない
+ */
+export const LET_GO = { clearFt: 1.8, minFt: 0.4, overhead: 'overhead' as HeightLevel } as const;
+/** 見送る球（letGo）の線の名前の既定値 */
+export const LET_GO_LABEL = '見送る';
 // トラップしてから打つ打ち方は、元の打ち方と同じ高さ
 for (const [t, b] of Object.entries(TRAP_BASE) as [TrapShot, Exclude<ShotType, 'move' | TrapShot>][]) (shotHeights as Record<string, unknown>)[t] = { ...shotHeights[b], range: undefined };
 /** 次に打つ球がないときの、受ける高さ */

@@ -13,10 +13,12 @@ import {
 	fenceGeometry,
 	heightLevels,
 	LANES,
+	LET_GO,
 	lineMarkerGeometry,
 	markerTargetY,
 	type JudgeCall,
 	roleLabels,
+	shotHeights,
 	shotLabels,
 	spotPoint,
 	coneRowOf,
@@ -146,6 +148,13 @@ const diagram = z.object({
 				 * 止まった図（共有の画像）は、当たった位置のまま描く
 				 */
 				takeCone: z.string().optional(),
+				/**
+				 * この球を見送る人（ID）（2026-12-04。vly015〜vly017・lob009: アウトになる球を見極めて見送る練習）。書いた人は球に触らず、
+				 * 球の通り道に近ければ、球から離れる向きへ体をずらして通し、すぐ元の所へ戻る（動きはコードが足す。config/court.ts の LET_GO）。
+				 * 球は to の所（コートの外ならアウト。config/court.ts の OUT_BALL）に落ちる。行き先が人の球・番号 n のない球には書けない。
+				 * 線の名前は、書かなければ「見送る」
+				 */
+				letGo: z.string().optional(),
 			}),
 		)
 		.default([]),
@@ -505,6 +514,63 @@ const diagram = z.object({
 			for (const p of players) [p.x, p.y] = start.get(p.id)!;
 		}
 		shots.push(...run.added);
+	}
+	// 球を見送る人（letGo。config/court.ts の LET_GO）: 球の通り道に近ければ、球から離れる向きへ体をずらして通し、同じ手のうちに元の所へ戻る
+	// （経由点 via のある動きを足す。動き出しと動く時間は components/Court.astro が、球がいちばん近くを通る瞬間に合わせて決める）。
+	// 位置は、手の始まりの位置（前の手までの動きを当てはめた所）で見る
+	{
+		const pointOf = (ref: string | [number, number]): [number, number] | undefined =>
+			typeof ref === 'string' ? (ids.has(ref) ? undefined : resolve(ref) as [number, number]) : ref;
+		const steps = [...new Set(shots.map((s) => s.n ?? 0))].sort((a, b) => a - b);
+		const pos = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
+		const added: typeof shots = [];
+		for (const n of steps) {
+			const g = shots.filter((s) => (s.n ?? 0) === n);
+			for (const s of g) {
+				if (s.letGo === undefined) continue;
+				const where = `${String(s.from)} → ${String(s.to)}`;
+				if (!ids.has(s.letGo)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）"${s.letGo}" は人の ID ではない: ${where}` });
+					continue;
+				}
+				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || s.miss || s.letGo === s.from) {
+					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）は、番号 n のある打球で、行き先が人でない球（コートに落とす球）に、打った人とは別の人を書く: ${where}` });
+					continue;
+				}
+				if (g.some((t) => t.type === 'move' && t.from === s.letGo)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: 見送る人 ${s.letGo} の動きはコードが足すので、同じ手に ${s.letGo} の move を書かない: ${where}` });
+					continue;
+				}
+				// 頭より上を通る球（山が頭より上の打ち方。ロブ）は、体をずらさずに見送る
+				if (heightLevels[s.peak ?? shotHeights[s.type].peak].ft >= heightLevels[LET_GO.overhead].ft) continue;
+				const a = typeof s.from === 'string' ? pos.get(s.from) : s.from;
+				const b = pointOf(s.to);
+				const me = pos.get(s.letGo)!;
+				if (!a || !b) continue;
+				const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+				const len2 = dx * dx + dy * dy || 1;
+				const t = Math.min(1, Math.max(0, ((me[0] - a[0]) * dx + (me[1] - a[1]) * dy) / len2));
+				const near: [number, number] = [a[0] + dx * t, a[1] + dy * t];
+				const dist = Math.hypot(me[0] - near[0], me[1] - near[1]);
+				if (LET_GO.clearFt - dist < LET_GO.minFt) continue;
+				// 球から離れる向き。体の真ん中を通るときは利き手の側（右利きなら、手前の人は図の右、奥の人は図の左）
+				const lefty = d.players.find((p) => p.id === s.letGo)?.lefty;
+				const right = (me[1] > COURT.net ? 1 : -1) * (lefty ? -1 : 1);
+				const len = Math.sqrt(len2);
+				let side: [number, number] = [-dy / len, dx / len];
+				if (dist > 0.05) side = [(me[0] - near[0]) / dist, (me[1] - near[1]) / dist];
+				else if (Math.sign(side[0]) === -right) side = [-side[0], -side[1]];
+				const k = LET_GO.clearFt - dist;
+				const via: [number, number] = [Math.round((me[0] + side[0] * k) * 1000) / 1000, Math.round((me[1] + side[1] * k) * 1000) / 1000];
+				added.push({ from: s.letGo, to: me, via, type: 'move', n, feed: false, afterBounce: false, fall: false, letGoAt: t } as AddedShot & { letGoAt: number });
+			}
+			for (const s of g) {
+				if (s.type !== 'move' || typeof s.from !== 'string') continue;
+				const to = pointOf(s.to);
+				if (to) pos.set(s.from, to);
+			}
+		}
+		shots.push(...added);
 	}
 	// 素手の人（paddle: none）と手で投げる球（toss）: 手で投げる球は素手の人だけが投げ、素手の人は手で投げる球だけを投げる
 	// （パドルを持たないので、パドルで打つ打ち方は描けない。パドルを持った人の手投げの球出しは、dnk009 のように打ち方と fall で書く）

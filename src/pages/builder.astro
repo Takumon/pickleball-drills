@@ -433,6 +433,112 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			animation: none;
 		}
 	}
+	/* 保存する名前の入力欄（「保存」を押したときだけ、ボタンの並びのすぐ下に出す） */
+	.builder .save-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.builder .save-form label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1 1 16em;
+		min-width: 0;
+	}
+	.builder .save-form input {
+		flex: 1;
+		min-width: 0;
+	}
+	/* 保存したメニューの一覧。「メニューのURLを読み込む」と同じく、灰色の文字で控えめに出す（名前だけは読みやすい色） */
+	.builder .saved {
+		margin-top: 24px;
+		color: var(--muted);
+	}
+	.builder .saved h2 {
+		font-size: 1rem;
+		font-weight: 400;
+		color: var(--muted);
+		margin: 0 0 4px;
+	}
+	.builder .saved-note,
+	.builder .saved-empty {
+		font-size: 0.85rem;
+		margin: 0 0 8px;
+	}
+	.builder .saved-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border-top: 1px solid var(--line);
+	}
+	.builder .saved-item {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		padding: 6px 4px;
+		border-bottom: 1px solid var(--line);
+	}
+	.builder .saved-name {
+		flex: 1 1 10em;
+		min-width: 0;
+		color: var(--fg);
+		overflow-wrap: anywhere;
+	}
+	.builder .saved-name .tag {
+		font-size: 0.75rem;
+		color: var(--muted);
+		border: 1px solid var(--line);
+		border-radius: 4px;
+		padding: 0 6px;
+		white-space: nowrap;
+	}
+	.builder .saved-meta {
+		display: flex;
+		gap: 10px;
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+	.builder .saved-actions,
+	.builder .saved-rename {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-left: auto;
+	}
+	.builder .saved-rename {
+		flex: 1 1 100%;
+	}
+	.builder .saved-rename input {
+		flex: 1 1 12em;
+		min-width: 0;
+		color: var(--fg);
+	}
+	.builder .saved-actions button,
+	.builder .saved-rename button {
+		padding: 2px 8px;
+		font-size: 0.85rem;
+	}
+	.builder .saved-actions .danger {
+		border-color: var(--danger);
+		color: var(--danger);
+	}
+	.builder .saved-item.pop {
+		animation: builder-row-pop 0.5s ease-out both;
+	}
+	.builder .saved-item.leaving {
+		pointer-events: none;
+		animation: builder-leave 0.2s ease-in both;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.builder .saved-item.pop,
+		.builder .saved-item.leaving {
+			animation: none;
+		}
+	}
 	.builder .import {
 		margin-top: 20px;
 		color: var(--muted);

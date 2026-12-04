@@ -1,7 +1,9 @@
 /**
  * 練習メニューのビルダー（PC向け）。左でドリルを探して足し、真ん中でメニューを組む。
  * 横幅が広い画面では、右にメニュー表示のページをスマホの幅で並べ、組んでいる内容を少し遅れて映す（プレビュー）。
- * 保存の機能は持たず、URL（メニュー表示のページ）が保存の代わり。作業中の内容だけはブラウザに残す。
+ * 作業中の内容はいつもブラウザに残す（STORAGE_KEY）。組んだメニューは、名前を付けてブラウザに保存しておける
+ * （「保存」と「保存したメニュー」の一覧。src/lib/saved-menus.ts）。どちらもこの端末のこのブラウザの中だけで、
+ * ほかの人に渡すときは URL（メニュー表示のページ）を使う。
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -18,6 +20,15 @@ import {
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
 import { peopleFilterOptions, fitsPeople } from '../../lib/drill-people';
+import {
+	SAVED_KEY,
+	fmtSavedDate,
+	newSavedId,
+	readSaved,
+	sortSaved,
+	writeSaved,
+	type SavedMenu,
+} from '../../lib/saved-menus';
 
 type Row = MenuItem & { uid: number };
 interface State {
@@ -40,6 +51,8 @@ const loadWidths = (): Widths => {
 	}
 	return { cat: COL.cat.def, prev: COL.prev.def };
 };
+/** 保存するときに名前を空にしたとき・テーマがないときの名前 */
+const UNTITLED = '無題のメニュー';
 /** 行と知らせが消えるのにかける時間（builder.astro の .row.leaving・.notice.leaving の 0.2s と合わせる。図の表示の消え方と同じ） */
 const LEAVE_MS = 200;
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -258,7 +271,82 @@ export default function Builder({ base }: { base: string }) {
 		if (!m) return flash('メニューのURLとして読めませんでした');
 		setState(fromMenu(m));
 		setImportText('');
+		setOpenedId(null);
 		flash('読み込みました');
+	};
+
+	// 名前を付けて保存したメニュー（src/lib/saved-menus.ts）。undefined はブラウザに読み書きできない環境
+	const [savedList, setSavedList] = useState<SavedMenu[] | undefined>(readSaved);
+	/** いま開いている保存（一覧のその行に印を付ける。直しても自動では上書きしない） */
+	const [openedId, setOpenedId] = useState<string | null>(null);
+	/** 保存する名前の入力欄（null のときは閉じている） */
+	const [saveName, setSaveName] = useState<string | null>(null);
+	const saveInputRef = useRef<HTMLInputElement>(null);
+	/** 保存・上書きしたばかりで弾ませる行と、消している途中の行 */
+	const [savedPop, setSavedPop] = useState<string | null>(null);
+	const [savedLeaving, setSavedLeaving] = useState<string | null>(null);
+	useEffect(() => {
+		// 別のタブで保存・上書き・消したときも、一覧を合わせる
+		const onStorage = (e: StorageEvent) => {
+			if (e.key === SAVED_KEY || e.key === null) setSavedList(readSaved());
+		};
+		window.addEventListener('storage', onStorage);
+		return () => window.removeEventListener('storage', onStorage);
+	}, []);
+	useEffect(() => {
+		if (saveName === null) return;
+		saveInputRef.current?.focus();
+		saveInputRef.current?.select();
+	}, [saveName === null]);
+	/** 一覧を変えて書く。書けなかったら知らせて、一覧は変えない */
+	const changeSaved = (fn: (list: SavedMenu[]) => SavedMenu[]): boolean => {
+		const next = sortSaved(fn(readSaved() ?? savedList ?? []));
+		if (!writeSaved(next)) {
+			flash('保存できませんでした（このブラウザでは残せないようです）');
+			return false;
+		}
+		setSavedList(next);
+		return true;
+	};
+	const saveNew = () => {
+		if (saveName === null) return;
+		const item: SavedMenu = { id: newSavedId(), name: saveName.trim() || UNTITLED, query: query$, savedAt: Date.now() };
+		if (!changeSaved((list) => [item, ...list])) return;
+		setSaveName(null);
+		setOpenedId(item.id);
+		setSavedPop(item.id);
+		flash('保存しました');
+	};
+	const openSaved = (s: SavedMenu) => {
+		const m = parseMenu(s.query);
+		if (!m) return flash('このメニューは読めませんでした');
+		setState(fromMenu(m));
+		setOpenedId(s.id);
+		flash(`「${s.name}」を開きました`);
+	};
+	const overwriteSaved = (s: SavedMenu) => {
+		if (!changeSaved((list) => list.map((x) => (x.id === s.id ? { ...x, query: query$, savedAt: Date.now() } : x)))) return;
+		setOpenedId(s.id);
+		setSavedPop(s.id);
+		flash('上書きしました');
+	};
+	const renameSaved = (s: SavedMenu, name: string) => {
+		const n = name.trim();
+		if (!n || n === s.name) return true;
+		if (!changeSaved((list) => list.map((x) => (x.id === s.id ? { ...x, name: n } : x)))) return false;
+		flash('名前を変えました');
+		return true;
+	};
+	const deleteSaved = (s: SavedMenu) => {
+		const drop = () => {
+			setSavedLeaving(null);
+			if (!changeSaved((list) => list.filter((x) => x.id !== s.id))) return;
+			if (openedId === s.id) setOpenedId(null);
+			flash('消しました');
+		};
+		if (reduceMotion()) return drop();
+		setSavedLeaving(s.id);
+		window.setTimeout(drop, LEAVE_MS);
 	};
 
 	const filtered = catalog.filter(
@@ -510,6 +598,15 @@ export default function Builder({ base }: { base: string }) {
 					</a>
 					<button
 						type="button"
+						// メニューが空のとき、ブラウザに読み書きできない環境（一覧の上に理由を出す）では押せない
+						disabled={state.rows.length === 0 || savedList === undefined}
+						aria-expanded={saveName !== null}
+						onClick={() => setSaveName((n) => (n === null ? state.theme.trim() || UNTITLED : null))}
+					>
+						保存
+					</button>
+					<button
+						type="button"
 						class={confirmClear ? 'danger' : ''}
 						onClick={() => {
 							if (!confirmClear) {
@@ -522,6 +619,7 @@ export default function Builder({ base }: { base: string }) {
 								state.rows.map((r) => r.uid),
 								() => {
 									setState({ theme: '', rows: [] });
+									setOpenedId(null);
 									flash('消しました');
 								},
 							);
@@ -535,6 +633,45 @@ export default function Builder({ base }: { base: string }) {
 						</span>
 					)}
 				</div>
+
+				{saveName !== null && (
+					<form
+						class="save-form"
+						onSubmit={(e) => {
+							e.preventDefault();
+							saveNew();
+						}}
+					>
+						<label>
+							名前
+							<input
+								ref={saveInputRef}
+								type="text"
+								value={saveName}
+								onInput={(e) => setSaveName((e.target as HTMLInputElement).value)}
+								onKeyDown={(e) => e.key === 'Escape' && setSaveName(null)}
+							/>
+						</label>
+						<button type="submit">保存する</button>
+						<button type="button" onClick={() => setSaveName(null)}>
+							やめる
+						</button>
+					</form>
+				)}
+
+				<SavedMenus
+					list={savedList}
+					openedId={openedId}
+					currentQuery={query$}
+					canOverwrite={state.rows.length > 0}
+					pop={savedPop}
+					onPopEnd={() => setSavedPop(null)}
+					leaving={savedLeaving}
+					onOpen={openSaved}
+					onOverwrite={overwriteSaved}
+					onRename={renameSaved}
+					onDelete={deleteSaved}
+				/>
 
 				<details class="import">
 					<summary>メニューのURLを読み込む</summary>
@@ -564,6 +701,151 @@ export default function Builder({ base }: { base: string }) {
 				<iframe ref={previewRef} src={previewUrl} title="メニューのプレビュー" onLoad={restorePreviewScroll} />
 			</section>
 		</div>
+	);
+}
+
+/** 「保存したメニュー」の一覧。1行ごとに、開く・上書き・名前を変える・消す。上書きと消すは「全部消す」と同じく2回押す */
+function SavedMenus({
+	list,
+	openedId,
+	currentQuery,
+	canOverwrite,
+	pop,
+	onPopEnd,
+	leaving,
+	onOpen,
+	onOverwrite,
+	onRename,
+	onDelete,
+}: {
+	list: SavedMenu[] | undefined;
+	openedId: string | null;
+	currentQuery: string;
+	canOverwrite: boolean;
+	pop: string | null;
+	onPopEnd: () => void;
+	leaving: string | null;
+	onOpen: (s: SavedMenu) => void;
+	onOverwrite: (s: SavedMenu) => void;
+	onRename: (s: SavedMenu, name: string) => boolean;
+	onDelete: (s: SavedMenu) => void;
+}) {
+	/** もう一度押すと実行する操作（3秒で元に戻る） */
+	const [confirm, setConfirm] = useState<{ id: string; what: 'overwrite' | 'delete' } | null>(null);
+	const confirmTimer = useRef(0);
+	const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+	const renameRef = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		renameRef.current?.focus();
+		renameRef.current?.select();
+	}, [renaming?.id]);
+	const twice = (s: SavedMenu, what: 'overwrite' | 'delete', run: (s: SavedMenu) => void) => {
+		window.clearTimeout(confirmTimer.current);
+		if (confirm?.id !== s.id || confirm.what !== what) {
+			setConfirm({ id: s.id, what });
+			confirmTimer.current = window.setTimeout(() => setConfirm(null), 3000);
+			return;
+		}
+		setConfirm(null);
+		run(s);
+	};
+	const finishRename = (s: SavedMenu) => {
+		if (renaming && onRename(s, renaming.text)) setRenaming(null);
+	};
+
+	return (
+		<section class="saved">
+			<h2>保存したメニュー</h2>
+			{list === undefined ? (
+				<p class="saved-note">このブラウザではメニューを保存できません（サイトのデータを残さない設定になっているようです）。</p>
+			) : (
+				<p class="saved-note">
+					保存したメニューはこの端末のこのブラウザにだけ残ります。別の端末とは共有されず、ブラウザのデータを消すとなくなります。
+				</p>
+			)}
+			{list && list.length === 0 && <p class="saved-empty">まだありません。「保存」を押すと、今のメニューに名前を付けて残せます。</p>}
+			{list && list.length > 0 && (
+				<ul class="saved-list">
+					{list.map((s) => {
+						const m = parseMenu(s.query);
+						const opened = openedId === s.id;
+						const isConfirm = (what: 'overwrite' | 'delete') => confirm?.id === s.id && confirm.what === what;
+						return (
+							<li
+								key={s.id}
+								class={`saved-item${opened ? ' opened' : ''}${pop === s.id ? ' pop' : ''}${leaving === s.id ? ' leaving' : ''}`}
+								onAnimationEnd={(e) => {
+									if (e.target === e.currentTarget && pop === s.id) onPopEnd();
+								}}
+							>
+								{renaming?.id === s.id ? (
+									<form
+										class="saved-rename"
+										onSubmit={(e) => {
+											e.preventDefault();
+											finishRename(s);
+										}}
+									>
+										<input
+											ref={renameRef}
+											type="text"
+											value={renaming.text}
+											aria-label="新しい名前"
+											onInput={(e) => setRenaming({ id: s.id, text: (e.target as HTMLInputElement).value })}
+											onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+										/>
+										<button type="submit">決める</button>
+										<button type="button" onClick={() => setRenaming(null)}>
+											やめる
+										</button>
+									</form>
+								) : (
+									<>
+										<span class="saved-name">
+											{s.name}
+											{opened && (
+												<>
+													{' '}
+													<span class="tag">{currentQuery === s.query ? '開いています' : '開いています・未保存の変更あり'}</span>
+												</>
+											)}
+										</span>
+										<span class="saved-meta">
+											<span>{m ? fmtMin(totalMinutes(m)) : ''}</span>
+											<span>{fmtSavedDate(s.savedAt)}</span>
+										</span>
+										<span class="saved-actions">
+											<button type="button" onClick={() => onOpen(s)}>
+												開く
+											</button>
+											<button
+												type="button"
+												class={isConfirm('overwrite') ? 'danger' : ''}
+												disabled={!canOverwrite}
+												title="今組んでいるメニューで置き換える"
+												onClick={() => twice(s, 'overwrite', onOverwrite)}
+											>
+												{isConfirm('overwrite') ? 'もう一度押すと上書き' : '上書き'}
+											</button>
+											<button type="button" onClick={() => setRenaming({ id: s.id, text: s.name })}>
+												名前を変える
+											</button>
+											<button
+												type="button"
+												class={isConfirm('delete') ? 'danger' : ''}
+												onClick={() => twice(s, 'delete', onDelete)}
+											>
+												{isConfirm('delete') ? 'もう一度押すと消す' : '消す'}
+											</button>
+										</span>
+									</>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</section>
 	);
 }
 

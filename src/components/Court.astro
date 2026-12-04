@@ -34,6 +34,7 @@ import {
 	SPLIT_BACK_SHOTS,
 	nearKitchen,
 	OUT_BALL,
+	BOUNCE_UP,
 	outOfCourt,
 	LET_GO_LABEL,
 	LET_GO,
@@ -464,6 +465,28 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 		return (u: number) => (u <= tp ? p - (p - ha) * (1 - u / tp) ** 2 : p - (p - hb) * ((u - tp) / (1 - tp)) ** 2);
 	};
 	const b = bounces[0]?.at;
+	/**
+	 * 弾んだあとの高さ（config/court.ts の BOUNCE_UP。書き手の注文から決めた 2026-12-05。drv005: 高く浮いた球が弾んで、落ちてくるところを打つ）。
+	 * ふつうは、弾んでから受ける高さまで上がる所で受ける。弾んだ球は1つ目の山の keep 倍の高さまで上がり、上がりきるまでに、
+	 * 1つ目の山から弾む所までの √keep 倍の道のりを進む（横の速さは変わらないとみなす）。受ける人がそれより遠く、
+	 * 弾んだ山が受ける高さより fallMinFt 以上高いときは、弾んで上がった球が落ちてくる途中を受ける（山の高さは keep 倍のまま、受ける高さで終わる）。
+	 * first は1つ目の弧（0〜1）、end は弾む所（線の割合）
+	 */
+	const afterBounce = (first: (u: number) => number, end: number) => {
+		const plain = hop(0, recv, recv);
+		if (len === undefined) return plain;
+		let top = -Infinity;
+		let tp = 0;
+		for (let k = 0; k <= 100; k++) {
+			const h = first(k / 100);
+			if (h > top) [top, tp] = [h, k / 100];
+		}
+		const hb = BOUNCE_UP.keep * top;
+		const rise = Math.sqrt(BOUNCE_UP.keep) * (1 - tp) * end * len;
+		if ((1 - end) * len <= rise || hb < recv + BOUNCE_UP.fallMinFt) return plain;
+		const r = Math.sqrt(1 - recv / hb);
+		return (u: number) => hb * (1 - (u * (1 + r) - 1) ** 2);
+	};
 	// アウトの球（config/court.ts の OUT_BALL）: 速い球やロブをコートの外に落とす球は、打った高さから上がり続け、線の riseTo の所で山になってから、
 	// コートの外へ落ちる（受ける側では、まだ上がっている球に見える）。トラップしてから打つ球は元の打ち方で見る（baseShot）。
 	// ネットの所で白帯より NET_CLEAR_FT 上を通らなければ、山を上げる（hop・フリックと同じ）
@@ -507,7 +530,7 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 			return hA + (hEnd - hA) * ((t - ta) / (end - ta)) ** 2.4;
 		};
 		if (end < 1) {
-			const after = hop(0, recv, recv);
+			const after = afterBounce((u) => dip(u * end), end);
 			return (t) => (t <= end ? dip(t) : after((t - end) / (1 - end)));
 		}
 		return dip;
@@ -519,7 +542,7 @@ function heightFn(s: Shot, bounces: { at: number }[], netAt?: number, hitterY?: 
 	} else if (b !== undefined && b < 0.999) {
 		// 途中で弾む: 着地まで1つ目の山、弾んでから受ける高さまで上がる
 		const first = arc(h0, 0, peak, netAt !== undefined && netAt < b ? netAt / b : undefined);
-		const second = hop(0, recv, recv);
+		const second = afterBounce(first, b);
 		height = (t) => (t <= b ? first(t / b) : second((t - b) / (1 - b)));
 	} else {
 		height = arc(h0, b !== undefined ? 0 : recv, peak, netAt);
@@ -1048,13 +1071,16 @@ const panels = groups.map((g, gi) => {
 		span: m && m.span < 0.999 ? m.span : undefined,
 		missAt: m?.end,
 		// 相手の打球を見て動く人は、反応する時間だけ遅れて動き出す（自分で打ちながら動くときは遅れない）
+		// 回り続ける人（flow）は、球を見て動き出すのではなく、手をまたいで動き続けるので、遅れを付けない（court-anim.ts の flowPeriod）
 		delay:
-			s.type === 'move' && g.shots.some((o) => o.type !== 'move' && o.from !== s.from) ? reactionMs : undefined,
+			s.type === 'move' && !s.flow && g.shots.some((o) => o.type !== 'move' && o.from !== s.from) ? reactionMs : undefined,
 		// ロブに下がって、弾んでから打つ人は、後ろを向いて走り、弾んだら前足を踏み込んで前を向き直る（横から見た図。書き手と決めた）。
 		// 弾む前に打つ（スマッシュ・ボレー）ときは、ボールのほうを向いたまま下がる
-		run: s.type === 'move' && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
+		run: s.type === 'move' && !s.flow && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
 		// ワンバウンドさせるために下がる人は、反応の遅れのあと、自分の速さですばやく1歩引いて待つ（quickStep）
-		quick: quickStep(s),
+		quick: !s.flow && quickStep(s),
+		// 回り続ける人の動き（flow）: 手の長さ全体（手と手の間も含む）にならして、同じ速さで動き続ける（court-anim.ts の flowPeriod）
+		flow: s.type === 'move' && !!s.flow,
 		// 判定役のサイン（content.config.ts の call）と、文字を出す所（callOf）
 		call: s.call,
 		callAt: s.call ? callOf(s, line.d) : undefined,
@@ -1070,7 +1096,7 @@ const panels = groups.map((g, gi) => {
 	{
 		const ballMs = Math.max(0, ...lines.filter((l) => l.type !== 'move').map((l) => l.ms));
 		for (const l of lines)
-			if (l.type === 'move' && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
+			if (l.type === 'move' && !l.flow && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
 		// 速い球（SHOT_PACE が fast）の手で、球を打ちも受けもしない人の動き（球を見て寄るだけの動き。コードが足す FAST_COVER の寄りなど）は、
 		// 球が飛ぶ時間を引き伸ばさない（書き手の指摘 2026-12-01。gam008: スピードアップが遅い）。court-anim.ts はその手の球と人の動きの
 		// いちばん長い時間（data-ms + data-delay）に合わせて球を飛ばす。反応の遅れ（reactionMs 510ms）と動く時間の下限（ANIM_MS_MIN 400ms）を
@@ -1093,7 +1119,8 @@ const panels = groups.map((g, gi) => {
 		// 球はその長さで、打った瞬間が速く少しずつ減速して進む（eb = sin(t·π/2)）ので、線の割合 at を通る時刻は 手の長さ·(2/π)·asin(at)。
 		// 片道が LET_GO.halfMinMs より短くなるときは（跳んで見える）、動かない（線と動きを消す）
 		const isLetGo = (k: number) => (g.shots[k] as { letGoAt?: number }).letGoAt !== undefined;
-		const stepMs = Math.max(0, ...lines.filter((l, k) => !isLetGo(k)).map((l) => l.ms + (l.delay ?? 0)));
+		// 回り続ける人の動き（flow）は、手の長さに入れない（court-anim.ts も入れない。手の長さ全体にならして動く）
+		const stepMs = Math.max(0, ...lines.filter((l, k) => !isLetGo(k) && !l.flow).map((l) => l.ms + (l.delay ?? 0)));
 		const drop = new Set<number>();
 		lines.forEach((l, k) => {
 			if (l.type !== 'move' || !isLetGo(k)) return;

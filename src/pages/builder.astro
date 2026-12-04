@@ -252,7 +252,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		align-items: center;
 		gap: 6px;
 	}
-	/* このメニューの操作（名前を変更・複製・消す）は、合計の右に寄せる */
+	/* このメニューの操作（複製・消す）は合計の右に寄せる */
 	.builder .menu-tools {
 		margin-left: auto;
 		display: flex;
@@ -437,7 +437,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	 * 保存したメニューの一覧（Builder.tsx）。題「練習メニューを作る」の下に、1行1件で並べる。
 	 * 名前は押すと見る中身が変わる選択なので、アクセントの色にする（docs/principles.md）。開いているメニューはアクセントの縁で囲んだカードにし、
 	 * 名前のすぐ下に3列を開く。「＋ 新しいメニューを作る」は押してほしいものなので、アクセントの色にする。
-	 * 「リンクをコピー」や、メニューの操作（名前を変更・複製・消す）は見る中身を変えないので、小さな灰色の文字にする。
+	 * 「リンクをコピー」や、メニューの操作（複製・消す）は見る中身を変えないので、小さな灰色の文字にする。
+	 * 「名前を変更」は開いているメニューの名前のすぐ右に、鉛筆の印と枠の付いた灰色のボタンで置く（小さな灰色の文字では見つけにくかったため）。
 	 */
 	.builder-app .menus-head {
 		display: flex;
@@ -575,10 +576,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.builder-app .menu-entry.open .entry-meta {
 		color: var(--fg);
 	}
-	.builder-app .entry-head .notice {
+	/* 開いているメニューでは、名前のボタンを名前の幅だけにして、すぐ右に「名前を変更」を置く */
+	.builder-app .menu-entry.open .entry-toggle {
+		flex: 0 1 auto;
+	}
+	.builder-app .rename-button {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 3px 10px;
+		font-size: 0.85rem;
 		white-space: nowrap;
 	}
-	/* 小さな灰色の文字のボタン（リンクをコピー、名前を変更・複製・消す、やめる） */
+	.builder-app .rename-button:hover {
+		border-color: var(--muted);
+		background: var(--bg);
+	}
+	/* 知らせと「リンクをコピー」は行の右端に寄せる */
+	.builder-app .entry-head .notice {
+		margin-left: auto;
+		white-space: nowrap;
+	}
+	/* 小さな灰色の文字のボタン（リンクをコピー、複製・消す、やめる） */
 	.builder-app .sub {
 		background: none;
 		border-color: transparent;
@@ -593,6 +613,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	}
 	.builder-app .entry-copy {
 		flex: none;
+		margin-left: auto;
+	}
+	.builder-app .entry-head .notice + .entry-copy {
+		margin-left: 0;
 	}
 	/* 決める・作る（押してほしいので塗る） */
 	.builder-app .ok {

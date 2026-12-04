@@ -795,11 +795,8 @@ export default function Builder({ base }: { base: string }) {
 							</span>
 						)}
 					</p>
-					{/* このメニューの操作。見る中身は変えないので、小さな灰色の文字にする */}
+					{/* このメニューの操作。見る中身は変えないので、小さな灰色の文字にする（「名前を変更」は一覧の名前のすぐ右に置く） */}
 					<span class="menu-tools">
-						<button type="button" class="sub" onClick={() => setRenaming(opened?.name ?? '')}>
-							名前を変更
-						</button>
 						<button type="button" class="sub" onClick={duplicateMenu}>
 							複製
 						</button>
@@ -967,23 +964,42 @@ export default function Builder({ base }: { base: string }) {
 											</button>
 										</form>
 									) : (
-										<button
-											type="button"
-											class="entry-toggle"
-											data-entry={s.id}
-											aria-expanded={isOpen}
-											// 閉じているときは3列がないので、指す先を書かない
-											aria-controls={isOpen ? `menu-panel-${s.id}` : undefined}
-											title={isOpen ? '押すと閉じる' : '押すと開く'}
-											onClick={() => toggle(s.id)}
-										>
-											{/* 開閉の矢印（builder.astro の .entry-caret で線で描く） */}
-											<span class="entry-caret" aria-hidden="true" />
-											<span class="entry-name">{s.name}</span>
-											{/* 読み上げで名前と「10分・1本」が続かないように、見えない区切りを入れる */}
-											<span class="sr-only">、</span>
-											<span class="entry-meta">{meta}</span>
-										</button>
+										<>
+											<button
+												type="button"
+												class="entry-toggle"
+												data-entry={s.id}
+												aria-expanded={isOpen}
+												// 閉じているときは3列がないので、指す先を書かない
+												aria-controls={isOpen ? `menu-panel-${s.id}` : undefined}
+												title={isOpen ? '押すと閉じる' : '押すと開く'}
+												onClick={() => toggle(s.id)}
+											>
+												{/* 開閉の矢印（builder.astro の .entry-caret で線で描く） */}
+												<span class="entry-caret" aria-hidden="true" />
+												<span class="entry-name">{s.name}</span>
+												{/* 読み上げで名前と「10分・1本」が続かないように、見えない区切りを入れる */}
+												<span class="sr-only">、</span>
+												<span class="entry-meta">{meta}</span>
+											</button>
+											{/* 開いているメニューだけ、名前のすぐ右に置く。開閉のボタンとは別にし、押しても開閉しない */}
+											{isOpen && (
+												<button type="button" class="rename-button" onClick={() => setRenaming(s.name)}>
+													{/* 鉛筆の印（線で描く。ドリル一覧の切り替えのアイコンと同じ太さ） */}
+													<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+														<path
+															d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="1.5"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+													名前を変更
+												</button>
+											)}
+										</>
 									)}
 									{noticeAt(s.id)}
 									<button

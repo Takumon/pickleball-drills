@@ -1,0 +1,73 @@
+---
+/**
+ * Starlight の ThemeSelect を差し替え、テーマの選び方を「ダーク」「ライト」の2つにする（「自動」はなくす）。
+ * 端末の設定を見ずにダークで表示するため（書き手が決めた 2026-12-04。くわしくは src/scripts/theme.ts）。
+ * 見た目は元のまま（Starlight の Select と月・太陽のアイコン）。ヘッダーと、スマホのメニューの下に出る。
+ */
+import Select from '@astrojs/starlight/components/Select.astro';
+import { Icon } from '@astrojs/starlight/components';
+---
+
+<starlight-theme-select>
+	<Select
+		label={Astro.locals.t('themeSelect.accessibleLabel')}
+		options={[
+			{ label: Astro.locals.t('themeSelect.dark'), selected: true, value: 'dark' },
+			{ label: Astro.locals.t('themeSelect.light'), selected: false, value: 'light' },
+		]}
+		width="6.25em"
+	>
+		<Fragment slot="icon">
+			<Icon name="moon" class="sl-theme-icon-dark" />
+			<Icon name="sun" class="sl-theme-icon-light" />
+		</Fragment>
+	</Select>
+</starlight-theme-select>
+
+{/* 描いた直後に、選ぶ欄の表示を今のテーマ（ThemeProvider が決めた data-theme）に合わせる。元と同じく、ずれて見えないように inline にする */}
+<script is:inline>
+	document.querySelectorAll('starlight-theme-select select').forEach((s) => {
+		s.value = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+	});
+</script>
+
+<style>
+	@layer starlight.components {
+		starlight-theme-select:has([value='dark']:not(:checked)) :global(.sl-theme-icon-dark),
+		starlight-theme-select:has([value='light']:not(:checked)) :global(.sl-theme-icon-light) {
+			display: none;
+		}
+	}
+</style>
+
+<script>
+	import { THEME_KEY } from '../scripts/theme';
+
+	type Theme = 'dark' | 'light';
+
+	/** 'light' のときだけライト。ほかの値（前の 'auto' や空など）はダーク */
+	const parseTheme = (theme: unknown): Theme => (theme === 'light' ? 'light' : 'dark');
+
+	/** 選ぶ欄（ヘッダーとスマホのメニューの2つ）・html の data-theme・残した値をそろえる */
+	function onThemeChange(theme: Theme): void {
+		document.querySelectorAll<HTMLSelectElement>('starlight-theme-select select').forEach((select) => {
+			select.value = theme;
+		});
+		document.documentElement.dataset.theme = theme;
+		try {
+			localStorage.setItem(THEME_KEY, theme);
+		} catch {}
+	}
+
+	class ThemeSelect extends HTMLElement {
+		constructor() {
+			super();
+			// 開いたときは残した値を書き換えない（前の 'auto' はダークとして読むだけ）。欄の表示だけ合わせる
+			const select = this.querySelector('select');
+			if (!select) return;
+			select.value = parseTheme(document.documentElement.dataset.theme);
+			select.addEventListener('change', () => onThemeChange(parseTheme(select.value)));
+		}
+	}
+	customElements.define('starlight-theme-select', ThemeSelect);
+</script>

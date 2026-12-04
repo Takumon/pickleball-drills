@@ -123,6 +123,9 @@ export default defineConfig({
 				// 幅 50rem 以上で、左のサイドバーを閉じる・開くボタンを足す（Sidebar）。閉じておくかは描く前に head で決める（Head。書き手の希望 2026-12-02）
 				Sidebar: './src/components/Sidebar.astro',
 				Head: './src/components/Head.astro',
+				// 端末の設定を見ずにダークで表示し、ライトを選んだ人だけライトにする。選び方は「ダーク」「ライト」の2つ（書き手が決めた 2026-12-04。src/scripts/theme.ts）
+				ThemeProvider: './src/components/ThemeProvider.astro',
+				ThemeSelect: './src/components/ThemeSelect.astro',
 			},
 			sidebar: [
 				{ label: 'ドリル一覧', slug: 'drills' },

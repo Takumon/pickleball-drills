@@ -1,0 +1,16 @@
+---
+/**
+ * Starlight の ThemeProvider を差し替え、端末の設定（prefers-color-scheme）を見ずに、いつもダークで表示する。
+ * 残した値が 'light' の人だけライトにする（書き手が決めた 2026-12-04。くわしくは src/scripts/theme.ts）。
+ * 元と同じく head の中で本文を描く前に html の data-theme を決めるので、ページを開いた瞬間に色が変わって見えない。
+ */
+import { THEME_KEY } from '../scripts/theme';
+---
+
+<script is:inline define:vars={{ key: THEME_KEY }}>
+	let saved = null;
+	try {
+		saved = localStorage.getItem(key);
+	} catch {}
+	document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
+</script>

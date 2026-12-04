@@ -5,6 +5,7 @@ import { docsSchema } from '@astrojs/starlight/schema';
 import { categoryCodes } from './config/categories';
 import {
 	BARE_SHOTS,
+	CONE,
 	COURT,
 	DINK_COVER,
 	FAST_COVER,
@@ -18,6 +19,9 @@ import {
 	roleLabels,
 	shotLabels,
 	spotPoint,
+	coneRowOf,
+	coneRowXs,
+	type ConeRow,
 	landInFront,
 	nearKitchen,
 	zoneRects,
@@ -131,6 +135,17 @@ const diagram = z.object({
 				 * 片手で投げるので、hand（両手に1つずつ持って片方を投げる）とは一緒に書かない
 				 */
 				throw: z.enum(['underhand', 'overhand']).optional(),
+				/**
+				 * 球が当たったコーンを、当てた人の側へ移す（書き手の指摘 2026-12-04。dnk014 のコーン取り合い: 「コーンに当てたら、そのコーンを
+				 * 自分の陣地に引き入れるモーションが欲しい」）。移す先を、コーンの置き場所と同じ位置の名前で書く（例: near-center-kitchenEdge）。
+				 * 均等に並べる列の名前（例: near-leftRow-kitchenEdge。config/court.ts の coneRowOf）を書くと、その列のセンターラインの側の端に加わり、
+				 * 加わった列も、コーンが抜けた列も、半面に均等に並び直す（書き手の指摘 2026-12-04）。
+				 * to: cone.N の球だけに書ける。アニメーションでは、球が当たってコーンがはじけたあと、コーンが移す先へすべって移り、
+				 * 並び直すほかのコーンも同時にすべる。次の手からは移したあとの位置に置く（打球の to: cone.N も、移したあとの位置をねらう）。
+				 * 繰り返して最初の手へ戻るときは、最初と位置が違うコーンが薄くなって消え、最初の位置に現れる（court-anim.ts の rewind）。
+				 * 止まった図（共有の画像）は、当たった位置のまま描く
+				 */
+				takeCone: z.string().optional(),
 			}),
 		)
 		.default([]),
@@ -197,12 +212,32 @@ const diagram = z.object({
 	const levelMarkers = markers.flatMap((g) => (g.across ? [] : [g]));
 	const ids = new Set(d.players.map((p) => p.id));
 	// 物を置く所の名前（PLACE_LANES・PLACE_DEPTHS）は、コーンの置き場所だけに使える。人の立ち位置や打球の行き先に書いたときは、そう分かる文で止める
-	const placeOnly = (name: string) => (spotPoint(name, { place: true }) ? '。物を置く所の名前（コーンの置き場所）は、人の立ち位置や打球の行き先には使わない' : '');
-	const cones = d.cones.map((name) => {
+	const placeOnly = (name: string) => (spotPoint(name, { place: true }) || coneRowOf(name) ? '。物を置く所の名前（コーンの置き場所）は、人の立ち位置や打球の行き先には使わない' : '');
+	/**
+	 * コーンの置き場所。均等に並べる列（例: far-leftRow-kitchenEdge。config/court.ts の coneRowOf）のコーンは、列ごとに数えて半面に均等に並べる
+	 * （cones に書いた順に、サイドラインの側から）。ほかは置き場所の名前の位置
+	 */
+	const coneRows = d.cones.map((name) => coneRowOf(name));
+	const coneFixed = d.cones.map((name, k) => {
+		if (coneRows[k]) return undefined;
 		const pt = spotPoint(name, { place: true });
-		if (!pt) ctx.addIssue({ code: 'custom', message: `コート図: コーン "${name}" は位置の名前ではない（例: near-leftSide-kitchenEdge）` });
+		if (!pt) ctx.addIssue({ code: 'custom', message: `コート図: コーン "${name}" は位置の名前ではない（例: near-leftSide-kitchenEdge、均等に並べる列は far-leftRow-kitchenEdge）` });
 		return pt ?? ([0, 0] as [number, number]);
 	});
+	/** コーンの並び: 列ごとに並んでいるコーンの番号（サイドラインの側から）と、列にないコーンの位置 */
+	type ConeLayout = { rows: Map<string, { row: ConeRow; ks: number[] }>; fixed: ([number, number] | undefined)[] };
+	const layoutPoints = (lay: ConeLayout): [number, number][] => {
+		const pts = lay.fixed.map((p) => p ?? ([0, 0] as [number, number]));
+		for (const { row, ks } of lay.rows.values()) coneRowXs(row.half, ks.length).forEach((x, i) => (pts[ks[i]] = [x, row.y]));
+		return pts;
+	};
+	const firstLayout: ConeLayout = { rows: new Map(), fixed: [...coneFixed] };
+	coneRows.forEach((row, k) => {
+		if (!row) return;
+		if (!firstLayout.rows.has(row.key)) firstLayout.rows.set(row.key, { row, ks: [] });
+		firstLayout.rows.get(row.key)!.ks.push(k);
+	});
+	const cones = layoutPoints(firstLayout);
 	/** 打球の行き先がコーン（cone.1 など）なら、0 から数えた番号（cone.0 は resolve でエラーにする） */
 	const coneOf = (ref: string | [number, number]): number | undefined => {
 		const m = typeof ref === 'string' ? ref.match(/^cone\.(\d+)$/) : null;
@@ -217,7 +252,40 @@ const diagram = z.object({
 		return { ...p, paddle: p.role === 'judge' ? ('none' as const) : p.paddle, x: spot ? spot[0] : (p.x ?? 0), y: spot ? spot[1] : (p.y ?? 0) };
 	});
 	const judges = new Set(d.players.filter((p) => p.role === 'judge').map((p) => p.id));
-	const resolve = (ref: string | [number, number]): string | [number, number] => {
+	/**
+	 * 当たったコーンを移す球（takeCone）を、打つ順（番号 n。同じ番号は書いた順）に並べたもの。番号のない打球は移さない
+	 */
+	const takeShots = () =>
+		shots
+			.filter((s) => s.takeCone !== undefined && s.n !== undefined)
+			.map((s, i) => ({ s, i }))
+			.sort((a, b) => (a.s.n ?? 0) - (b.s.n ?? 0) || a.i - b.i)
+			.map(({ s }) => s);
+	/** 移す球を順に当てはめたあとのコーンの並び。当たったコーンは元の列から抜け、移す先の列の端に加わる（か、移す先の位置に置く） */
+	const layoutAfter = (taken: (typeof shots)[number][]): ConeLayout => {
+		const lay: ConeLayout = { rows: new Map([...firstLayout.rows].map(([key, r]) => [key, { row: r.row, ks: [...r.ks] }])), fixed: [...firstLayout.fixed] };
+		for (const s of taken) {
+			const k = coneOf(s.to);
+			if (k === undefined || k < 0 || k >= cones.length) continue;
+			const row = coneRowOf(s.takeCone!);
+			const pt = row ? undefined : spotPoint(s.takeCone!, { place: true });
+			if (!row && !pt) continue;
+			for (const r of lay.rows.values()) r.ks = r.ks.filter((j) => j !== k);
+			if (row) {
+				if (!lay.rows.has(row.key)) lay.rows.set(row.key, { row, ks: [] });
+				lay.rows.get(row.key)!.ks.push(k);
+				lay.fixed[k] = undefined;
+			} else lay.fixed[k] = pt;
+		}
+		return lay;
+	};
+	/**
+	 * 手 n の始まりのコーンの位置（takeCone）: 前の手（番号が n より小さい手）で球が当たって移したコーンは、移した先にあり、
+	 * 均等に並べる列は、その時点の数で並び直している。番号のない打球（n なし）は、移す前の位置
+	 */
+	const conesAt = (n: number | undefined): [number, number][] =>
+		n === undefined ? [...cones] : layoutPoints(layoutAfter(takeShots().filter((s) => (s.n ?? 0) < n)));
+	const resolve = (ref: string | [number, number], n?: number): string | [number, number] => {
 		if (typeof ref !== 'string' || ids.has(ref)) return ref;
 		if (ref === 'fence.corner' || ref === 'fence.inside') {
 			if (!fence) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} を使うには fence を書く` });
@@ -244,7 +312,8 @@ const diagram = z.object({
 				return [0, 0];
 			}
 			if (!cones[cone]) ctx.addIssue({ code: 'custom', message: `コート図: ${ref} のコーンがない（cones に ${cone + 1} 個以上書く）` });
-			return cones[cone] ?? [0, 0];
+			// 前の手で移したコーン（takeCone）は、移したあとの位置をねらう
+			return conesAt(n)[cone] ?? cones[cone] ?? [0, 0];
 		}
 		// 受ける人の手前に落とす（例: A.front）
 		const front = ref.match(/^(\w+)\.front$/);
@@ -504,16 +573,61 @@ const diagram = z.object({
 		if (!m) return undefined;
 		return Math.abs(to[1] - m.baseline) <= Math.abs(m.y - m.baseline) ? 'good' : 'short';
 	};
+	/**
+	 * 均等に並べる列のコーンが、ほかのコーンと重ならないか（間隔が三角の大きさ CONE.size より狭くないか）。最初の並びと、移すたびに見る
+	 */
+	const rowsOverlap = (lay: ConeLayout) => {
+		const pts = layoutPoints(lay);
+		const inRow = new Set([...lay.rows.values()].flatMap((r) => r.ks));
+		return pts.some((a, i) => pts.some((b, j) => j > i && (inRow.has(i) || inRow.has(j)) && Math.hypot(a[0] - b[0], a[1] - b[1]) < CONE.size));
+	};
+	if (rowsOverlap(firstLayout)) ctx.addIssue({ code: 'custom', message: 'コート図: 均等に並べるコーンの列が、ほかのコーンと重なる（1つの列は9つまで）' });
+	/**
+	 * 当たったコーンを移す球（takeCone）の、移したあとの全部のコーンの位置（coneAfter）。コーンに当てる球（to: cone.N）だけに書ける。
+	 * 移す先が位置の名前なら、その手の時点でほかのコーンと重ならない所（三角の大きさ CONE.size より離れた所）にする。
+	 * 均等に並べる列の名前なら、その列の端に加わり、列は並び直す（重なる数になるとビルドを止める）
+	 */
+	const coneAfterOf = (s: (typeof shots)[number]): [number, number][] | undefined => {
+		if (s.takeCone === undefined) return undefined;
+		const k = coneOf(s.to);
+		if (k === undefined || s.type === 'move') {
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone（当たったコーンを移す先）は、コーンに当てる球（to: cone.1 など）だけに書ける: ${String(s.from)} → ${String(s.to)}` });
+			return undefined;
+		}
+		const row = coneRowOf(s.takeCone);
+		const pt = row ? undefined : spotPoint(s.takeCone, { place: true });
+		if (!row && !pt) {
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" はコーンの置き場所の名前ではない（例: near-center-kitchenEdge、均等に並べる列は near-leftRow-kitchenEdge）` });
+			return undefined;
+		}
+		if (s.n === undefined) {
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone を書く図では、打球に番号 n を付ける（移したあとの並びを手ごとに決めるため）` });
+			return undefined;
+		}
+		const order = takeShots();
+		const before = layoutAfter(order.slice(0, order.indexOf(s)));
+		if (row && before.rows.get(row.key)?.ks.includes(k))
+			ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" は、当たったコーンが今ある列。相手の側の列に移す` });
+		if (pt) {
+			const at = layoutPoints(before);
+			if (at.some((q, j) => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < (j === k ? 1e-6 : CONE.size)))
+				ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" には、その手の時点で別のコーンがある（か、当たったコーンと同じ所）。空いている所に移す` });
+		}
+		const after = layoutAfter(order.slice(0, order.indexOf(s) + 1));
+		if (rowsOverlap(after)) ctx.addIssue({ code: 'custom', message: `コート図: takeCone "${s.takeCone}" で、均等に並べるコーンの列が、ほかのコーンと重なる（1つの列は9つまで）` });
+		return layoutPoints(after);
+	};
 	return {
 		...d,
 		players,
 		lineMarkers: markers.map((g) => g.segment),
 		// cone: 当てるコーンの番号（0 から）。球はコーンの所で止まり、着いた瞬間にコーンが光る（Court.astro・CourtFrame.astro）
 		// fenceHit: コの字の柵に当たって止まる球（弾まない。止まる高さは FENCE_BACK.hitFt。components/Court.astro）。call: 判定役のサイン
+		// coneAfter: 当たったコーンを移したあと（takeCone）の、全部のコーンの位置（均等に並べる列は並び直したあと。Court.astro が手ごとのコーンの位置を決め、court-anim.ts が動かす）
 		shots: shots.map((s) => {
-			const to = resolve(s.to);
+			const to = resolve(s.to, s.n);
 			const fenceHit = s.type !== 'move' && typeof s.to === 'string' && /^fence\.\w+$/.test(s.to) && !['fence.corner', 'fence.inside'].includes(s.to);
-			return { ...s, from: resolve(s.from), to, via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to), fenceHit, bounce: fenceHit ? (false as const) : s.bounce, call: callOf(s, to, fenceHit) };
+			return { ...s, from: resolve(s.from), to, via: s.via === undefined ? undefined : resolve(s.via), cone: coneOf(s.to), coneAfter: coneAfterOf(s), fenceHit, bounce: fenceHit ? (false as const) : s.bounce, call: callOf(s, to, fenceHit) };
 		}),
 		fences: [...(fence?.segments ?? []), ...d.fences],
 		cones,
@@ -561,7 +675,8 @@ const drill = z.object({
 	category: z.enum(categoryCodes),
 	/**
 	 * サブカテゴリ: メインのカテゴリ（ID の頭・フォルダ・サイドバーの場所）のほかに、このドリルで練習するカテゴリ（いくつでも）。
-	 * ドリルのページの印、ビルダーのカテゴリの絞り込み、ドリル一覧の「ほかのカテゴリのドリル」に出す。サイドバーには出さない（書き手と決めた）
+	 * ドリルのページの印、ビルダーのカテゴリの絞り込み、ドリル一覧のくわしく表示のカードの札に出す。サイドバーと、ドリル一覧のカテゴリの並びには出さない
+	 * （書き手と決めた。ドリル一覧の「ほかのカテゴリから」の枠は 2026-12-04 にやめた）
 	 */
 	subCategories: z.array(z.enum(categoryCodes)).default([]),
 	/** 別名・旧称（検索用） */

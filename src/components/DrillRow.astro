@@ -1,35 +1,76 @@
 ---
 /**
- * ドリル一覧の1行のカード: 左に小さな図（共有の画像のコートのタイルだけを切り出す）、右に題名・練習の目的。ラリーの有無やサブカテゴリの印は出さない。派生形があれば、その名前を小さな文字で並べる（書き手と決めた 2026-11-30。サブカテゴリは一覧の「ほかのカテゴリから」に出るので二重になる。ラリーの有無はドリルのページに出す）。
+ * ドリル一覧の1行のカード。見せ方は2つあり、画面の右下に浮かせた、縦に2つ並べたボタンで切り替える（DrillIndex。書き手と決めた 2026-12-04）。
+ * 両方の形のマークアップを最初から出しておき、`.drill-index[data-view="detail"]` の CSS だけで切り替える（切り替えでページを作り直さないため）。
+ *
+ * - かんたん（何も選んでいない人もこれ）: 左に小さな図（共有の画像のコートのタイルだけを切り出す）、右に題名・練習の目的（2行まで）。
+ *   派生形があれば、その名前を小さな文字で並べる（書き手と決めた 2026-11-30）。
+ * - くわしく: 図を 0.3 倍に大きくし、題名の下に人数・ラリーの有無・サブカテゴリの札を1行に並べ、練習の目的を切らずに出し、
+ *   カードの下の幅いっぱいに「やり方」（ドリルの description）と「ねらい」（練習の目的 focus）を出す。練習のコツは出さない。
+ *   書き手の言葉（2026-12-04）:「試合の場面を出すのがいいのかっていうのはちょっと謎」「ここで知りたいのは、どういう練習があるかを理解すること」。
+ *   試合の場面（scene）は同じ文のドリルが多く（77本中11本）、ドリルの見分けに使えないので出さない。
+ *   description は長い（最長で約320字）ので、図の横の狭い列ではなく、カードの下の幅いっぱいに置く（スマホの幅で縦に長くなりすぎないため）。
+ *   練習の目的は、かんたんの形では本文の列に2行まで出し、くわしくの形ではカード下の「ねらい」に移す（本文の列には出さない）。
+ *
  * 共有の画像は 1200×630 で、右のコートのタイルは x 736〜1136・y 36〜594 にある（src/pages/og/[id].astro の Bento の形）。
+ * カードは、くわしくの形でも全体が1つのリンク。リンクの中は span だけにする（Starlight の本文の「前の要素の下に空き」の指定が span にはかからないため）。
  */
 import type { Drill } from '../content.config';
-import { drillPeople } from '../lib/drill-people';
+import { categories } from '../config/categories';
+import { rallyLabel } from '../config/drill-display';
+import { drillPeople, peopleLabel } from '../lib/drill-people';
 
 interface Props {
-	x: { d: Drill; title: string; url: string; thumb?: string };
-	/** ほかのカテゴリのドリルとして並べるときの、メインのカテゴリの名前（題名の上に「◯◯のドリル」と出す） */
-	from?: string;
+	x: { d: Drill; title: string; description?: string; url: string; thumb?: string };
 }
-const { x, from } = Astro.props;
-/** 人数の絞り込み用（DrillIndex のスクリプトが読む。見た目には出さない） */
+const { x } = Astro.props;
+/** 人数（DrillIndex のスクリプトの絞り込みが data-people-* を読む。くわしくの形では札にも出す） */
 const people = drillPeople(x.d);
 // 派生形（打ち方だけが違う変化）の名前を、枠のない小さな文字で並べる（書き手と決めた 2026-11-30）
 const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
+/** サブカテゴリの名前。メインのカテゴリは一覧の見出しで分かるので、札には出さない */
+const subLabels = (x.d.subCategories ?? []).map((code) => categories.find((c) => c.code === code)?.label ?? code);
 ---
 
-<li class="row" data-from={from ? 'yes' : undefined} data-people-min={people?.min} data-people-max={people?.max}>
+<li class="row" data-people-min={people?.min} data-people-max={people?.max}>
 	<a href={x.url}>
 		<span class="thumb" aria-hidden="true">
 			{x.thumb && <img src={x.thumb} alt="" loading="lazy" decoding="async" width="1200" height="630" />}
 		</span>
 		<span class="body">
-			{from && <span class="from">{from}<span class="nb">のドリル</span></span>}
 			<span class="title">{x.title}</span>
+			{/* ドリルのページの印（DrillDetail）と同じ値: 人数は drillPeople、ラリーは図の rally。図がなければラリーの札は出さない */}
+			<span class="chips">
+				{people && <span class="chip">{peopleLabel(people)}</span>}
+				{x.d.diagram && (
+					<span class="chip rally" data-rally={x.d.diagram.rally === false ? 'no' : 'yes'}>
+						{rallyLabel(x.d.diagram.rally)}
+					</span>
+				)}
+				{subLabels.map((label) => <span class="chip sub">{label}</span>)}
+			</span>
 			<span class="focus">{x.d.focus}</span>
 			{variantNames && <span class="variants">{variantNames}</span>}
 		</span>
 		<span class="chev" aria-hidden="true">›</span>
+		<span class="more">
+			{
+				x.description && (
+					<span class="more-item">
+						<span class="more-label">やり方</span>
+						<span class="more-text">{x.description}</span>
+					</span>
+				)
+			}
+			{
+				x.d.focus && (
+					<span class="more-item">
+						<span class="more-label">ねらい</span>
+						<span class="more-text">{x.d.focus}</span>
+					</span>
+				)
+			}
+		</span>
 	</a>
 </li>
 
@@ -48,10 +89,6 @@ const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
 		text-decoration: none;
 		color: var(--sl-color-white);
 		transition: border-color 0.15s ease, transform 0.15s ease;
-	}
-	/* ほかのカテゴリから来たドリル: 色を敷いた枠（DrillIndex）の上に、カードを浮かせる */
-	.row[data-from] a {
-		background: var(--sl-color-black);
 	}
 	.row a:hover {
 		border-color: var(--sl-color-accent);
@@ -82,18 +119,6 @@ const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
 		min-width: 0;
 		flex: 1;
 	}
-	/* 元のカテゴリの名前（題名の上に小さく） */
-	.from {
-		font-size: 0.7rem;
-		font-weight: 700;
-		line-height: 1.4;
-		color: var(--sl-color-gray-3);
-		margin-bottom: -0.15rem;
-	}
-	/* 長いカテゴリの名前で折り返すときは、「のドリル」を分けずに次の行へ送る */
-	.from .nb {
-		white-space: nowrap;
-	}
 	.title {
 		font-weight: 700;
 		line-height: 1.35;
@@ -117,5 +142,99 @@ const variantNames = (x.d.variants ?? []).map((v) => v.name).join('／');
 		flex: none;
 		color: var(--sl-color-gray-3);
 		font-size: 1.25rem;
+	}
+	/* くわしくの形だけで出すもの（かんたんの形では隠し、カードの並びを今までどおりにする） */
+	.chips,
+	.more {
+		display: none;
+	}
+
+	/*
+	 * くわしくの形: 上の段に「図・本文・›」、下の段の幅いっぱいに「やり方」「ねらい」を置く。
+	 * 図は本文の上端にそろえ（本文より図のほうが高いことが多い）、› は上の段の真ん中に置く
+	 */
+	:global(.drill-index[data-view='detail']) .row a {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'thumb body chev'
+			'more more more';
+		align-items: start;
+		align-content: start;
+		row-gap: 0.6rem;
+		padding: 0.6rem 0.6rem 0.7rem 0.6rem;
+	}
+	:global(.drill-index[data-view='detail']) .thumb {
+		grid-area: thumb;
+		/* 共有の画像を 0.3 倍にし、右のコートのタイル（400×558 → 120×約167）だけを見せる */
+		width: 120px;
+		height: 167px;
+	}
+	:global(.drill-index[data-view='detail']) .thumb img {
+		left: -220.8px;
+		top: -10.8px;
+		width: 360px;
+		height: 189px;
+	}
+	:global(.drill-index[data-view='detail']) .body {
+		grid-area: body;
+		gap: 0.4rem;
+	}
+	:global(.drill-index[data-view='detail']) .chev {
+		grid-area: chev;
+		align-self: center;
+	}
+	/* くわしくの形では、練習の目的は本文の列ではなく、下の「ねらい」に切らずに全部出す（二重に出さないため） */
+	:global(.drill-index[data-view='detail']) .focus {
+		display: none;
+	}
+	/* 人数・ラリー・サブカテゴリの札: 押すものではないので、枠を薄くして小さく並べる。幅が足りなければ折り返す */
+	:global(.drill-index[data-view='detail']) .chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.chip {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-5);
+		font-size: 0.7rem;
+		font-weight: 600;
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
+		white-space: nowrap;
+	}
+	/* ラリーの札は、ドリルのページの印（DrillDetail）と同じく、ラリーありだけ色を付ける */
+	.chip.rally[data-rally='yes'] {
+		color: var(--sl-color-accent-high);
+		border-color: color-mix(in srgb, var(--sl-color-accent) 55%, transparent);
+	}
+	.chip.sub {
+		font-weight: 400;
+		color: var(--sl-color-gray-3);
+	}
+	/* やり方・ねらい: 上の段と細い線で分け、それぞれに小さな見出しを付ける。文は切らずに全部出す */
+	:global(.drill-index[data-view='detail']) .more {
+		grid-area: more;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--sl-color-gray-6);
+	}
+	.more-item {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+	.more-label {
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: var(--sl-color-gray-3);
+	}
+	.more-text {
+		font-size: var(--sl-text-xs);
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
 	}
 </style>

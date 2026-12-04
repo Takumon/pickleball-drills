@@ -84,6 +84,33 @@ export const PLACE_LANES = {
 	centerOverRight: COURT.width / 2 + HALF_OVER_FT,
 	rightSideLine: COURT.width - PLACE_GAP,
 } as const;
+/**
+ * 均等に並べるコーンの列（書き手の指摘 2026-12-04。dnk014 のコーン取り合い: 「コーンが奪われたり移動された時に、常にそのコーンを半面に
+ * 均等に配置するような感じにしてほしい」）: 半面に1列に並べるコーンを、その手の時点で列にある数で、半面の幅（サイドラインから
+ * センターラインまで）に均等に並べる。半面の幅をコーンの数で等しく分け、分けた幅の真ん中に置く（両端のラインからは、間隔の半分だけ内側）。
+ * 名前は「手前/奥-leftRow/rightRow-深さ」（例: far-leftRow-kitchenEdge）で、同じ名前のコーンが1つの列になる。cones に書いた順に、
+ * サイドラインの側から並べる。打球の takeCone に列の名前を書くと、当たったコーンはその列のセンターラインの側の端に加わる。
+ * コーンが抜けた列と加わった列は、どちらも均等に並び直す（Court.astro・court-anim.ts）。
+ * 間隔がコーンの三角（CONE.size 約34cm）より狭くなる数（9つより多い）は、重なるのでビルドが止まる（content.config.ts）
+ */
+const CONE_ROW = /^(near|far)-(left|right)Row-(\w+)$/;
+export type ConeRow = { key: string; half: 'left' | 'right'; y: number };
+/** 均等に並べる列の名前（例: far-leftRow-kitchenEdge）なら、列の見分け（名前）・半面・深さの y。列の名前でなければ undefined */
+export function coneRowOf(name: string): ConeRow | undefined {
+	const m = name.match(CONE_ROW);
+	if (!m) return undefined;
+	const side = m[1] as Side;
+	const y = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : m[3] in PLACE_DEPTHS[side] ? PLACE_DEPTHS[side][m[3] as PlaceDepth] : undefined;
+	return y === undefined ? undefined : { key: name, half: m[2] as 'left' | 'right', y };
+}
+/** 列に count 個のコーンを均等に並べたときの x（サイドラインの側から順に） */
+export function coneRowXs(half: 'left' | 'right', count: number): number[] {
+	const w = COURT.width / 2;
+	return Array.from({ length: count }, (_, i) => {
+		const fromSide = ((i + 0.5) * w) / count;
+		return Math.round((half === 'left' ? fromSide : COURT.width - fromSide) * 1000) / 1000;
+	});
+}
 export type Side = keyof typeof DEPTHS;
 export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
@@ -92,8 +119,11 @@ type PlaceLane = keyof typeof PLACE_LANES;
 const spotRegExp = (lanes: string[], depths: string[]) => new RegExp(`^(near|far)-(${lanes.join('|')})-(${depths.join('|')})$`);
 /** 人の立ち位置（at・sidestep・動きや打球の行き先）に使える名前: LANES と DEPTHS だけ */
 const SPOT = spotRegExp(Object.keys(LANES), Object.keys(DEPTHS.far));
-/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）を足したもの */
-const PLACE_SPOT = spotRegExp([...Object.keys(LANES), ...Object.keys(PLACE_LANES)], [...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)]);
+/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）を足したもの。均等に並べる列（coneRowOf）は別に読む */
+const PLACE_SPOT = spotRegExp(
+	[...Object.keys(LANES), ...Object.keys(PLACE_LANES)],
+	[...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)],
+);
 
 /**
  * 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined。
@@ -711,12 +741,20 @@ export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[ty
 	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
 }
 
-/** 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]） */
+/**
+ * 強調できるエリア（名前 → 矩形 [x, y, 幅, 高さ]）。
+ * kitchen-left-top などはキッチンの半分（左右の半面の、奥・手前のキッチン）。半面で打ち合うドリルで、落としてよいキッチンを塗るときに使う
+ * （書き手が決めた 2026-12-04。dnk001 の派生形 kitchen。前はコートの幅いっぱいの kitchen-top・kitchen-bottom で塗っていた）
+ */
 export const zoneRects = {
 	left: [0, 0, 10, 44],
 	right: [10, 0, 10, 44],
 	'kitchen-top': [0, 15, 20, 7],
 	'kitchen-bottom': [0, 22, 20, 7],
+	'kitchen-left-top': [0, 15, 10, 7],
+	'kitchen-left-bottom': [0, 22, 10, 7],
+	'kitchen-right-top': [10, 15, 10, 7],
+	'kitchen-right-bottom': [10, 22, 10, 7],
 	'left-top': [0, 0, 10, 22],
 	'right-top': [10, 0, 10, 22],
 	'left-bottom': [0, 22, 10, 22],

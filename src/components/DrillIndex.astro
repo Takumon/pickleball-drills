@@ -1,17 +1,19 @@
 ---
 /**
- * ドリル一覧: カテゴリごとに、メインのカテゴリのドリルを表示順に並べ、その下に「ほかのカテゴリのドリル」として
- * サブカテゴリにこのカテゴリを持つドリルを並べる（書き手と決めた）。ドリルが1つもないカテゴリは出さない。
+ * ドリル一覧: カテゴリごとに、そのカテゴリ（category）のドリルだけを表示順に並べる。ドリルが1つもないカテゴリは出さない。
+ * 前は、サブカテゴリにこのカテゴリを持つドリルも「ほかのカテゴリから」の枠に並べていたが、やめた（書き手と決めた 2026-12-04、案A）。
+ * サブカテゴリは、ドリルのページの印・ビルダーの絞り込み・くわしく表示のカードの札に出す。
  * 見出しの id はカテゴリのコード（トップページのタイルや、ドリルのページのカテゴリの印から飛んでくる）。
  *
- * 1行ずつのカード（書き手と決めた 2026-11-28、案A）: 左に小さな図、右に題名・練習の目的（focus）・ラリーの印。
+ * 1行ずつのカード（書き手と決めた 2026-11-28、案A。中身は DrillRow）: 左に小さな図、右に題名・練習の目的。
  * 小さな図は、共有の画像（public/og/<ID>.png）の右のコートのタイルだけを切り出して見せる（決めの場面の止まった図）。
- * 上には、人数の絞り込みのボタン（2人・3人・4人）と、カテゴリへ飛ぶ小さなボタンを置く。
+ * 上には、人数の絞り込みのボタン（2人・3人・4人）、その下にカテゴリへ飛ぶ小さなボタンの帯（上にくっつく）を置く。
+ * カードの見せ方の切り替え（かんたん・くわしく）は、画面の右下に浮かせた、縦に2つ並べた小さなボタンにする（スクロールしても押せる）。
  * 人数: 1組の人数（src/lib/drill-people.ts）。どれも押していないときは全部。押した人数で練習できるドリルだけ残し、空になったカテゴリは隠す（書き手と決めた 2026-12-01）。
+ * 見せ方: 選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない。何も選んでいない人には、かんたんを出す（書き手と決めた 2026-12-04）。
  *
  * 冒頭の説明の文はやめ、見た目で分かるようにした（書き手の指摘 2026-11-30「文章でいわれてもわからない」）。
- * カテゴリの見出しの横にドリルの数を出し、ほかのカテゴリから来たドリルは、色を敷いた点線の枠に「ほかのカテゴリから」と
- * まとめ、カードの題名の上に元のカテゴリの名前を出す。
+ * カテゴリの見出しの横にドリルの数を出す。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { getCollection } from 'astro:content';
@@ -27,7 +29,7 @@ const drills = docs
 		const d = e.data.drill!;
 		const hash = manifest[d.id];
 		const thumb = existsSync(`public/og/${d.id}.png`) ? `${base}/og/${d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}` : undefined;
-		return { d, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/`, thumb };
+		return { d, title: e.data.title, description: e.data.description, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/`, thumb };
 	})
 	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
 // ドリルの題名は全部で重ならないようにする。一覧のカードは題名で見分けるため（書き手と決めた 2026-11-30: dnk006 と dnk007 が同じ題名で見分けられなかった）
@@ -37,55 +39,69 @@ for (const x of drills) {
 	if (other) throw new Error(`[ドリルの題名] ${other} と ${x.d.id} が同じ題名「${x.title}」。一覧で見分けられるよう、題名を変える（前の題名は aliases に残す）`);
 	seenTitles.set(x.title, x.d.id);
 }
-const labelOf = (code: string) => categories.find((c) => c.code === code)?.label ?? code;
-const sections = categories
-	.map((c) => ({
-		...c,
-		main: drills.filter((x) => x.d.category === c.code),
-		sub: drills
-			.filter((x) => (x.d.subCategories ?? []).includes(c.code))
-			.sort((a, b) => categories.findIndex((k) => k.code === a.d.category) - categories.findIndex((k) => k.code === b.d.category) || a.order - b.order),
-	}))
-	.filter((c) => c.main.length > 0 || c.sub.length > 0);
+const sections = categories.map((c) => ({ ...c, rows: drills.filter((x) => x.d.category === c.code) })).filter((c) => c.rows.length > 0);
 type Row = (typeof drills)[number];
 ---
 
 <div class="drill-index">
-	<div class="people-filter" role="group" aria-label="人数で絞り込む">
-		<span class="pf-label">何人で練習する？</span>
-		<span class="pf-buttons">
-			{peopleFilterOptions.map((n) => <button type="button" aria-pressed="false" data-n={n}>{n}人</button>)}
-		</span>
+	{/*
+	 * カードの見せ方（かんたん・くわしく）を、最初の描画の前に決める。後から付けると、かんたん → くわしく とちらつくため。
+	 * localStorage が使えない環境（読み取りで例外が出る）でも、かんたんで正しく出るよう try で囲む
+	 */}
+	<script is:inline>
+		try {
+			if (localStorage.getItem('drill-index-view') === 'detail') document.currentScript.parentElement.dataset.view = 'detail';
+		} catch {}
+	</script>
+	<div class="index-tools">
+		<div class="people-filter" role="group" aria-label="人数で絞り込む">
+			<span class="pf-label">何人で練習する？</span>
+			<span class="pf-buttons">
+				{peopleFilterOptions.map((n) => <button type="button" aria-pressed="false" data-n={n}>{n}人</button>)}
+			</span>
+		</div>
 	</div>
 	<p class="empty" hidden>この人数で練習できるドリルはまだありません。</p>
 	<nav class="cat-nav" aria-label="カテゴリ">
 		{sections.map((c) => <a href={`#${c.code}`} data-cat={c.code}>{c.label}</a>)}
 	</nav>
+	{/*
+	 * カードの見せ方の切り替え: 画面の右下に浮かせた、縦長の小さな枠に2つのボタン（上: かんたん、下: くわしく）。今の表示の方に色を塗る。
+	 * 塗る方は一覧の data-view で CSS が決める。aria-pressed はスクリプトが data-view に合わせる（最初はかんたんのときの値）
+	 */}
+	<div class="view-fab" role="group" aria-label="カードの見せ方">
+		<button type="button" data-view="simple" aria-pressed="true" aria-label="かんたん表示" title="かんたん表示">
+			<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<g fill="currentColor">
+					<rect x="1.5" y="2" width="3" height="3" rx="0.6" />
+					<rect x="1.5" y="6.5" width="3" height="3" rx="0.6" />
+					<rect x="1.5" y="11" width="3" height="3" rx="0.6" />
+				</g>
+				<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+					<path d="M7 3.5h7.5M7 8h7.5M7 12.5h7.5" />
+				</g>
+			</svg>
+		</button>
+		<button type="button" data-view="detail" aria-pressed="false" aria-label="くわしく表示" title="くわしく表示">
+			<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<g fill="currentColor">
+					<rect x="1.5" y="1.5" width="5" height="5.5" rx="0.8" />
+					<rect x="1.5" y="9" width="5" height="5.5" rx="0.8" />
+				</g>
+				<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+					<path d="M9 2.75h5.5M9 5.75h3.5M9 10.25h5.5M9 13.25h3.5" />
+				</g>
+			</svg>
+		</button>
+	</div>
 	{
 		sections.map((c) => (
 			<section data-cat={c.code}>
 				<div class="cat-head">
 					<h2 id={c.code}>{c.label}</h2>
-					{c.main.length > 0 && <span class="count main-count">{c.main.length}本</span>}
+					<span class="count">{c.rows.length}本</span>
 				</div>
-				{c.main.length > 0 ? (
-					<ul class="rows main-rows">{c.main.map((x: Row) => <DrillRow x={x} />)}</ul>
-				) : (
-					<p class="none">このカテゴリのドリルはまだありません。</p>
-				)}
-				{c.main.length > 0 && <p class="none none-filtered" hidden>この人数で練習できるドリルはこのカテゴリにはありません。</p>}
-				{c.sub.length > 0 && (
-					<div class="borrowed">
-						<p class="borrowed-head">
-							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-								<path d="M3 3v4.5A2.5 2.5 0 0 0 5.5 10H13M10 7l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-							</svg>
-							<span>ほかのカテゴリから</span>
-							<span class="count sub-count">{c.sub.length}本</span>
-						</p>
-						<ul class="rows">{c.sub.map((x: Row) => <DrillRow x={x} from={labelOf(x.d.category)} />)}</ul>
-					</div>
-				)}
+				<ul class="rows">{c.rows.map((x: Row) => <DrillRow x={x} />)}</ul>
 			</section>
 		))
 	}
@@ -149,7 +165,6 @@ type Row = (typeof drills)[number];
 	const root = document.querySelector<HTMLElement>('.drill-index');
 	const pfButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .people-filter button')];
 	const emptyNote = document.querySelector<HTMLElement>('.drill-index .empty');
-	const countOf = (ul: Element | null) => ul?.querySelectorAll('li.row:not([hidden])').length ?? 0;
 	const applyPeople = (n: number) => {
 		for (const b of pfButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n));
 		for (const li of document.querySelectorAll<HTMLElement>('.drill-index li.row')) {
@@ -159,20 +174,10 @@ type Row = (typeof drills)[number];
 		}
 		let shown = 0;
 		for (const sec of sections) {
-			const main = sec.querySelector('.main-rows');
-			const sub = sec.querySelector('.borrowed');
-			const mainN = main ? countOf(main) : 0;
-			const subN = sub ? countOf(sub) : 0;
-			const mainCount = sec.querySelector<HTMLElement>('.main-count');
-			if (mainCount) mainCount.textContent = `${mainN}本`;
-			const subCount = sec.querySelector<HTMLElement>('.sub-count');
-			if (subCount) subCount.textContent = `${subN}本`;
-			if (sub instanceof HTMLElement) sub.hidden = n > 0 && subN === 0;
-			if (main instanceof HTMLElement) main.hidden = n > 0 && mainN === 0;
-			if (mainCount) mainCount.hidden = n > 0 && mainN === 0;
-			const none = sec.querySelector<HTMLElement>('.none-filtered');
-			if (none) none.hidden = !(n > 0 && mainN === 0 && subN > 0);
-			sec.hidden = n > 0 && mainN + subN === 0;
+			const left = sec.querySelectorAll('li.row:not([hidden])').length;
+			const count = sec.querySelector<HTMLElement>('.count');
+			if (count) count.textContent = `${left}本`;
+			sec.hidden = left === 0;
 			if (!sec.hidden) shown++;
 		}
 		for (const a of links) a.hidden = !!document.querySelector<HTMLElement>(`.drill-index section[data-cat="${a.dataset.cat}"]`)?.hidden;
@@ -199,10 +204,58 @@ type Row = (typeof drills)[number];
 			else url.searchParams.delete('people');
 			history.replaceState(history.state, '', url);
 		});
+
+	// カードの見せ方（かんたん・くわしく）の切り替え。選んだ形は各自のブラウザ（localStorage）に残し、URL には載せない（書き手と決めた 2026-12-04）。
+	// 最初の形は、一覧の頭の is:inline のスクリプトが data-view に付けてある。ここではボタンの aria-pressed をそれに合わせる。
+	// localStorage が使えない環境でも切り替えだけは効くよう、読み書きは try で囲む
+	const VIEW_KEY = 'drill-index-view';
+	const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('.drill-index .view-fab button')];
+	// 切り替えるとカードの高さが変わり、同じスクロール位置のまま別のドリルが見えてしまう。
+	// そこで切り替える前に、画面の一番上に見えているカード（なければ節の見出し）と、その画面の上からの位置を覚えておき、
+	// 切り替えたあと、そのカードが同じ位置に来るようにスクロールし直す。
+	// 「画面の一番上」は、上に残るカテゴリのボタンの並びの下端から下（並びに隠れたカードは見えていないものとして扱う）。
+	// 並びの下端より下から始まるカードのうち一番上のものを選ぶ。どれもなければ（1枚のカードが画面をふさいでいるとき）、並びの下端にかかるものを選ぶ。
+	// ページの一番上にいるとき（スクロールしていない）は何もしない
+	const pickAnchor = () => {
+		if (window.scrollY < 1) return null;
+		const line = nav ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
+		const items = [...document.querySelectorAll<HTMLElement>('.drill-index li.row, .drill-index .cat-head')]
+			.map((el) => ({ el, rect: el.getBoundingClientRect() }))
+			.filter(({ rect }) => rect.height > 0);
+		const below = items.filter(({ rect }) => rect.top >= line - 1 && rect.top < window.innerHeight);
+		// 同じ高さに並ぶカード（横に2列のとき）は、ページの順で先の左のカードを選ぶ
+		const hit = below.length > 0 ? below.reduce((a, b) => (b.rect.top < a.rect.top ? b : a)) : items.find(({ rect }) => rect.top < line && rect.bottom > line);
+		return hit ? { el: hit.el, top: hit.rect.top } : null;
+	};
+	const applyView = (view: string) => {
+		if (!root) return;
+		const anchor = pickAnchor();
+		if (view === 'detail') root.dataset.view = 'detail';
+		else delete root.dataset.view;
+		for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === (view === 'detail' ? 'detail' : 'simple')));
+		if (anchor) {
+			const moved = anchor.el.getBoundingClientRect().top - anchor.top;
+			if (Math.abs(moved) >= 1) window.scrollTo({ top: window.scrollY + moved, behavior: 'instant' });
+		}
+		// カードの高さが変わると節の位置も変わるので、今見ているカテゴリを測り直す
+		current = '';
+		mark();
+	};
+	applyView(root?.dataset.view === 'detail' ? 'detail' : 'simple');
+	for (const b of viewButtons)
+		b.addEventListener('click', () => {
+			const view = b.dataset.view === 'detail' ? 'detail' : 'simple';
+			// 今の表示の方を押したときは何もしない
+			if (view === (root?.dataset.view === 'detail' ? 'detail' : 'simple')) return;
+			applyView(view);
+			try {
+				localStorage.setItem(VIEW_KEY, view);
+			} catch {}
+		});
 </script>
 
 <style>
-	/* カテゴリの見出し: 名前と、このカテゴリのドリルの数（サイドバーの数と同じ。ほかのカテゴリから来た数は枠の見出しに出す） */
+	/* カテゴリの見出し: 名前と、このカテゴリのドリルの数（サイドバーの数と同じ。人数で絞り込んだときは残った数） */
 	.cat-head {
 		display: flex;
 		align-items: baseline;
@@ -224,31 +277,6 @@ type Row = (typeof drills)[number];
 		color: var(--sl-color-gray-3);
 		font-variant-numeric: tabular-nums;
 	}
-	/* ほかのカテゴリから来たドリル: 色を敷いた枠にまとめ、このカテゴリのドリルと分ける */
-	/* 枠の左右を本文の余白へ少しはみ出させ、中のカードの幅を、このカテゴリのドリルのカードとほぼそろえる */
-	.borrowed {
-		margin: 1rem -0.5rem 0;
-		padding: 0.6rem 0.5rem 0.6rem;
-		border-radius: 1.1rem;
-		border: 1px dashed var(--sl-color-gray-5);
-		background: color-mix(in srgb, var(--sl-color-gray-6) 55%, transparent);
-	}
-	.borrowed-head {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0 0.2rem;
-		font-size: var(--sl-text-sm);
-		font-weight: 700;
-		color: var(--sl-color-gray-2);
-	}
-	.borrowed-head svg {
-		flex: none;
-		color: var(--sl-color-gray-3);
-	}
-	.borrowed .rows {
-		margin-top: 0.5rem;
-	}
 	.drill-index h2::before {
 		content: '';
 		width: 0.35rem;
@@ -256,17 +284,115 @@ type Row = (typeof drills)[number];
 		border-radius: 999px;
 		background: #c6df4a;
 	}
-	.drill-index .none {
-		color: var(--sl-color-gray-3);
-		font-size: var(--sl-text-sm);
+	/* 一覧の上の行: 人数の絞り込み。見せ方の切り替えは、画面の右下に浮かせる（.view-fab） */
+	.index-tools {
+		display: flex;
+		margin: 0.75rem 0;
 	}
 	/* 人数の絞り込み: ラベルとボタンを横に並べる。幅が足りないときはラベルが上、ボタンが下に折り返す */
 	.people-filter {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.4rem 0.75rem;
-		margin: 0.75rem 0;
+		margin: 0;
+	}
+	/*
+	 * 見せ方の切り替え: 画面の右下に浮かせた、幅 40px・高さ 76px の縦長の角丸の枠。上にかんたん、下にくわしくのボタンを並べ、今の表示の方を塗る。
+	 * ドリル一覧（このコンポーネント）にだけ出る。
+	 * 経緯: 一覧の上の行の右端 → 上にくっつくカテゴリの帯の右端（一番上まで戻らないと見えなかったため）→ 右下の丸いボタン1つ（書き手の指摘 2026-12-04:
+	 * 帯の右端は「すげえ邪魔」。前に「右下に浮かせるボタンは、うざいかな」とも言っていたので、小さく控えめにし、中身を隠さないことを第一にする）
+	 * → 縦に2つ並べる（書き手 2026-12-04: 「配置はいいんですけど、トグル感がない」。幅はそのままで、高さだけ約2倍にする案A）。
+	 * - 下の真ん中（開発サーバーでは Astro の道具の帯が出る）にかからないよう、右の端に寄せる。iPhone の下の安全な余白の分だけ上げる。
+	 * - 下のカードの「›」にかかっても読めるよう、地を少し透かし、影は薄くする。押せる所だと分かるよう枠は付ける
+	 * - 押せる所は枠の中を上下に半分ずつ（それぞれ約 38×37px）。塗りはその内側に一回り小さく敷く
+	 */
+	.view-fab {
+		position: fixed;
+		right: calc(0.75rem + env(safe-area-inset-right, 0px));
+		bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+		z-index: 4;
+		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す（人数のボタンと同じ） */
+		margin: 0;
+		box-sizing: border-box;
+		display: grid;
+		grid-template-rows: 1fr 1fr;
+		width: 2.5rem;
+		height: 4.75rem;
+		padding: 0;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--sl-color-black) 72%, transparent);
+		-webkit-backdrop-filter: blur(6px);
+		backdrop-filter: blur(6px);
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+	}
+	/*
+	 * 今の表示の方の塗り。ボタンの後ろに1つだけ敷き、くわしくのときは下へずらす（切り替えると上下にすべって移る）。
+	 * 塗る方は aria-pressed ではなく、一覧の data-view で決める。data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、
+	 * くわしくを選んでいる人でも、読み込み直後に塗りが上から下へ動いて見えない。
+	 * 塗りはアクセントの色にしない。灰色（枠と同じ gray-5）にし、アイコンを本文の文字の色にする。アクセントの色は、押してほしいものと、
+	 * 見る中身が変わる選択（カテゴリ・人数・派生形）にだけ使い、見た目を変えるだけの設定には使わない（書き手が決めた 2026-12-04。docs/principles.md）
+	 */
+	.view-fab::before {
+		content: '';
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		right: 3px;
+		height: calc(50% - 6px);
+		border-radius: 999px;
+		background: var(--sl-color-gray-5);
+		transition: transform 150ms ease;
+	}
+	.drill-index[data-view='detail'] .view-fab::before {
+		/* 自分の高さ + 上下の空き（3px ずつ）= 半分の高さだけ下げる */
+		transform: translateY(calc(100% + 6px));
+	}
+	.view-fab button {
+		/* 本文の中の「前の要素の下に空き」の指定（Starlight）を打ち消す。これがないと、下のボタンだけ下へずれる */
+		margin: 0;
+		position: relative;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--sl-color-gray-3);
+		cursor: pointer;
+		transition: color 150ms ease;
+	}
+	.view-fab svg {
+		margin: 0;
+	}
+	.view-fab button:hover {
+		color: var(--sl-color-white);
+	}
+	.drill-index:not([data-view='detail']) .view-fab button[data-view='simple'],
+	.drill-index[data-view='detail'] .view-fab button[data-view='detail'] {
+		color: var(--sl-color-white);
+		cursor: default;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.view-fab::before,
+		.view-fab button {
+			transition: none;
+		}
+	}
+	/*
+	 * ページの一番下まで送ったとき、最後の行（フッターの表記）がボタンの下に隠れないよう、このページだけ下に空きを足す
+	 * （枠の高さ 4.75rem と下の空き 1rem の分）
+	 */
+	:global(.main-frame:has(.drill-index)) {
+		padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+	}
+	@media print {
+		.view-fab {
+			display: none;
+		}
 	}
 	.pf-label {
 		margin: 0;

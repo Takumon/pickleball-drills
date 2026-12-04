@@ -106,8 +106,13 @@ interface Props {
 	fences?: [Point, Point][];
 	/** ラインマーカー（コートの幅いっぱいの、ベースラインと平行な線分か、キッチンの中のネットと直角な線分。config/court.ts の LINE_MARKER） */
 	lineMarkers?: [Point, Point][];
-	/** コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る） */
-	cones?: { pt: Point; hitAt?: number }[];
+	/**
+	 * コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る）。
+	 * take: このコマで移る先（打球の takeCone で当たったあとに移す先と、均等に並べる列で並び直す先。アニメーションでは、はじけたあとに
+	 * 当たったコーンと並び直すコーンが一緒にすべって移る。court-anim.ts）。
+	 * loopTo: 繰り返して最初の手へ戻るときに、薄くして消してから現れ直す位置（最後のコマだけ。court-anim.ts の rewind）
+	 */
+	cones?: { pt: Point; hitAt?: number; take?: Point; loopTo?: Point }[];
 	uid: string;
 	playerR: number;
 	title: string;
@@ -599,16 +604,25 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		/* コーン: 人（パドル）より上、線の名前・ボールより下に描く。地面に置く物だが、人のパドルの下に描くと、ディンクの打ち合いで外へ寄った人のパドルに隠れたため（gam004）。球が当たるコーンは、球が着いた瞬間に光る（court-anim.ts の showMarks） */
 		/* 球が当たるコーンを先に描き、光る輪をほかのコーンの下にする（gam004 の真ん中のように、コーンを固めて置くと、輪が隣のコーンを隠したため） */
 		[...cones.filter((c) => c.hitAt !== undefined), ...cones.filter((c) => c.hitAt === undefined)].map((c) => (
-			<g class:list={['cone', { on: !animated && c.hitAt !== undefined }]} data-cone-hit={c.hitAt !== undefined ? '' : undefined} data-at={c.hitAt}>
-				<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />
-				{((g) => (
-					<g class="cone-shape">
-						{/* つや: 左上が明るく右下が少し暗いグラデーション（図ごとに id を分ける）と、白い光の筋。当たった瞬間は、同じ形を光の色で重ねて光らせる */}
-						<path class="cone-body" d={g.body} fill={`url(#${uid}-cone)`} />
-						<path class="cone-shine" d={g.shine} stroke-width={g.shineW} />
-						<path class="cone-flash" d={g.body} />
-					</g>
-				))(coneGeom(c.pt))}
+			<g
+				class:list={['cone', { on: !animated && c.hitAt !== undefined }]}
+				data-cone-hit={c.hitAt !== undefined ? '' : undefined}
+				data-at={c.hitAt}
+				data-take={animated && c.take ? `${r2(c.take[0] - c.pt[0])},${r2(c.take[1] - c.pt[1])}` : undefined}
+				data-loop={animated && c.loopTo ? `${r2(c.loopTo[0] - c.pt[0])},${r2(c.loopTo[1] - c.pt[1])}` : undefined}
+			>
+				{/* 移すコーン（data-take。並び直すコーンも）は、光とコーンの形だけを .cone-move に入れて動かす。はじける印（.cone-burst）は当たった所に残す */}
+				{((inner) => (animated && c.take ? <g class="cone-move">{inner}</g> : inner))([
+					<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />,
+					((g) => (
+						<g class="cone-shape">
+							{/* つや: 左上が明るく右下が少し暗いグラデーション（図ごとに id を分ける）と、白い光の筋。当たった瞬間は、同じ形を光の色で重ねて光らせる */}
+							<path class="cone-body" d={g.body} fill={`url(#${uid}-cone)`} />
+							<path class="cone-shine" d={g.shine} stroke-width={g.shineW} />
+							<path class="cone-flash" d={g.body} />
+						</g>
+					))(coneGeom(c.pt)),
+				])}
 				{/* 球が当たったコーンの「はじける」印（書き手の指摘 2026-12-01: 当たったことが分かる印を目立たせる）: コーンの色の輪が2つ広がって消え、
 				    まわりに光の筋が8本はじける。弾む輪（黄色い細い輪）やミスの「×」（赤）と見分けられるよう、コーンのオレンジと光の色で描く。止まった図では光の筋だけを残す */}
 				{c.hitAt !== undefined &&

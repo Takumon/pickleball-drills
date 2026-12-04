@@ -520,14 +520,14 @@ export default function Builder({ base }: { base: string }) {
 		const q = readableQuery(cur.query) ? menuQuery(name, { total: w.total, items: toItems(w.rows) }) : cur.query;
 		commit(listRef.current.map((s) => (s.id === cur.id ? { ...s, name, query: q, updatedAt: Date.now() } : s)));
 	};
-	/** 名前の変更を決めて（Enter）、またはやめて（Esc）、その行の名前のボタンにフォーカスを戻す */
+	/** 名前の変更を決めて（Enter）、またはやめて（Esc）、押した「名前を変更」のボタンにフォーカスを戻す */
 	const endRename = (keep: boolean) => {
 		if (keep) finishRename();
 		else {
 			renameRef.current = null;
 			setRenaming(null);
 		}
-		if (openIdRef.current) focusEntry(openIdRef.current);
+		if (openIdRef.current) focusNext.current = '.builder-app .menu-entry.open .rename-button';
 	};
 	/** 開いているメニュー（名前の変更の途中なら、先に決める） */
 	const currentOpened = () => {
@@ -984,7 +984,7 @@ export default function Builder({ base }: { base: string }) {
 											</button>
 											{/* 開いているメニューだけ、名前のすぐ右に置く。開閉のボタンとは別にし、押しても開閉しない */}
 											{isOpen && (
-												<button type="button" class="rename-button" onClick={() => setRenaming(s.name)}>
+												<button type="button" class="rename-button" onClick={() => !busy.current && setRenaming(s.name)}>
 													{/* 鉛筆の印（線で描く。ドリル一覧の切り替えのアイコンと同じ太さ） */}
 													<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 														<path

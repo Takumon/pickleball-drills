@@ -1,6 +1,7 @@
 ---
 /**
  * 練習メニューのビルダー（PC向け）。サイトの枠（ヘッダー、ライト／ダークの切り替え）の中に置き、サイドバーは出さない。
+ * 題「練習メニューを作る」の下に保存したメニューの一覧を並べ、押したメニューの下に3列（ドリルを探す・メニュー・プレビュー）を開く（Builder.tsx）。
  * サイドバーやヘッダーからはリンクしない。入口は、トップページの一番下の小さなリンクと、メニュー表示の「このメニューを編集」だけ。
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
@@ -20,7 +21,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style is:global>
 	/* 色はサイト（Starlight）の変数に合わせ、ライト／ダークの切り替えに連動させる */
-	.builder {
+	.builder-app {
 		--bg: var(--sl-color-bg);
 		--panel: var(--sl-color-gray-6);
 		--fg: var(--sl-color-white);
@@ -32,15 +33,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		color: var(--fg);
 		font-size: 15px;
 	}
-	.builder *,
-	.builder *::before,
-	.builder *::after {
+	.builder-app *,
+	.builder-app *::before,
+	.builder-app *::after {
 		box-sizing: border-box;
 	}
-			.builder input,
-	.builder select,
-	.builder button,
-	.builder .button {
+	.builder-app input,
+	.builder-app select,
+	.builder-app button,
+	.builder-app .button {
 		font: inherit;
 		color: inherit;
 		background: var(--bg);
@@ -48,18 +49,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		border-radius: 6px;
 		padding: 4px 8px;
 	}
-	.builder button,
-	.builder .button {
+	.builder-app button,
+	.builder-app .button {
 		cursor: pointer;
 		background: var(--panel);
 		text-decoration: none;
 		display: inline-block;
 	}
-	.builder button:disabled {
+	.builder-app button:disabled {
 		opacity: 0.35;
 		cursor: default;
 	}
-	.builder input[type='number'] {
+	.builder-app input[type='number'] {
 		width: 4.2em;
 	}
 	.builder {
@@ -163,7 +164,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			display: none;
 		}
 	}
-	.builder h2 {
+	.builder h3 {
 		font-size: 1rem;
 		margin: 0 0 8px;
 	}
@@ -251,8 +252,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		align-items: center;
 		gap: 6px;
 	}
-	.builder .menu-head input[type='text'] {
-		width: 16em;
+	/* このメニューの操作（名前を変更・複製・消す）は、合計の右に寄せる */
+	.builder .menu-tools {
+		margin-left: auto;
+		display: flex;
+		gap: 2px;
 	}
 	.builder .sum {
 		margin: 0;
@@ -353,11 +357,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		border-color: var(--sl-color-text-accent);
 		color: var(--sl-color-black);
 	}
-	.builder .actions .danger {
-		border-color: var(--danger);
-		color: var(--danger);
-	}
-	.builder .notice {
+	.builder-app .notice {
 		color: var(--ok);
 		font-size: 0.9rem;
 	}
@@ -375,11 +375,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		pointer-events: none;
 		animation: builder-leave 0.2s ease-in both;
 	}
-	.builder .notice {
+	.builder-app .notice {
 		display: inline-block;
 		animation: builder-notice-rise 0.35s ease-out both;
 	}
-	.builder .notice.leaving {
+	.builder-app .notice.leaving {
 		animation: builder-leave 0.2s ease-in both;
 	}
 	@keyframes builder-row-pop {
@@ -428,55 +428,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	@media (prefers-reduced-motion: reduce) {
 		.builder .row.pop,
 		.builder .row.leaving,
-		.builder .notice,
-		.builder .notice.leaving {
+		.builder-app .notice,
+		.builder-app .notice.leaving {
 			animation: none;
 		}
 	}
-	/* 保存する名前の入力欄（「保存」を押したときだけ、ボタンの並びのすぐ下に出す） */
-	.builder .save-form {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		margin-top: 10px;
-	}
-	.builder .save-form label {
+	/*
+	 * 保存したメニューの一覧（Builder.tsx）。題「練習メニューを作る」の下に、1行1件で並べる。
+	 * 名前は押すと見る中身が変わる選択なので、アクセントの色にする（docs/principles.md）。開いているメニューはアクセントの縁で囲んだカードにし、
+	 * 名前のすぐ下に3列を開く。「＋ 新しいメニューを作る」は押してほしいものなので、アクセントの色にする。
+	 * 「リンクをコピー」や、メニューの操作（名前を変更・複製・消す）は見る中身を変えないので、小さな灰色の文字にする。
+	 */
+	.builder-app .menus-head {
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		flex: 1 1 16em;
-		min-width: 0;
+		margin: 0 0 8px;
 	}
-	.builder .save-form input {
-		flex: 1;
-		min-width: 0;
-	}
-	/*
-	 * 保存したメニュー（Builder.tsx の SavedMenus）。真ん中の列の一番上、「テーマ」の行の上に置く。
-	 * 1つの保存を1行にして縦に並べる。左に名前と「25分・3本」、右端に操作のボタン（上書き・名前を変更・消す）。
-	 * 名前は押すとメニューの中身が変わる選択なので、アクセントの色にして、ほかの灰色の部品と見分けられるようにする（docs/principles.md）。
-	 * 開いている保存の行はアクセントの薄い色で塗る。上書きは押してほしいものなので、アクセントの色で塗る。
-	 */
-	.builder .saved {
-		margin-bottom: 14px;
-	}
-	.builder .saved-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 6px;
-		min-height: 1.5rem;
-		margin-bottom: 6px;
-	}
-	.builder .saved h2 {
-		font-size: 0.8rem;
-		font-weight: 700;
-		color: var(--muted);
+	.builder-app .menus-head h2 {
+		font-size: 1.05rem;
 		margin: 0;
 	}
 	/* 保存の残り方の説明は、小さな「?」に乗せたときだけ出す（title） */
-	.builder .saved-help {
+	.builder-app .saved-help {
 		display: inline-grid;
 		place-items: center;
 		width: 1.1rem;
@@ -488,187 +462,198 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		color: var(--muted);
 		cursor: help;
 	}
-	.builder .saved .saved-sub,
-	.builder .saved .saved-more {
-		background: none;
-		border-color: transparent;
-		padding: 1px 6px;
-		font-size: 0.75rem;
+	.builder-app .menus-warn {
+		margin: 0 0 8px;
+		color: var(--danger);
+		font-size: 0.85rem;
+	}
+	.builder-app .menus-lead {
+		margin: 0 0 10px;
 		color: var(--muted);
-		white-space: nowrap;
+		font-size: 0.9rem;
 	}
-	.builder .saved .saved-sub:hover,
-	.builder .saved .saved-more:hover {
-		color: var(--fg);
-		text-decoration: underline;
-	}
-	/* 保存が1つもないときは、見出しの行だけにして、真ん中の列の上を空けない */
-	.builder .saved-none {
-		margin-bottom: 8px;
-	}
-	.builder .saved-none .saved-head {
-		margin-bottom: 0;
-	}
-	.builder .saved-empty {
-		margin-left: 4px;
-		font-size: 0.8rem;
-		color: var(--muted);
-	}
-	.builder .saved-list {
+	.builder-app .menus-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		border-top: 1px solid var(--line);
 	}
-	.builder .saved-item {
-		position: relative;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 2rem;
+	.builder-app .menu-entry {
 		margin: 0;
-		padding: 2px 4px;
 		border-bottom: 1px solid var(--line);
 	}
-	/* 開いている保存は塗る（見ている中身がこのメニューだと分かるように） */
-	.builder .saved-item.opened {
-		background: var(--sl-color-accent-low);
-		box-shadow: inset 3px 0 0 var(--accent);
+	/* 開いているメニューは、名前と3列をまとめてアクセントの縁で囲む（3列がこのメニューのものだと分かるように） */
+	.builder-app .menu-entry.open {
+		margin: 8px 0;
+		border: 2px solid var(--accent);
+		border-radius: 12px;
 	}
-	/* 名前と「25分・3本」をまとめて1つのボタンにする（押すと開く）。名前が長いときは「…」で切る */
-	.builder .saved .saved-open {
+	.builder-app .entry-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 2.6rem;
+		padding: 2px 8px 2px 4px;
+	}
+	.builder-app .menu-entry.open > .entry-head {
+		background: var(--sl-color-accent-low);
+		border-radius: 10px 10px 0 0;
+	}
+	/* 開閉の矢印・名前・「25分・3本」をまとめて1つのボタンにする（押すと開く・閉じる）。名前が長いときは「…」で切る */
+	.builder-app .entry-toggle {
 		display: flex;
 		align-items: baseline;
 		gap: 8px;
 		flex: 1 1 auto;
 		min-width: 0;
-		padding: 2px 6px;
-		border: 1px solid transparent;
+		padding: 6px 6px;
+		border-color: transparent;
 		background: none;
 		text-align: left;
 		line-height: 1.4;
 	}
-	.builder .saved .saved-open:hover .saved-name {
+	.builder-app .entry-toggle:hover .entry-name {
 		text-decoration: underline;
 	}
-	.builder .saved .saved-open.confirm {
-		border-color: var(--danger);
+	/* 開閉の矢印（閉じているときは右向き ▸、開いているときは下向き ▾）。字の ▸ は小さく見えるので、線で描いて回す */
+	.builder-app .entry-caret {
+		flex: none;
+		align-self: center;
+		display: grid;
+		place-items: center;
+		width: 1em;
+		height: 1em;
+		color: var(--muted);
 	}
-	.builder .saved-name {
+	.builder-app .entry-caret::before {
+		content: '';
+		width: 0.42em;
+		height: 0.42em;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: translateX(-0.08em) rotate(-45deg);
+		transition: transform 0.2s ease-out;
+	}
+	.builder-app .menu-entry.open .entry-caret::before {
+		transform: translateY(-0.08em) rotate(45deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.builder-app .entry-caret::before {
+			transition: none;
+		}
+	}
+	.builder-app .entry-name {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.9rem;
 		font-weight: 700;
 		color: var(--sl-color-text-accent);
 	}
-	.builder .saved-item.opened .saved-name {
+	.builder-app .menu-entry.open .entry-name,
+	.builder-app .menu-entry.open .entry-caret {
 		color: var(--fg);
 	}
-	/* 直して保存していない印 */
-	.builder .saved-dirty {
-		margin-left: -6px;
-		font-weight: 700;
-		color: var(--fg);
-	}
-	.builder .saved-meta {
+	.builder-app .entry-meta {
 		flex: none;
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 		white-space: nowrap;
 	}
-	.builder .saved-item.opened .saved-meta {
+	.builder-app .menu-entry.open .entry-meta {
 		color: var(--fg);
 	}
-	/* 「もう一度押すと開く」は名前のすぐ下に重ねて出す（下の行を動かさない） */
-	.builder .saved-confirm {
-		position: absolute;
-		left: 8px;
-		top: calc(100% - 2px);
-		z-index: 4;
-		padding: 1px 8px;
-		border: 1px solid var(--danger);
-		border-radius: 6px;
-		background: var(--bg);
-		color: var(--danger);
-		font-size: 0.75rem;
+	.builder-app .entry-head .notice {
 		white-space: nowrap;
-		pointer-events: none;
-		box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
 	}
-	.builder .saved-actions {
+	/* 小さな灰色の文字のボタン（リンクをコピー、名前を変更・複製・消す、やめる） */
+	.builder-app .sub {
+		background: none;
+		border-color: transparent;
+		padding: 2px 6px;
+		font-size: 0.8rem;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.builder-app .sub:hover {
+		color: var(--fg);
+		text-decoration: underline;
+	}
+	.builder-app .entry-copy {
 		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 2px;
 	}
-	/* 上書きは開いている保存を直して保存していないときだけ出る。押してほしいので塗る */
-	.builder .saved .saved-overwrite {
-		margin-right: 4px;
-		padding: 1px 10px;
-		font-size: 0.75rem;
+	/* 決める・作る（押してほしいので塗る） */
+	.builder-app .ok {
+		padding: 2px 12px;
 		font-weight: 700;
-		white-space: nowrap;
 		background: var(--sl-color-text-accent);
 		border-color: var(--sl-color-text-accent);
 		color: var(--sl-color-black);
 	}
-	.builder .saved .saved-overwrite:hover {
-		filter: brightness(1.1);
+	.builder-app .entry-rename,
+	.builder-app .new-form {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 4px 0;
 	}
-	.builder .saved .saved-more {
-		margin-top: 4px;
-		padding: 2px 6px;
+	.builder-app .entry-rename input,
+	.builder-app .new-form input {
+		flex: 0 1 26em;
+		min-width: 0;
 	}
-	.builder .saved-rename {
+	/* 開いた3列。開閉の間だけ overflow: hidden にする（Builder.tsx。いつも隠すと、左の列とプレビューが画面に付いてこない） */
+	.builder-app .entry-panel {
+		padding: 12px 10px;
+	}
+	.builder-app .entry-panel .builder {
+		padding: 0;
+	}
+	.builder-app .menus-new {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px;
-		width: 100%;
+		gap: 10px;
+		margin-top: 10px;
 	}
-	/* 名前を変えている間も、行の高さを変えない（下の行を動かさない） */
-	.builder .saved-rename input {
-		flex: 1 1 14em;
-		min-width: 0;
-		padding: 1px 8px;
-		font-size: 0.85rem;
-		color: var(--fg);
-	}
-	.builder .saved .saved-ok {
-		padding: 1px 10px;
-		font-size: 0.75rem;
+	.builder-app .new-menu {
+		padding: 6px 14px;
+		background: none;
+		border-color: var(--accent);
+		color: var(--sl-color-text-accent);
 		font-weight: 700;
-		background: var(--sl-color-text-accent);
-		border-color: var(--sl-color-text-accent);
-		color: var(--sl-color-black);
 	}
-	.builder .saved-item.pop {
+	.builder-app .new-menu:hover {
+		background: var(--sl-color-accent-low);
+	}
+	.builder-app .menu-entry.pop {
 		animation: builder-row-pop 0.5s ease-out both;
 	}
-	.builder .saved-item.leaving {
+	.builder-app .menu-entry.leaving {
 		pointer-events: none;
 		animation: builder-leave 0.2s ease-in both;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.builder .saved-item.pop,
-		.builder .saved-item.leaving {
+		.builder-app .menu-entry.pop,
+		.builder-app .menu-entry.leaving {
 			animation: none;
 		}
 	}
-	.builder .import {
+	.builder-app .import {
 		margin-top: 20px;
 		color: var(--muted);
 	}
-	.builder .import summary {
+	.builder-app .import summary {
 		cursor: pointer;
 	}
-	.builder .import-row {
+	.builder-app .import-row {
 		display: flex;
 		gap: 8px;
+		max-width: 48rem;
 	}
-	.builder .import-row input {
+	.builder-app .import-row input {
 		flex: 1;
 	}
 </style>

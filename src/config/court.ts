@@ -84,6 +84,23 @@ export const PLACE_LANES = {
 	centerOverRight: COURT.width / 2 + HALF_OVER_FT,
 	rightSideLine: COURT.width - PLACE_GAP,
 } as const;
+/**
+ * コーンの列（書き手の指摘 2026-12-04。dnk014 のコーン取り合い: 当てたコーンを取って自分の側の列に足し、5個 → 6個 → 7個と増える）:
+ * 半面にコーンを1列に詰めて並べるときの置き場所。半面ごとに、半面の真ん中（left・right のレーン）を4番目にして、
+ * gap（約43cm）間隔で slots（7か所）。1がサイドラインの側、7がセンターラインの側（右の半面も、1がサイドラインの側）。
+ * 名前は leftRow1〜leftRow7・rightRow1〜rightRow7 で、深さと組み合わせて書く（例: far-leftRow3-kitchenEdge）。
+ * 間隔はコーンの三角（CONE.size 約34cm）より少し広く、7つ並べてもサイドライン・センターラインから約24cm 内側に収まる。
+ * 取ったコーンを列の端に足していくドリルは、最初のコーンをサイドラインの側から詰めて置き（1〜5）、センターラインの側（6・7）を空けておく
+ */
+export const CONE_ROW = { gap: 1.4, slots: 7 } as const;
+const ROW_LANES: Record<string, number> = Object.fromEntries(
+	(['left', 'right'] as const).flatMap((half) =>
+		Array.from({ length: CONE_ROW.slots }, (_, i) => {
+			const fromMid = (i - (CONE_ROW.slots - 1) / 2) * CONE_ROW.gap;
+			return [`${half}Row${i + 1}`, Math.round((half === 'left' ? LANES.left + fromMid : LANES.right - fromMid) * 100) / 100] as const;
+		}),
+	),
+);
 export type Side = keyof typeof DEPTHS;
 export type Lane = keyof typeof LANES;
 export type Depth = keyof (typeof DEPTHS)['far'];
@@ -92,8 +109,11 @@ type PlaceLane = keyof typeof PLACE_LANES;
 const spotRegExp = (lanes: string[], depths: string[]) => new RegExp(`^(near|far)-(${lanes.join('|')})-(${depths.join('|')})$`);
 /** 人の立ち位置（at・sidestep・動きや打球の行き先）に使える名前: LANES と DEPTHS だけ */
 const SPOT = spotRegExp(Object.keys(LANES), Object.keys(DEPTHS.far));
-/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・PLACE_DEPTHS）を足したもの */
-const PLACE_SPOT = spotRegExp([...Object.keys(LANES), ...Object.keys(PLACE_LANES)], [...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)]);
+/** 物（コーンなど）を置く所に使える名前: 人の立ち位置の名前に、物を置くレーンと深さ（PLACE_LANES・CONE_ROW の列・PLACE_DEPTHS）を足したもの */
+const PLACE_SPOT = spotRegExp(
+	[...Object.keys(LANES), ...Object.keys(PLACE_LANES), ...Object.keys(ROW_LANES)],
+	[...Object.keys(DEPTHS.far), ...Object.keys(PLACE_DEPTHS.far)],
+);
 
 /**
  * 名前の付いた立ち位置（例: near-right-baseline）の座標。名前でなければ undefined。
@@ -105,7 +125,7 @@ export function spotPoint(name: string, { place = false }: { place?: boolean } =
 	if (!m) return undefined;
 	const side = m[1] as Side;
 	const depth = m[3] in DEPTHS[side] ? DEPTHS[side][m[3] as Depth] : PLACE_DEPTHS[side][m[3] as PlaceDepth];
-	const lane = m[2] in LANES ? LANES[m[2] as Lane] : PLACE_LANES[m[2] as PlaceLane];
+	const lane = m[2] in LANES ? LANES[m[2] as Lane] : m[2] in PLACE_LANES ? PLACE_LANES[m[2] as PlaceLane] : ROW_LANES[m[2]];
 	return [lane, depth];
 }
 

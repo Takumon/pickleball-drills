@@ -333,7 +333,8 @@ type Row = (typeof drills)[number];
 	 * 今の表示の方の塗り。ボタンの後ろに1つだけ敷き、くわしくのときは下へずらす（切り替えると上下にすべって移る）。
 	 * 塗る方は aria-pressed ではなく、一覧の data-view で決める。data-view は最初の描画の前に付く（上の is:inline のスクリプト）ので、
 	 * くわしくを選んでいる人でも、読み込み直後に塗りが上から下へ動いて見えない。
-	 * 地はアクセントの色にし、アイコンは地の色で抜く（上のカテゴリのボタンの、今見ている所と同じ色の組み合わせ）
+	 * 塗りはアクセントの色にしない。灰色（枠と同じ gray-5）にし、アイコンを本文の文字の色にする。アクセントの色は、押してほしいものと、
+	 * 見る中身が変わる選択（カテゴリ・人数・派生形）にだけ使い、見た目を変えるだけの設定には使わない（書き手が決めた 2026-12-04。docs/principles.md）
 	 */
 	.view-fab::before {
 		content: '';
@@ -343,7 +344,7 @@ type Row = (typeof drills)[number];
 		right: 3px;
 		height: calc(50% - 6px);
 		border-radius: 999px;
-		background: var(--sl-color-accent);
+		background: var(--sl-color-gray-5);
 		transition: transform 150ms ease;
 	}
 	.drill-index[data-view='detail'] .view-fab::before {
@@ -360,7 +361,7 @@ type Row = (typeof drills)[number];
 		border: 0;
 		border-radius: 999px;
 		background: transparent;
-		color: var(--sl-color-gray-2);
+		color: var(--sl-color-gray-3);
 		cursor: pointer;
 		transition: color 150ms ease;
 	}
@@ -372,7 +373,7 @@ type Row = (typeof drills)[number];
 	}
 	.drill-index:not([data-view='detail']) .view-fab button[data-view='simple'],
 	.drill-index[data-view='detail'] .view-fab button[data-view='detail'] {
-		color: var(--sl-color-black);
+		color: var(--sl-color-white);
 		cursor: default;
 	}
 	@media (prefers-reduced-motion: reduce) {

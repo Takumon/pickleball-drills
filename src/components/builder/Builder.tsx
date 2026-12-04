@@ -185,6 +185,12 @@ const focusOnce = (select: boolean) => (el: HTMLInputElement | null) => {
 
 /** 右のプレビューを出す幅（builder.astro の 3列の @media と合わせる） */
 const PREVIEW_QUERY = '(min-width: 1400px)';
+/** 右に映したドリルからメニューのプレビューに戻る Esc か（ほかの処理が使った Esc と、入力欄の Esc は除く。入力欄の Esc はその欄の取り消しに使う） */
+const isBackKey = (e: KeyboardEvent) => {
+	if (e.key !== 'Escape' || e.defaultPrevented) return false;
+	const t = e.target as Element | null;
+	return !t?.closest?.('input, select, textarea, [contenteditable]');
+};
 /**
  * ドリルのページを右のプレビューの場所に映すときに隠すもの（サイトのヘッダー・サイドバー・シェア・フッター）。
  * ドリルのページやサイトの共通の部品は変えず、同じサイトのページなので、読み込んだあとにビルダーから中を整える（fitDrillFrame）
@@ -370,6 +376,7 @@ export default function Builder({ base }: { base: string }) {
 				setOpenId(null);
 				setWork({ rows: [] });
 				setViewing(null);
+				setDrillReady(null);
 			} else if (it.query !== queryRef.current) setWork(workFromQuery(it.query));
 		};
 		window.addEventListener('storage', onStorage);
@@ -380,6 +387,23 @@ export default function Builder({ base }: { base: string }) {
 	// 読み込み直しても、見ていた位置（スクロール）は保つ。別のメニューを開いたときは、すぐにそのメニューを映す（openMenu）
 	const [previewUrl, setPreviewUrl] = useState(viewUrl);
 	const previewRef = useRef<HTMLIFrameElement>(null);
+	/**
+	 * プレビューの iframe に previewUrl を読み込む。src を替えるとブラウザの「戻る」の履歴が1つ増える（メニューを直すたびに増えていた）。
+	 * そこで2回目からは location.replace で読み込み直す（同じサイトのページなので使える）。iframe は3列を開くたびに作り直すので、描くたびに確かめる
+	 */
+	useLayoutEffect(() => {
+		const f = previewRef.current;
+		if (!f || f.dataset.src === previewUrl) return;
+		const first = !f.dataset.src;
+		f.dataset.src = previewUrl;
+		// 作ったばかりの iframe（中身がまだ空のページ）に初めて読み込むときは、src を入れても履歴に積まれない
+		if (first) return void (f.src = previewUrl);
+		try {
+			f.contentWindow!.location.replace(new URL(previewUrl, location.href).href);
+		} catch {
+			f.src = previewUrl;
+		}
+	});
 	const previewScroll = useRef(0);
 	useEffect(() => {
 		const t = window.setTimeout(() => {
@@ -394,22 +418,27 @@ export default function Builder({ base }: { base: string }) {
 	}, [viewUrl]);
 	/**
 	 * 読み込み直したプレビューを見ていた位置へ戻す。メニュー表示のページは読み込んだあとでドリルの一覧（drills.json）を読んでから行を描くので、
-	 * 読み込んだ時点ではまだ短く、その位置まで行けない（前は一番上に戻っていた）。そこで、ページが伸びるたびに合わせ直し、届いたらやめる（長くても2秒）
+	 * 読み込んだ時点ではまだ短く、その位置まで行けない（前は一番上に戻っていた）。そこで、ページが伸びるたびに合わせ直し、届いたらやめる（長くても2秒）。
+	 * 合わせ直している途中で使う人がプレビューを動かしたら（ホイール・指・キー・クリック）、その位置を優先してやめる
 	 */
 	const restorePreviewScroll = () => {
 		const y = previewScroll.current;
 		const win = previewRef.current?.contentWindow;
 		if (!win || y <= 0) return;
 		try {
+			if (win.location.href === 'about:blank') return;
 			let timer = 0;
 			const ro = new (win as typeof window).ResizeObserver(() => {
 				win.scrollTo(0, y);
 				if (win.scrollY >= y - 1) stop();
 			});
+			const userEvents = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 			const stop = () => {
 				ro.disconnect();
 				window.clearTimeout(timer);
+				userEvents.forEach((t) => win.removeEventListener(t, stop, true));
 			};
+			userEvents.forEach((t) => win.addEventListener(t, stop, { capture: true, once: true, passive: true }));
 			timer = window.setTimeout(stop, 2000);
 			ro.observe(win.document.documentElement);
 		} catch {
@@ -431,15 +460,24 @@ export default function Builder({ base }: { base: string }) {
 	const showDrill = (id: string) => {
 		if (viewingRef.current === id) return;
 		setViewing(id);
+		// 前に読み込んだドリルの印を消す（残すと、同じドリルへ戻ったときに、整える前のページ（ヘッダー付き）が見える）
+		setDrillReady(null);
 		setDrillVariant(undefined);
 	};
-	/** メニューのプレビューに戻る。フォーカスは映していたドリルの名前へ戻す（一覧に出ていれば） */
+	/** ドリルを映すのをやめる（フォーカスは動かさない） */
+	const clearDrill = () => {
+		setViewing(null);
+		setDrillReady(null);
+	};
+	/**
+	 * メニューのプレビューに戻る。フォーカスは映していたドリルの名前へ戻す。
+	 * 絞り込みで一覧から消えているときは、プレビューの見出しへ移す（body へ落とさない。一覧はプレビューより前にあるので、名前があればそちらが先に見つかる）
+	 */
 	const backToMenu = () => {
 		const id = viewingRef.current;
 		if (!id) return;
-		setViewing(null);
-		setDrillReady(null);
-		focusNext.current = `.builder .catalog-list [data-drill="${id}"]`;
+		clearDrill();
+		focusNext.current = `.builder .catalog-list [data-drill="${id}"], .builder .preview-head h3`;
 	};
 	/** ドリルのページを読み込んだら、整えてから見せる。派生形を切り替えたら帯の「＋ メニューに足す」に合わせ、Esc で戻れるようにする */
 	const onDrillLoad = (id: string, e: Event) => {
@@ -451,24 +489,27 @@ export default function Builder({ base }: { base: string }) {
 			const readVariant = () => setDrillVariant(new URL(win.location.href).searchParams.get('variant') ?? undefined);
 			readVariant();
 			doc.addEventListener('click', readVariant);
-			doc.addEventListener('keydown', (ev) => ev.key === 'Escape' && backToMenu());
+			doc.addEventListener('keydown', (ev) => isBackKey(ev) && backToMenu());
 		} catch {
 			/* 整えられなくても、そのまま見せる */
 		}
 		setDrillReady(id);
 	};
-	// Esc でメニューのプレビューに戻る（入力欄の Esc は、その欄の取り消しに使うので除く）
+	// Esc でメニューのプレビューに戻る（ドリルのページの中で押したときも。onDrillLoad）。プレビューが出ない幅では戻る先が見えないので受けない
 	useEffect(() => {
 		if (!viewing) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || e.defaultPrevented) return;
-			const t = e.target as HTMLElement | null;
-			if (t?.closest('input, select, textarea, [contenteditable]')) return;
-			backToMenu();
-		};
+		const onKey = (e: KeyboardEvent) => isBackKey(e) && window.matchMedia(PREVIEW_QUERY).matches && backToMenu();
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
 	}, [viewing]);
+	// 窓を縮めてプレビューが出ない幅になったら、ドリルを映すのをやめる（左の行の塗りも消し、広げたときはメニューのプレビューから始める）。
+	// 使う人は窓の大きさを変えているだけなので、フォーカスは動かさない
+	useEffect(() => {
+		const mq = window.matchMedia(PREVIEW_QUERY);
+		const onChange = () => !mq.matches && clearDrill();
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	}, []);
 
 	// 3列の開閉（アコーディオン）。開くときも閉じるときも、高さと濃さを短く変える（動きを減らす設定ではすぐ変える）
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -504,8 +545,7 @@ export default function Builder({ base }: { base: string }) {
 		setLeaving(new Set());
 		setDrag(null);
 		// ドリルを映すのをやめ、次に開いたときはメニューのプレビューから始める
-		setViewing(null);
-		setDrillReady(null);
+		clearDrill();
 		if (!item) return;
 		setActive(item.id);
 		previewScroll.current = 0;
@@ -857,6 +897,8 @@ export default function Builder({ base }: { base: string }) {
 									target="_blank"
 									rel="noopener"
 									data-drill={d.id}
+									// 同じ画面の右に映すことを、読み上げでも分かるようにする
+									aria-controls="builder-preview"
 									aria-current={viewing === d.id ? 'true' : undefined}
 									onClick={(e) => {
 										if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !window.matchMedia(PREVIEW_QUERY).matches) return;
@@ -887,7 +929,7 @@ export default function Builder({ base }: { base: string }) {
 							</span>
 							<span class="meta">
 								{d.builderDefault ? `${fmtMin(d.builderDefault.min)}×${d.builderDefault.sets}` : ''}
-								<a href={d.url} target="_blank" rel="noopener" title="ドリルのページを開く">
+								<a href={d.url} target="_blank" rel="noopener" title="ドリルのページを開く" aria-label="新しいタブで開く">
 									↗
 								</a>
 							</span>
@@ -1021,13 +1063,19 @@ export default function Builder({ base }: { base: string }) {
 							{noticeAt('drill')}
 						</div>
 					) : (
-						<h3>プレビュー（スマホの幅）</h3>
+						// 「戻る」で戻したとき、映していたドリルの名前が一覧にないと、フォーカスをここへ移す（backToMenu）
+						<h3 tabindex={-1}>プレビュー（スマホの幅）</h3>
 					)}
+					{/* 映し終えたことを読み上げで知らせる（見た目には出さない） */}
+					<p class="sr-only" role="status">
+						{shown && drillReady === shown.id ? `${shown.title}を右に映しました` : ''}
+					</p>
 				</div>
-				<div class="frames">
+				<div class="frames" id="builder-preview">
 					{/* メニューのプレビューはドリルを映している間も消さずに隠しておく（戻ったときに見ていた位置のまま出すため） */}
 					<div class={`frame${shown ? ' off' : ''}`}>
-						<iframe ref={previewRef} src={previewUrl} title="メニューのプレビュー" onLoad={restorePreviewScroll} />
+						{/* 読み込むページ（src）は上の useLayoutEffect で入れる */}
+						<iframe ref={previewRef} title="メニューのプレビュー" onLoad={restorePreviewScroll} />
 					</div>
 					<div class={`frame${shown && drillReady === shown.id ? '' : ' off'}`}>
 						{/* ドリルごとに iframe を作り直す（src を替えると、ブラウザの「戻る」の履歴に積まれるため） */}

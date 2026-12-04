@@ -3,7 +3,8 @@
  * 練習メニューのビルダー（PC向け）。サイトの枠（ヘッダー、ライト／ダークの切り替え）の中に置き、サイドバーは出さない。
  * 題「練習メニューを作る」の下に保存したメニューの一覧を並べ、押したメニューの下に3列（ドリルを探す・メニュー・プレビュー）を開く（Builder.tsx）。
  * 左でドリルの名前を押すと、右のプレビューの場所にそのドリルのページを映す。
- * サイドバーやヘッダーからはリンクしない。入口は、トップページの一番下の小さなリンクと、メニュー表示の「このメニューを編集」だけ。
+ * サイドバーやヘッダーからはリンクしない。リンクを置くのは、トップページの「練習メニューを作る」のボタン（MenuShowcase.astro）だけ。
+ * メニューの URL の /? を /builder/? に変えて開くと、そのメニューを読み込む。
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Builder from '../components/builder/Builder';
@@ -179,6 +180,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		 * 「＋ メニューに足す」は押してほしいので、アクセントの色で塗る。「戻る」は見る中身を戻すだけなので、灰色の枠のボタン（docs/principles.md）
 		 */
 		.builder .drill-bar {
+			/* 知らせ「足しました」を帯の下に重ねる基準（下の .notice） */
+			position: relative;
 			display: flex;
 			flex-wrap: wrap;
 			align-items: center;
@@ -200,9 +203,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			color: var(--sl-color-black);
 		}
 		/* 知らせ「足しました」は帯の下（ドリルのページの上）に重ねて出す。帯の中に出すと、折り返してページが上下に動くため */
-		.builder .drill-bar {
-			position: relative;
-		}
 		.builder .drill-bar .notice {
 			position: absolute;
 			top: calc(100% + 6px);

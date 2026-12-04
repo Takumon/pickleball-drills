@@ -30,6 +30,7 @@ import {
 	type MenuItem,
 } from '../../lib/menu';
 import { categories } from '../../config/categories';
+import { ogDiagramTile, ogLayout } from '../../config/og';
 import { peopleFilterOptions, peopleLabel, fitsPeople } from '../../lib/drill-people';
 import {
 	ACTIVE_KEY,
@@ -213,9 +214,45 @@ const rowInView = (anchor: HTMLElement) => {
 	const box = anchor.closest('.catalog-list')?.getBoundingClientRect();
 	return r.bottom > Math.max(0, box?.top ?? 0) && r.top < Math.min(window.innerHeight, box?.bottom ?? Infinity);
 };
-/** 共有の画像の大きさ（src/pages/og/[id].astro）。カードの画像の枠を、読み込む前から同じ形で取っておく */
-const OG_W = 1200;
-const OG_H = 630;
+/** 共有の画像の大きさ（src/config/og.ts） */
+const OG_W = ogLayout.width;
+const OG_H = ogLayout.height;
+/**
+ * 共有の画像の中の、右の図の枠（タイル）の位置と大きさ。カードにはこの枠だけを切り抜いて見せる
+ * （左の題名と文は、カードの下の説明と重なるため）。共有の画像の CSS（src/pages/og/[id].astro）と同じ数から出す（src/config/og.ts）。
+ * カードの枠の角も同じ丸みにして、枠の外の色を見せない
+ */
+const OG_TILE = ogDiagramTile;
+/** カードの図の高さの上限（図の枠は縦長なので、カードの幅いっぱいにすると、カードの下の説明が画面に収まらなくなるため） */
+const PEEK_IMG_MAX_H = 280;
+const pct = (n: number) => `${+(n * 100).toFixed(3)}%`;
+/** 図の枠の形（読み込む前から同じ形で取っておく）と、枠の位置に合わせて画像を置く位置（枠に対する割合） */
+const PEEK_IMG_BOX = {
+	aspectRatio: `${OG_TILE.w} / ${OG_TILE.h}`,
+	// 高さが上限を超えないように、幅は切り捨てる
+	width: `min(100%, ${Math.floor((PEEK_IMG_MAX_H * OG_TILE.w) / OG_TILE.h)}px)`,
+	borderRadius: `${pct(OG_TILE.r / OG_TILE.w)} / ${pct(OG_TILE.r / OG_TILE.h)}`,
+};
+/** 図の枠を真ん中に置くときの左の余白。半端な位置（517.5px など）でぼやけないように、1px 単位に切り捨てる（round() を使えないブラウザでは builder.astro の margin: auto のまま） */
+const PEEK_IMG_LEFT = `max(0px, round(down, (100% - ${PEEK_IMG_BOX.width}) / 2, 1px))`;
+const PEEK_IMG_POS = {
+	width: pct(OG_W / OG_TILE.w),
+	height: pct(OG_H / OG_TILE.h),
+	left: pct(-OG_TILE.x / OG_TILE.w),
+	top: pct(-OG_TILE.y / OG_TILE.h),
+};
+
+/** 行の右端の操作のボタンに付ける印（線で描く。ドリル一覧の切り替えのアイコンと同じ太さ。16×16 の中に描く） */
+const ICON_LINK =
+	'M6.7 9.3a3.3 3.3 0 0 0 5 .4l2-2a3.3 3.3 0 0 0-4.7-4.7L7.9 4.1 M9.3 6.7a3.3 3.3 0 0 0-5-.4l-2 2a3.3 3.3 0 0 0 4.7 4.7l1.1-1.1';
+const ICON_PENCIL = 'M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3';
+const ICON_DUPLICATE = 'M6.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5';
+const ICON_TRASH = 'M2.5 4.5h11 M6.5 4.5v-2h3v2 M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6 M6.8 7.2v4 M9.2 7.2v4';
+const ToolIcon = ({ d }: { d: string }) => (
+	<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+		<path d={d} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+	</svg>
+);
 
 /** 保存の残り方の説明（見出しの横の「?」を押すと、見出しの下に出す） */
 const SAVED_NOTE = 'この端末のこのブラウザにだけ残ります。ほかの端末とは共有されず、ブラウザのデータを消すとなくなります。';
@@ -747,8 +784,12 @@ export default function Builder({ base }: { base: string }) {
 			window.setTimeout(drop, LEAVE_MS);
 		});
 	};
-	/** 一覧の行の「リンクをコピー」（名前の変更の途中なら、先に決めて、新しい題の URL をコピーする） */
+	/**
+	 * 一覧の行の「リンクをコピー」（名前の変更の途中なら、先に決めて、新しい題の URL をコピーする）。
+	 * 名前の変更の途中だったときは、入力欄が消えるので、フォーカスを押した「リンクをコピー」へ移す
+	 */
 	const copyLink = (id: string) => {
+		if (renameRef.current !== null) focusNext.current = '.builder-app .menu-entry.open .entry-copy';
 		finishRename();
 		const s = listRef.current.find((x) => x.id === id);
 		if (s) copy(urlOf(s.query), 'リンクをコピーしました', id);
@@ -1027,15 +1068,6 @@ export default function Builder({ base }: { base: string }) {
 							</span>
 						)}
 					</p>
-					{/* このメニューの操作。見る中身は変えないので、小さな灰色の文字にする（「名前を変更」は一覧の名前のすぐ右に置く） */}
-					<span class="menu-tools">
-						<button type="button" class="sub" onClick={duplicateMenu}>
-							複製
-						</button>
-						<button type="button" class="sub" onClick={deleteMenu}>
-							消す
-						</button>
-					</span>
 				</div>
 
 				<ol class="rows" ref={rowsRef}>
@@ -1215,34 +1247,44 @@ export default function Builder({ base }: { base: string }) {
 												<span class="sr-only">、</span>
 												<span class="entry-meta">{meta}</span>
 											</button>
-											{/* 開いているメニューだけ、名前のすぐ右に置く。開閉のボタンとは別にし、押しても開閉しない */}
-											{isOpen && (
-												<button type="button" class="rename-button" onClick={() => !busy.current && setRenaming(s.name)}>
-													{/* 鉛筆の印（線で描く。ドリル一覧の切り替えのアイコンと同じ太さ） */}
-													<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-														<path
-															d="M10.5 2.5l3 3L6 13l-3.5.5L3 10z M9 4l3 3"
-															fill="none"
-															stroke="currentColor"
-															stroke-width="1.5"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-													</svg>
-													名前を変更
-												</button>
-											)}
 										</>
 									)}
 									{noticeAt(s.id)}
-									<button
-										type="button"
-										class="sub entry-copy"
-										title="このメニューの表示のページのURLをコピーする"
-										onClick={() => copyLink(s.id)}
-									>
-										リンクをコピー
-									</button>
+									{/*
+									  * このメニューの操作は行の右端にまとめる（書き手の指示 2026-12-04）。左から「リンクをコピー」「名前を変更」「複製」「消す」。
+									  * 閉じている行は「リンクをコピー」だけ。開閉のボタンとは別にし、押しても開閉しない。
+									  * 名前を変えている間は「リンクをコピー」だけを残す（名前の入力欄の幅を取るため）
+									  */}
+									<span class="entry-tools">
+										<button
+											type="button"
+											class="entry-tool entry-copy"
+											title="このメニューの表示のページのURLをコピーする"
+											// 名前の変更の途中は、押してもフォーカスを入力欄に残す。入力欄から外れると名前が決まり、
+											// 「名前を変更」などのボタンが戻ってこのボタンが左へ動き、押しても押したことにならないため（名前は copyLink の中で決める）
+											onMouseDown={(e) => renameRef.current !== null && e.preventDefault()}
+											onClick={() => copyLink(s.id)}
+										>
+											<ToolIcon d={ICON_LINK} />
+											リンクをコピー
+										</button>
+										{isOpen && renaming === null && (
+											<>
+												<button type="button" class="entry-tool rename-button" onClick={() => !busy.current && setRenaming(s.name)}>
+													<ToolIcon d={ICON_PENCIL} />
+													名前を変更
+												</button>
+												<button type="button" class="entry-tool" onClick={duplicateMenu}>
+													<ToolIcon d={ICON_DUPLICATE} />
+													複製
+												</button>
+												<button type="button" class="entry-tool" onClick={deleteMenu}>
+													<ToolIcon d={ICON_TRASH} />
+													消す
+												</button>
+											</>
+										)}
+									</span>
 								</div>
 								{isOpen && (
 									<div class="entry-panel" id={`menu-panel-${s.id}`} ref={panelRef}>
@@ -1361,10 +1403,11 @@ function DrillPeek({
 		const topMin = (document.querySelector('header.header')?.getBoundingClientRect().bottom ?? 0) + 8;
 		const bottomMax = window.innerHeight - 8;
 		const right = window.innerWidth - 8;
-		el.style.width = `${Math.max(PEEK_MIN_W, Math.min(PEEK_W, right - (list.right + 12)))}px`;
+		// 幅と位置は 1px 単位にする（カードの中の図の枠が半端な位置でぼやけないように）
+		el.style.width = `${Math.round(Math.max(PEEK_MIN_W, Math.min(PEEK_W, right - (list.right + 12))))}px`;
 		el.style.maxHeight = `${bottomMax - topMin}px`;
-		const left = Math.max(8, Math.min(list.right + 12, right - el.offsetWidth));
-		const top = Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight));
+		const left = Math.round(Math.max(8, Math.min(list.right + 12, right - el.offsetWidth)));
+		const top = Math.round(Math.max(topMin, Math.min(row.top - 10, bottomMax - el.offsetHeight)));
 		el.style.left = `${left}px`;
 		el.style.top = `${top}px`;
 		el.style.visibility = 'visible';
@@ -1374,10 +1417,13 @@ function DrillPeek({
 	const more = (info.stepCount ?? 0) - (info.steps?.length ?? 0);
 	return (
 		<div class="drill-peek" ref={ref} aria-hidden="true" onPointerEnter={onEnter} onPointerLeave={onLeave}>
-			{/* 図のないドリルは、共有の画像がないので出さない。画像はカードを出したときに読み込み、読み込むまで同じ形の枠を取っておく */}
+			{/*
+			  * 共有の画像は右の図の枠だけを切り抜いて見せる（OG_TILE）。図のないドリルは枠が空なので、画像の代わりに名前を出す（builder-catalog.json.ts で og を入れない）。
+			  * 画像はカードを出したときに読み込み、読み込むまで同じ形の枠を取っておく
+			  */}
 			{info.og ? (
-				<span class="peek-img">
-					<img src={info.og} alt="" width={OG_W} height={OG_H} decoding="async" />
+				<span class="peek-img" style={{ ...PEEK_IMG_BOX, marginLeft: PEEK_IMG_LEFT }}>
+					<img src={info.og} alt="" width={OG_W} height={OG_H} decoding="async" style={PEEK_IMG_POS} />
 				</span>
 			) : (
 				<p class="peek-title">{d.title}</p>

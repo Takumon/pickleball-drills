@@ -1196,11 +1196,13 @@ function setup(root: HTMLElement) {
 		// バウンドの印: ボールがその位置を通ったときに出す（data-at = 線の長さに対する割合）。
 		// 球が当たるコーン（data-cone-hit）も同じ時刻に光らせる（書き手と決めた 2026-11-30）
 		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring]), .cone[data-cone-hit]')];
-		// 当たったあとに移すコーン（data-take。移す量）と、繰り返しの前に現れ直すコーン（data-loop。rewind が動かす）
+		// 当たったあとに移すコーン（data-take。移す量）と、繰り返しの前に現れ直すコーン（data-loop。rewind が動かす）。
+		// 当たっていないのに data-take があるコーンは、均等に並べる列で並び直すコーン（hit: false。当たったコーンと同じ時刻にすべる）
 		const takes = [...frame.querySelectorAll<SVGGElement>('.cone[data-take]')].flatMap((g) => {
 			const el = g.querySelector<SVGGElement>('.cone-move');
 			const [dx, dy] = (getAttr(g, 'data-take') ?? '').split(',').map(Number);
-			return el && Number.isFinite(dx) && Number.isFinite(dy) ? [{ el, dx, dy, at: Math.min(1, Number(getAttr(g, 'data-at')) || 1) }] : [];
+			const hit = getAttr(g, 'data-cone-hit') !== null;
+			return el && Number.isFinite(dx) && Number.isFinite(dy) ? [{ el, dx, dy, hit, at: Math.min(1, Number(getAttr(g, 'data-at')) || 1) }] : [];
 		});
 		const loopCones = [...frame.querySelectorAll<SVGGElement>('.cone[data-loop]')];
 		// 手から弾ませる球の輪（弾んだ瞬間に出す）
@@ -1570,8 +1572,12 @@ function setup(root: HTMLElement) {
 		// そのため振りは、打点に来る hitDelay 前から始める（弾んでいる間・落ちてくる間に振る）
 		const swingStart = Math.max(0, preMs - hitDelay);
 		const hitAt = swingStart + hitDelay;
-		// コーンを移す時刻（手の始まりから）: 球がコーンに着く時刻（ボールは eb = sin(t·π/2) で進むので、その逆で求める）から TAKE_DELAY_MS あと
-		const takeStarts = takes.map((tk) => hitAt + (duration * 2 * Math.asin(tk.at)) / Math.PI + TAKE_DELAY_MS);
+		// コーンを移す時刻（手の始まりから）: 球がコーンに着く時刻（ボールは eb = sin(t·π/2) で進むので、その逆で求める）から TAKE_DELAY_MS あと。
+		// 並び直すコーン（hit: false）は、当たったコーンが移り始めるのと同時にすべる（列が詰まる・空くのと、取ったコーンが加わるのを一緒に見せる。書き手の指摘 2026-12-04）
+		const hitTakeStarts = takes.filter((tk) => tk.hit).map((tk) => hitAt + (duration * 2 * Math.asin(tk.at)) / Math.PI + TAKE_DELAY_MS);
+		const takeStarts = takes.map((tk) =>
+			tk.hit || hitTakeStarts.length === 0 ? hitAt + (duration * 2 * Math.asin(tk.at)) / Math.PI + TAKE_DELAY_MS : Math.min(...hitTakeStarts),
+		);
 		const takeEnd = takes.length ? Math.max(...takeStarts) + TAKE_MS : 0;
 		const drawTakes = (elapsed: number) =>
 			takes.forEach((tk, k) => {

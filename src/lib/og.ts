@@ -8,7 +8,7 @@
  * それより前の手（最初のディンクの往復など）は描かない。
  * 4. 主役の手に球が2つ以上あるとき（球を2つ以上同時に使うドリル）は、その手だけを描く（全部の球が同時に飛ぶ様子が決めの場面）
  * 合わないドリルは、図のデータの ogSteps で描く手（番号）を指定する。
- * 選んだ手は 1, 2… と番号を振り直し、人とコーンはその最初の手の時点の位置に置く（前の手で移したコーンは移した先。takeCone）。
+ * 選んだ手は 1, 2… と番号を振り直し、人とコーンはその最初の手の時点の位置に置く（前の手で移したコーンは移した先、均等に並べる列はその時点の並び。takeCone）。
  * 選んだ手の中でコーンを移す球は、移す前の当たった位置のまま描く（当てた瞬間の絵にする。Court.astro の stillPanel）。
  */
 import type { Diagram } from '../content.config';
@@ -44,10 +44,11 @@ export function ogDiagram(d: Diagram): Diagram {
 	for (const s of d.shots) {
 		if (steps(s) < first && s.type === 'move' && typeof s.from === 'string' && typeof s.to !== 'string') pos.set(s.from, s.to);
 	}
-	// 選んだ手より前に、球が当たって移したコーン（takeCone）は、移した先に置く
-	const cones = [...d.cones];
-	for (const s of [...d.shots].sort((a, b) => steps(a) - steps(b)))
-		if (steps(s) < first && s.cone !== undefined && s.coneTake && cones[s.cone]) cones[s.cone] = s.coneTake;
+	// 選んだ手より前に、球が当たって移したコーン（takeCone）は、移した先に置く。均等に並べる列は、その時点の数で並び直した位置
+	// （打球の coneAfter は、その球で移したあとの全部のコーンの位置。打つ順で最後のものが、選んだ手の始まりの並び）
+	let cones = [...d.cones];
+	for (const s of d.shots.map((s, i) => ({ s, i })).sort((a, b) => steps(a.s) - steps(b.s) || a.i - b.i).map(({ s }) => s))
+		if (steps(s) < first && s.coneAfter) cones = s.coneAfter;
 	const order = [...new Set(picked.map(steps))].sort((a, b) => a - b);
 	return {
 		...d,

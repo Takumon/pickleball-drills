@@ -108,7 +108,8 @@ interface Props {
 	lineMarkers?: [Point, Point][];
 	/**
 	 * コーン（pt: 置き場所、hitAt: このコマで球が当たるなら、球が着く所（線の長さに対する割合）。着いた瞬間に光る）。
-	 * take: 当たったあとに移す先（打球の takeCone。アニメーションでは、はじけたあとにすべって移る。court-anim.ts）。
+	 * take: このコマで移る先（打球の takeCone で当たったあとに移す先と、均等に並べる列で並び直す先。アニメーションでは、はじけたあとに
+	 * 当たったコーンと並び直すコーンが一緒にすべって移る。court-anim.ts）。
 	 * loopTo: 繰り返して最初の手へ戻るときに、薄くして消してから現れ直す位置（最後のコマだけ。court-anim.ts の rewind）
 	 */
 	cones?: { pt: Point; hitAt?: number; take?: Point; loopTo?: Point }[];
@@ -610,7 +611,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 				data-take={animated && c.take ? `${r2(c.take[0] - c.pt[0])},${r2(c.take[1] - c.pt[1])}` : undefined}
 				data-loop={animated && c.loopTo ? `${r2(c.loopTo[0] - c.pt[0])},${r2(c.loopTo[1] - c.pt[1])}` : undefined}
 			>
-				{/* 移すコーン（data-take）は、光とコーンの形だけを .cone-move に入れて動かす。はじける印（.cone-burst）は当たった所に残す */}
+				{/* 移すコーン（data-take。並び直すコーンも）は、光とコーンの形だけを .cone-move に入れて動かす。はじける印（.cone-burst）は当たった所に残す */}
 				{((inner) => (animated && c.take ? <g class="cone-move">{inner}</g> : inner))([
 					<circle class="cone-glow" cx={c.pt[0]} cy={c.pt[1]} r={CONE.size * coneK * 1.15} />,
 					((g) => (

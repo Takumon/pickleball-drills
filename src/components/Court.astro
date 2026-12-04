@@ -738,27 +738,28 @@ const stepBackTwoHand: Set<Shot> = (() => {
 /**
  * コーン（書き手と決めた 2026-11-30）: 各コマのコーンの位置と、そのコマで球が当たるか。当たるコーンは、球が着いた瞬間
  * （hitAt: 線の長さに対する割合。弾む印と同じ）に光る。球が当たらないコマのコーンは置いてあるだけ。
- * 当たったコーンを移す球（打球の takeCone。書き手の指摘 2026-12-04。dnk014）: そのコマでは、当たってはじけたあと、移す先（take）へすべって移る
- * （court-anim.ts）。次のコマからは、移す先に置く（coneStarts: 各コマの始まりのコーンの位置）
+ * 当たったコーンを移す球（打球の takeCone。書き手の指摘 2026-12-04。dnk014）: そのコマでは、当たってはじけたあと、移す先（take）へすべって移る。
+ * 均等に並べる列（config/court.ts の coneRowOf）でコーンが抜けた列・加わった列のコーンも、同じ時刻に並び直す先（take）へすべる（court-anim.ts）。
+ * 次のコマからは、移したあとの位置に置く（coneSteps: 各コマの始まりと終わりのコーンの位置。終わりは打球の coneAfter）
  */
-const coneStarts: Point[][] = (() => {
+const coneSteps: { start: Point[]; end: Point[] }[] = (() => {
 	let at: Point[] = [...diagram.cones];
 	return groups.map((g) => {
 		const start = at;
-		at = [...at];
-		for (const s of g.shots) if (s.cone !== undefined && s.coneTake && at[s.cone]) at[s.cone] = s.coneTake;
-		return start;
+		for (const s of g.shots) if (s.coneAfter) at = s.coneAfter;
+		return { start, end: at };
 	});
 })();
-/** コーンのどれかが、どこかのコマで置かれる所（移す前と移した先の両方。表示範囲と、線の名前をよける箱に使う） */
-const coneSpots: Point[] = [...diagram.cones, ...diagram.shots.flatMap((s) => (s.cone !== undefined && s.coneTake ? [s.coneTake] : []))];
-const conesOf = (lines: { cone?: number; coneTake?: Point; bounces?: { at: number }[] }[], starts: Point[]) =>
-	starts.map((pt, k) => {
+/** コーンのどれかが、どこかのコマで置かれる所（移す前と移した先の両方。表示範囲に使う） */
+const coneSpots: Point[] = [...diagram.cones, ...diagram.shots.flatMap((s) => s.coneAfter ?? [])];
+const samePt = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+const conesOf = (lines: { cone?: number; bounces?: { at: number }[] }[], { start, end }: { start: Point[]; end: Point[] }) =>
+	start.map((pt, k) => {
 		const hit = lines.find((l) => l.cone === k);
 		return {
 			pt,
 			hitAt: hit ? (hit.bounces?.[hit.bounces.length - 1]?.at ?? 1) : undefined,
-			take: hit?.coneTake,
+			take: end[k] && !samePt(end[k], pt) ? end[k] : undefined,
 			/** 繰り返して最初の手へ戻るときに現れ直す位置（最後のコマだけ。下の panels のあとで決める） */
 			loopTo: undefined as Point | undefined,
 		};
@@ -1030,15 +1031,15 @@ const panels = groups.map((g, gi) => {
 		: undefined;
 	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）。経由点（via）も通るので含める
 	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
-	return { n: g.n, figures, lines, cones: conesOf(lines, coneStarts[gi]), win, moveEnds: [...movedTo.values(), ...viaPts] };
+	return { n: g.n, figures, lines, cones: conesOf(lines, coneSteps[gi]), win, moveEnds: [...movedTo.values(), ...viaPts] };
 });
 // 繰り返して最初の手へ戻るとき、最後のコマの終わり（移したコーンは移した先）と最初のコマの始まりで位置が違うコーンは、
 // その場で薄くして消し、最初の位置に現れる（court-anim.ts の rewind）。すべって戻すと、相手が取り返したように見えるため
 {
-	const first = coneStarts[0];
+	const first = coneSteps[0].start;
 	for (const [k, c] of panels[panels.length - 1].cones.entries()) {
 		const end = c.take ?? c.pt;
-		if (first[k] && Math.hypot(end[0] - first[k][0], end[1] - first[k][1]) > 1e-6) c.loopTo = first[k];
+		if (first[k] && !samePt(end, first[k])) c.loopTo = first[k];
 	}
 }
 // 両手でパドルを持つ人（両手のバック。BACKHAND_FORM の double。ダブルバックハンド。書き手 2026-12-01）: 図のどこかのコマで両手で持つ人は、
@@ -1165,12 +1166,19 @@ const clampX = (x: number, half: number) => {
  * コーンの三角の箱は、描く形（CourtFrame.astro の coneGeom）と同じ config/court.ts の coneScale・coneTriangle で求める（重心を置き場所に合わせ、上へ高さの 2/3、下へ 1/3）。
  * 縁の線と名前の縁取りの分（CONE_LABEL_GAP）だけ広げて、名前の箱との重なりの面積で見る
  */
-const coneK = coneScale(diagram.cones, PLAYER_R);
 const CONE_LABEL_GAP = 0.3;
-const coneBoxes = coneSpots.map((pt) => {
-	const { top, right, left } = coneTriangle(pt, coneK);
-	return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
-});
+type Box = { x0: number; x1: number; y0: number; y1: number };
+/**
+ * コマに描くコーンの箱。コーンを移すコマ（takeCone）では、移す前と移した先（並び直す先）の両方を見る。
+ * 大きさは、そのコマのコーンの位置から決める（CourtFrame.astro と同じ）
+ */
+const coneBoxesOf = (cs: { pt: Point; take?: Point }[]): Box[] => {
+	const k = coneScale(cs.map((c) => c.pt), PLAYER_R);
+	return cs.flatMap((c) => (c.take ? [c.pt, c.take] : [c.pt])).map((pt) => {
+		const { top, right, left } = coneTriangle(pt, k);
+		return { x0: left[0] - CONE_LABEL_GAP, x1: right[0] + CONE_LABEL_GAP, y0: top[1] - CONE_LABEL_GAP, y1: left[1] + CONE_LABEL_GAP };
+	});
+};
 /**
  * 線の名前は、柵にも重ねない（コーンと同じ扱い。書き手と決めた 2026-11-30: しましまの柵にして目立つようになり、drp003 の派生形 return の「リターン」が横木の端にかかっていた）。
  * 柵の線分ごとに、線分の箱を、描く太さの半分（両端と角の丸い頭の半径と縁。CourtFrame.astro の FENCE_LOOK、約 0.4）と
@@ -1182,7 +1190,7 @@ const fenceBoxes = [...diagram.fences, ...diagram.lineMarkers].map(([a, b]) => {
 	return { x0: Math.min(a[0], b[0]) - pad, x1: Math.max(a[0], b[0]) + pad, y0: Math.min(a[1], b[1]) - pad, y1: Math.max(a[1], b[1]) + pad };
 });
 /** 名前の箱と、コーン・柵の箱との重なりの面積の合計 */
-const coneOverlap = (x: number, y: number, half: number) =>
+const coneOverlap = (coneBoxes: Box[], x: number, y: number, half: number) =>
 	[...coneBoxes, ...fenceBoxes].reduce(
 		(sum, b) =>
 			sum + Math.max(0, Math.min(x + half, b.x1) - Math.max(x - half, b.x0)) * Math.max(0, Math.min(y + labelH / 2, b.y1) - Math.max(y - labelH / 2, b.y0)),
@@ -1217,7 +1225,7 @@ const lineInBox = (pts: Point[], x: number, y: number, half: number) =>
 		}
 		return false;
 	});
-const nudgeOffCones = (cands: LabelCand[], on: Point[], half: number, bodies: Point[], hitsOther: (x: number, y: number) => boolean) => {
+const nudgeOffCones = (coneBoxes: Box[], cands: LabelCand[], on: Point[], half: number, bodies: Point[], hitsOther: (x: number, y: number) => boolean) => {
 	const step = labelH / 4;
 	let best: { x: number; y: number; area: number; dy: number } | undefined;
 	for (const c of cands) {
@@ -1227,7 +1235,7 @@ const nudgeOffCones = (cands: LabelCand[], on: Point[], half: number, bodies: Po
 				const y = c.pt[1] + dy;
 				if (Math.abs(y - COURT.net) < 1.6 || y - labelH / 2 < top || y + labelH / 2 > bottom) continue;
 				if (!lineInBox(on, x, y, half) || !boxClearOfBodies(x, y, half, bodies) || hitsOther(x, y)) continue;
-				const area = coneOverlap(x, y, half);
+				const area = coneOverlap(coneBoxes, x, y, half);
 				if (!best || area < best.area - 1e-9 || (area < best.area + 1e-9 && Math.abs(dy) < best.dy)) best = { x, y, area, dy: Math.abs(dy) };
 			}
 		}
@@ -1237,19 +1245,20 @@ const nudgeOffCones = (cands: LabelCand[], on: Point[], half: number, bodies: Po
 for (const pn of panels) {
 	// 人の丸は、手の始まりの位置と、その手で動いた先（move の行き先。動いた先で球を受ける byIdTo と同じ）の両方を見る
 	const bodies = [...pn.figures.map((f) => [f.x, f.y] as Point), ...pn.moveEnds];
+	const boxes = coneBoxesOf(pn.cones);
 	const placed: { x: number; y: number; half: number }[] = [];
 	for (const l of pn.lines) {
 		if (!l.label) continue;
 		const half = labelHalf(l.label);
 		const cands = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => ({ ...c, pt: [clampX(c.pt[0], half), c.pt[1]] as Point }));
 		l.labelCands = cands;
-		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(c.pt[0], c.pt[1], half) })));
+		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(boxes, c.pt[0], c.pt[1], half) })));
 		// 線の上のどこに置いても、名前の箱が人の丸（動いた先も）にかかるとき（短い線に長い名前など）も、上下にずらした所を試す
 		// （書き手の指摘 2026-12-02。drv002 の「手投げ（フォア側）」が、動いた先の B にかかっていた）。コーン・柵との重なりは増やさない
 		const onBody = !boxClearOfBodies(best.pt[0], best.pt[1], half, bodies);
 		const nudged =
 			best.area > 0 || onBody
-				? nudgeOffCones(cands, l.labelOn ?? [], half, bodies, (x, y) => placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < labelH))
+				? nudgeOffCones(boxes, cands, l.labelOn ?? [], half, bodies, (x, y) => placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < labelH))
 				: undefined;
 		l.mid = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : best.pt;
 		placed.push({ x: l.mid[0], y: l.mid[1], half });
@@ -1318,6 +1327,7 @@ const stillPanel = still
 if (stillPanel) {
 	const h = labelH;
 	const bodies = stillPanel.figures.map((f) => [f.x, f.y] as Point);
+	const boxes = coneBoxesOf(stillPanel.cones);
 	const placed: { x: number; y: number; half: number }[] = [];
 	const hits = (x: number, y: number, half: number) =>
 		placed.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - y) < h);
@@ -1331,12 +1341,12 @@ if (stillPanel) {
 			// 元の位置から近い順に、下・上・下・上… と1段ずつ試す
 			let y = y0;
 			for (let i = 1; hits(x, y, half) && i <= 8; i++) y = y0 + Math.ceil(i / 2) * h * (i % 2 ? 1 : -1);
-			return { rank: c.rank, area: coneOverlap(x, y, half), x, y };
+			return { rank: c.rank, area: coneOverlap(boxes, x, y, half), x, y };
 		});
 		const best = pickLabel(opts);
 		// 名前の箱が人の丸にかかるときも、上下にずらした所を試す（ページの図と同じ決まり）
 		const onBody = !boxClearOfBodies(best.x, best.y, half, bodies);
-		const nudged = best.area > 0 || onBody ? nudgeOffCones(l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
+		const nudged = best.area > 0 || onBody ? nudgeOffCones(boxes, l.labelCands ?? [], l.labelOn ?? [], half, bodies, (x, y) => hits(x, y, half)) : undefined;
 		const [x, y] = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : [best.x, best.y];
 		l.mid = [x, y];
 		placed.push({ x, y, half });

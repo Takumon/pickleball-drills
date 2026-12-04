@@ -162,7 +162,7 @@ const diagram = z.object({
 	/**
 	 * ラインマーカー（書き手 2026-12-02。rtn002）: コートに置く平たい線の目印。「手前/奥-深さ」（例: far-deep。深さは DEPTHS か PLACE_DEPTHS）は
 	 * ベースラインと平行に、コートの幅いっぱいに置く。「手前/奥-左/右-深さ」（例: far-left-deep）は、その半面の幅だけに置く（rtn002）。「手前/奥-レーン-kitchen」（例: far-left-kitchen。gam012）は、ネットと直角に、そのレーンの所に
-	 * キッチンラインからネットの手前まで置く（config/court.ts の LINE_MARKER）。
+	 * キッチンラインからネットの手前まで置く（config/court.ts の LINE_MARKER）。「手前/奥-レーン-kitchenLine」（例: near-center-kitchenLine。dnk017）は、ネットと直角に1本だけ、キッチンラインに少しかけて大部分を後ろに置く。
 	 * 打球の行き先に marker.beyond.<レーン>（越えた所）・marker.short.<レーン>（手前）と書ける（ベースラインと平行な、最初のラインマーカーを使う）。
 	 * 判定役（role: judge）がいる図では、ベースラインと平行なラインマーカーの側に落ちる球ごとに、判定役のサイン（call）をコードが決める
 	 */
@@ -204,7 +204,7 @@ const diagram = z.object({
 		if (!g)
 			ctx.addIssue({
 				code: 'custom',
-				message: `コート図: ラインマーカー "${name}" は「手前/奥-深さ」（ベースラインと平行。例: far-deep）でも「手前/奥-左/右-深さ」（半面だけ。例: far-left-deep）でも「手前/奥-レーン-kitchen」（ネットと直角。例: far-left-kitchen）でもない`,
+				message: `コート図: ラインマーカー "${name}" は「手前/奥-深さ」（ベースラインと平行。例: far-deep）でも「手前/奥-左/右-深さ」（半面だけ。例: far-left-deep）でも「手前/奥-レーン-kitchen」（ネットと直角。例: far-left-kitchen）でも「手前/奥-レーン-kitchenLine」（キッチンラインの所に1本。例: near-center-kitchenLine）でもない`,
 			});
 		return g ?? { across: true as const, segment: [[0, 0], [0, 0]] as [[number, number], [number, number]] };
 	});

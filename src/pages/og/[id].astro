@@ -233,8 +233,9 @@ const vars = { ...og, ogW: px(ogLayout.width), ogH: px(ogLayout.height), diagram
 				const target = pool.find((c) => c.whole)?.lines ?? Math.min(...pool.map((c) => c.lines));
 				set(pool.find((c) => c.lines === target).size);
 			};
-			fitTitle();
+			// 先に fonts.ready を登録し、1回目の測りで例外が出ても、フォントが読めたあとに測り直す
 			document.fonts.ready.then(fitTitle);
+			try { fitTitle(); } catch (e) { console.error(e); }
 		</script>
 	</body>
 </html>

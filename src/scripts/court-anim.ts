@@ -2359,6 +2359,8 @@ function setup(root: HTMLElement) {
 					const wait = flowLoops() && flowEndAt !== undefined ? Math.max(0, flowEndAt - clock()) : PAUSE_MS;
 					if (playing) timer = later(() => playFrom(0, true), wait);
 				});
+			// 最後の手のあと LOOP_PAUSE_MS - REWIND_MS（0.4秒）止まってから戻り始める。戻る時間は道のりで 0.7秒から延びる（rewindMs）ので、
+			// 1周のあとの間は「0.4秒＋戻る時間＋PAUSE_MS」になり、長く戻る図では 1.1秒より長い
 			}, LOOP_PAUSE_MS - REWIND_MS);
 		});
 	}

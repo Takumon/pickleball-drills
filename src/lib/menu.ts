@@ -71,6 +71,8 @@ export const RENAMED_IDS: Record<string, string> = {
 	'lob004.fh': 'lob004',
 	'lob004.bh': 'lob004',
 	gam011: 'gam006.smash',
+	// やめた派生形（制限なし）は、既定の派生形（フォア）で読む
+	'vly019.random': 'vly019',
 };
 
 /**

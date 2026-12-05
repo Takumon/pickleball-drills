@@ -85,6 +85,13 @@ const diagram = z.object({
 				 * 書いた人には、番号のある全部の手に1つずつ flow の move を書く（書かない手があると、そこで止まる）
 				 */
 				flow: z.boolean().optional(),
+				/**
+				 * 回り道（経由点のある move だけ。レビューの指摘 2026-12-05。drv004）。コーンなどをよけて、経由点を通って行き先へ回り込む動きに書く。
+				 * 経由点のある動きは、ふつう同じ手の球が届くまでに動き終えるように縮める（「前へ出て、すぐ戻る」動きのため）。
+				 * detour を書いた動きは縮めず、人のふつうの速さで動く（手の長さの上限 ANIM_MS_MAX も当てない）。その手の球は、人が着くまでかけてゆっくり飛ぶ。
+				 * 経由点では止まらず、道のりの上を1つの動きとして進む（打ちながら動く人は、打った勢いで速く動き出して、着く所でゆるめる）
+				 */
+				detour: z.boolean().optional(),
 				type: z.enum(keysOf<ShotType>(shotLabels)),
 				/** 曲げる量（距離に対する割合）。ロブは指定しなければ 0.25 */
 				curve: z.number().optional(),
@@ -586,6 +593,11 @@ const diagram = z.object({
 	for (const s of shots)
 		if (s.via !== undefined && (s.type !== 'move' || typeof s.from !== 'string' || !ids.has(s.from) || (typeof s.via === 'string' && ids.has(s.via))))
 			ctx.addIssue({ code: 'custom', message: `コート図: via（経由点）は人の動き（type: move）で、from に人の ID を書いたときだけに書ける。via は位置の名前か座標（人の ID は書けない）: ${String(s.from)} → ${String(s.to)}` });
+	// 回り道（detour）は、経由点（via）のある人の動き（move）だけに書ける。回り続ける人の動き（flow）とは一緒に書けない
+	// （flow は手の長さ全体にならして動くので、縮めない・延ばすの決まりが当たらない）
+	for (const s of shots)
+		if (s.detour && (s.type !== 'move' || s.via === undefined || s.flow))
+			ctx.addIssue({ code: 'custom', message: `コート図: detour（回り道）は、経由点 via のある人の動き（type: move）だけに書ける。flow とは一緒に書けない: ${String(s.from)} → ${String(s.to)}` });
 	// 回り続ける人の動き（flow）は、人（ID）の move だけに書ける。書いた人は、番号のある全部の手に1つずつ flow の move を書く
 	// （書かない手で止まると、止まらずに回り続ける決まりにならない。書き手が決めた 2026-12-05。drv005）
 	{

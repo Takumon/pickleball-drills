@@ -231,7 +231,8 @@ function viaMoveOf(s: Shot, start: Point, via: Point, end: Point) {
 		ys: path.map((p) => p[1]),
 		bounces: [] as { pt: Point; at: number }[],
 		heights: undefined,
-		ms: animMs('move', dist),
+		// 回り道（detour）は上限を当てず、人のふつうの速さで動く時間にする（下の「経由点のある動き」の縮める処理からも外す）
+		ms: animMs('move', dist, undefined, !s.detour),
 		pre: undefined,
 		preFromH: undefined,
 		prePop: false,
@@ -1084,6 +1085,8 @@ const panels = groups.map((g, gi) => {
 		quick: !s.flow && quickStep(s),
 		// 回り続ける人の動き（flow）: 手の長さ全体（手と手の間も含む）にならして、同じ速さで動き続ける（court-anim.ts の flowPeriod）
 		flow: s.type === 'move' && !!s.flow,
+		// 回り道（detour。経由点のある move）: 縮めずに人のふつうの速さで動き、経由点で止まらない（court-anim.ts の detourPath）
+		detour: s.type === 'move' && !!s.detour,
 		// 判定役のサイン（content.config.ts の call）と、文字を出す所（callOf）
 		call: s.call,
 		callAt: s.call ? callOf(s, line.d) : undefined,
@@ -1096,10 +1099,11 @@ const panels = groups.map((g, gi) => {
 	});
 	// 経由点のある動き（via。前へ出て、すぐ戻る）は、同じ手の打球が相手に届くまでに戻り終える（手を長くしない。書き手の指摘 2026-11-30）。
 	// 道のりの時間がそれより長ければ、その分だけ速く動く
+	// 回り道（detour。レビューの指摘 2026-12-05。drv004）は縮めない。人のふつうの速さで動き、その手の球は人が着くまでかけて飛ぶ（court-anim.ts の handTiming）
 	{
 		const ballMs = Math.max(0, ...lines.filter((l) => l.type !== 'move').map((l) => l.ms));
 		for (const l of lines)
-			if (l.type === 'move' && !l.flow && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
+			if (l.type === 'move' && !l.flow && !l.detour && 'via' in l && Array.isArray(l.via) && ballMs > 0) l.ms = Math.min(l.ms, Math.max(ANIM_MS_MIN, ballMs - (l.delay ?? 0)));
 		// 速い球（SHOT_PACE が fast）の手で、球を打ちも受けもしない人の動き（球を見て寄るだけの動き。コードが足す FAST_COVER の寄りなど）は、
 		// 球が飛ぶ時間を引き伸ばさない（書き手の指摘 2026-12-01。gam008: スピードアップが遅い）。court-anim.ts はその手の球と人の動きの
 		// いちばん長い時間（data-ms + data-delay）に合わせて球を飛ばす。反応の遅れ（reactionMs 510ms）と動く時間の下限（ANIM_MS_MIN 400ms）を

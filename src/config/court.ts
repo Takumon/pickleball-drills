@@ -750,11 +750,14 @@ export const KITCHEN_SWING = { arm: 0.3, dip: 15, rise: 12, lean: 0.25 } as cons
 export const ANIM_MS_MIN = 400;
 export const ANIM_MS_MAX = 2000;
 
-/** 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す。kmh を渡すと、種類の速さの代わりに使う（片手ずつ投げる手投げの TOSS_HAND_KMH） */
-export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[type]): number {
+/**
+ * 距離（ft）と種類から、アニメーションで飛ぶ（動く）時間（ミリ秒）を出す。kmh を渡すと、種類の速さの代わりに使う（片手ずつ投げる手投げの TOSS_HAND_KMH）。
+ * cap を false にすると、上限（ANIM_MS_MAX）を当てない（回り道の人の動き。content.config.ts の detour。長い道のりも人のふつうの速さで動く）
+ */
+export function animMs(type: ShotType, distanceFt: number, kmh = shotSpeedKmh[type], cap = true): number {
 	const ftPerSec = (kmh * 1000) / 3600 / 0.3048;
 	const ms = (distanceFt / ftPerSec) * 1000 * ANIM_SLOWDOWN;
-	return Math.round(Math.min(ANIM_MS_MAX, Math.max(ANIM_MS_MIN, ms)));
+	return Math.round(Math.min(cap ? ANIM_MS_MAX : Infinity, Math.max(ANIM_MS_MIN, ms)));
 }
 
 /**

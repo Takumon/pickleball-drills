@@ -90,6 +90,8 @@ interface Line {
 	shift?: Point | number[];
 	/** ロブに下がる人: 後ろを向いて走り、最後に前足を踏み込んで前を向き直る（横から見た図） */
 	run?: boolean;
+	/** 回り続ける人の動き（データの flow）: 手の長さ全体（手と手の間も含む）にならして、同じ速さで動き続ける（court-anim.ts の flowPeriod） */
+	flow?: boolean;
 	/** 手で投げる球: 投げる前に球を手に乗せて運ぶ（catch: 前の手で受けた球、new: 新しい球）。court-anim.ts の運ぶ球 */
 	carry?: 'catch' | 'new';
 	/** 受けた球を運ぶ人の体の真ん中（上から見た図）。「受ける」の文字をこの横（コートの真ん中の側）に出す（両手の横に出すと、線の名前と重なった） */
@@ -531,6 +533,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						data-pre-from-h={animated && l.preFromH !== undefined ? l.preFromH : undefined}
 						data-pre-pop={animated && l.prePop ? '' : undefined}
 						data-run={animated && l.run ? '' : undefined}
+						data-flow={animated && l.flow ? '' : undefined}
 						data-fresh={animated && l.type !== 'move' && (l.feed || l.fresh || (l.pre && l.preFromH === undefined)) ? '' : undefined}
 						data-delay={animated && l.delay ? l.delay : undefined}
 						data-carry={animated && l.carry ? l.carry : undefined}

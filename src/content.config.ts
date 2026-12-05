@@ -78,6 +78,13 @@ const diagram = z.object({
 				 * 別の手に分けると、手と手の間（0.7秒）を待ってから戻るので、戻るのが遅く見える（書き手の指摘 2026-11-30。drp006）
 				 */
 				via: z.union([z.string(), point]).optional(),
+				/**
+				 * 回り続ける人の動き（move だけ。書き手が決めた 2026-12-05。drv005）。円を回るように、手をまたいで動き続ける人の動きに書く。
+				 * 反応の遅れを付けず、手の始まりから次の手が始まるまで（手と手の間も含む）、同じ速さで動き続ける。経由点（via）でも止まらない。
+				 * 図の中で回り続ける人の手の長さはそろう（いちばん長い手に合わせる。court-anim.ts の flowPeriod）。
+				 * 書いた人には、番号のある全部の手に1つずつ flow の move を書く（書かない手があると、そこで止まる）
+				 */
+				flow: z.boolean().optional(),
 				type: z.enum(keysOf<ShotType>(shotLabels)),
 				/** 曲げる量（距離に対する割合）。ロブは指定しなければ 0.25 */
 				curve: z.number().optional(),
@@ -579,6 +586,33 @@ const diagram = z.object({
 	for (const s of shots)
 		if (s.via !== undefined && (s.type !== 'move' || typeof s.from !== 'string' || !ids.has(s.from) || (typeof s.via === 'string' && ids.has(s.via))))
 			ctx.addIssue({ code: 'custom', message: `コート図: via（経由点）は人の動き（type: move）で、from に人の ID を書いたときだけに書ける。via は位置の名前か座標（人の ID は書けない）: ${String(s.from)} → ${String(s.to)}` });
+	// 回り続ける人の動き（flow）は、人（ID）の move だけに書ける。書いた人は、番号のある全部の手に1つずつ flow の move を書く
+	// （書かない手で止まると、止まらずに回り続ける決まりにならない。書き手が決めた 2026-12-05。drv005）
+	{
+		const steps = [...new Set(shots.flatMap((s) => (s.n === undefined ? [] : [s.n])))];
+		const flowers = new Set<string>();
+		for (const s of shots) {
+			if (!s.flow) continue;
+			if (s.type !== 'move' || typeof s.from !== 'string' || !ids.has(s.from) || s.n === undefined)
+				ctx.addIssue({ code: 'custom', message: `コート図: flow（回り続ける）は、番号 n のある人の動き（type: move）で、from に人の ID を書いたときだけに書ける: ${String(s.from)} → ${String(s.to)}` });
+			else flowers.add(s.from);
+		}
+		// コードが足す動きも、回り続ける人には足せない（足した動きは flow でないので、その手で止まる。コードレビューの指摘 2026-12-05）:
+		// 受けるときの位置（sidestep）の行き来と、見送る人（letGo）が体をずらす動き（components/Court.astro の letGoMovesOf）
+		for (const p of d.players)
+			if (p.sidestep && flowers.has(p.id))
+				ctx.addIssue({ code: 'custom', message: `コート図: 回り続ける人 ${p.id} に sidestep は書けない（sidestep の行き来の動きはコードが足すので、回り続ける動きが止まる）` });
+		for (const s of shots)
+			if (s.letGo !== undefined && flowers.has(s.letGo))
+				ctx.addIssue({ code: 'custom', message: `コート図: 回り続ける人 ${s.letGo} を letGo（見送る人）にはできない（見送る人が体をずらす動きはコードが足すので、回り続ける動きが止まる）: ${String(s.from)} → ${String(s.to)}` });
+		for (const id of flowers)
+			for (const n of steps) {
+				const count = shots.filter((s) => s.flow && s.from === id && s.n === n).length;
+				const other = shots.some((s) => s.type === 'move' && !s.flow && s.from === id && s.n === n);
+				if (count !== 1 || other)
+					ctx.addIssue({ code: 'custom', message: `コート図: 回り続ける人 ${id} の手 ${n} に、flow の move がちょうど1つない（回り続ける人は、全部の手に1つずつ flow の move を書く。flow でない move は書かない）` });
+			}
+	}
 	// 即勝ち（win）は、勝った組を point から決めるので、point と一緒に書く（ないと勝ちの表示が出ないので、ビルドを止める）
 	for (const s of shots)
 		if (s.win && !s.point)

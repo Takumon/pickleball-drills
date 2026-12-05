@@ -1359,6 +1359,232 @@ const nudgeOffCones = (coneBoxes: Box[], cands: LabelCand[], on: Point[], half: 
 	}
 	return best;
 };
+/**
+ * 名前が線より長いときは、名前を線の横にずらして置き、ほかの線にも重ねない（書き手が決めた 2026-12-05。vly019: A と B の間が約2.6m と短く、
+ * 「優しいボレー」などの名前が線を隠し、アニメーションでは毎回、球が文字の上を横切っていた）。
+ * 名前の表示する幅（文字数 × 文字の大きさ。labelW）が、描く線の長さより長い線だけに使う。線が名前より長い図は、今までどおり線の上に置く。
+ * 線の上の点（線の長さの 1〜9 割。BESIDE_AT）から、線に直角な向きの両側へ、名前の箱が線にかからない所から少しずつ離して試す。
+ * 自分の線と同じ図のほかの線（球の通り道。球の半径と線の太さの分 gap をあける）・人の丸・パドル・ネット・ほかの名前や表示・コーン・柵にかからず、
+ * 図の枠に収まる所のうち、線にいちばん近い所（同じくらいなら、名前の真ん中が線の真ん中に近い所）に置く。
+ * 線の横と言える所だけに置く: 名前の真ん中を線の向きへ写した所が線の両端の間にあり（線の先の延長には置かない）、線とのすき間が maxGap 以内。
+ * アニメーションでは、パドルが球を追って体のまわりを動くので、まず体の前のパドルの届く半円（reach）をよけた所を探し、なければ人の丸とその手の腕・パドルの線をよける。
+ * どこにも置けないときは、今までどおり線の上に置く（線の横に置けない図を、前より悪くしないため）
+ */
+const SIDE_LABEL = {
+	/** 名前の箱と線のすき間。アニメーションは球が線の上を通るので、球の半径（いちばん大きいとき）と線の太さの分 */
+	gap: still ? 1 : TOP_BALL_R.max + 0.4,
+	/** 人の丸・パドルと名前の箱のすき間 */
+	bodyGap: 0.3 * FIG,
+	/** アニメーションでパドルが届く円の半径（体の中心から。figureOf のパドルの先は約 2.8 で、球へ手を伸ばして打つ手はさらに先へ出る。dnk012 で測った） */
+	reach: 3.4 * FIG,
+	/** パドルが体の後ろへ回る分（体の中心から後ろへ。肩は体の中心より少し前にある） */
+	back: 0.5 * FIG,
+	/** 線から離す量の刻みと、名前の箱が線にかからない所から離す上限 */
+	step: 0.25,
+	maxOut: 10,
+	/** 名前の箱と線のすき間の上限（これより離れた所にしか置けないときは、線の上に置く） */
+	maxGap: 4 * FIG,
+};
+const BESIDE_AT = Array.from({ length: 17 }, (_, k) => 0.1 + k * 0.05);
+const labelW = (label: string) => [...label].length * labelFont;
+/** 線の d（M・L・Q）を折れ線にする。Q（弧）は 12 に分ける */
+const polyOf = (d: string): Point[] => {
+	const toks = d.match(/[MLQ]|-?[\d.]+(?:e-?\d+)?/g) ?? [];
+	const pts: Point[] = [];
+	let cmd = '';
+	for (let i = 0; i < toks.length; ) {
+		if (/^[MLQ]$/.test(toks[i])) {
+			cmd = toks[i++];
+			continue;
+		}
+		if (cmd === 'Q' && pts.length > 0) {
+			const p0 = pts[pts.length - 1];
+			const [cx, cy, x2, y2] = toks.slice(i, i + 4).map(Number);
+			for (let k = 1; k <= 12; k++) {
+				const t = k / 12;
+				pts.push([(1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * cx + t ** 2 * x2, (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * cy + t ** 2 * y2]);
+			}
+			i += 4;
+		} else {
+			pts.push([Number(toks[i]), Number(toks[i + 1])]);
+			i += 2;
+		}
+	}
+	return pts;
+};
+const polyLen = (pts: Point[]) => pts.slice(1).reduce((sum, p, k) => sum + Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]), 0);
+/** 折れ線の、長さの割合 t の点と、そこでの進む向き（長さ 1） */
+const polyAt = (pts: Point[], t: number): { p: Point; u: Point } => {
+	let rest = t * polyLen(pts);
+	for (let k = 1; k < pts.length; k++) {
+		const [a, b] = [pts[k - 1], pts[k]];
+		const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		if (len === 0) continue;
+		if (rest <= len || k === pts.length - 1) {
+			const f = Math.min(1, rest / len);
+			return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] };
+		}
+		rest -= len;
+	}
+	return { p: pts[0], u: [1, 0] };
+};
+const pointBoxDist = (p: Point, b: Box) => Math.hypot(Math.max(b.x0 - p[0], 0, p[0] - b.x1), Math.max(b.y0 - p[1], 0, p[1] - b.y1));
+const pointSegDist = (p: Point, a: Point, b: Point) => {
+	const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+	const l2 = dx * dx + dy * dy;
+	const t = l2 ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+	return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+};
+/** 線分と箱のいちばん近い所の距離（線分が箱を通るなら 0。箱で線分を切り取って見る） */
+const segBoxDist = (a: Point, b: Point, bx: Box) => {
+	let [t0, t1] = [0, 1];
+	const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+	const clip = (p: number, q: number) => {
+		if (p === 0) return q >= 0;
+		const r = q / p;
+		if (p < 0) {
+			if (r > t1) return false;
+			t0 = Math.max(t0, r);
+		} else {
+			if (r < t0) return false;
+			t1 = Math.min(t1, r);
+		}
+		return true;
+	};
+	if (clip(-dx, a[0] - bx.x0) && clip(dx, bx.x1 - a[0]) && clip(-dy, a[1] - bx.y0) && clip(dy, bx.y1 - a[1]) && t0 <= t1) return 0;
+	const corners: Point[] = [[bx.x0, bx.y0], [bx.x1, bx.y0], [bx.x0, bx.y1], [bx.x1, bx.y1]];
+	return Math.min(pointBoxDist(a, bx), pointBoxDist(b, bx), ...corners.map((c) => pointSegDist(c, a, b)));
+};
+/** 丸（f があれば体の前の半分の円）と箱の距離。f は上か下の向き（人は上か下を向く） */
+const circleBoxDist = (o: { c: Point; f?: Point; back?: number }, bx: Box) => {
+	if (!o.f) return pointBoxDist(o.c, bx);
+	const cut = o.f[1] > 0 ? { ...bx, y0: Math.max(bx.y0, o.c[1] - (o.back ?? 0)) } : { ...bx, y1: Math.min(bx.y1, o.c[1] + (o.back ?? 0)) };
+	return cut.y0 > cut.y1 ? Infinity : pointBoxDist(o.c, cut);
+};
+const polyBoxDist = (pts: Point[], bx: Box) => Math.min(Infinity, ...pts.slice(1).map((p, k) => segBoxDist(pts[k], p, bx)));
+/**
+ * 名前を線の横に置くか（名前の表示する幅が、線の長さより長い）。図の幅より長い名前は、どこへ置いても枠からはみ出し、
+ * 線の横と言える所がないので、今までどおり線の上に置く
+ */
+const besideLine = (l: { d: string; label?: string }) =>
+	!!l.label && labelW(l.label) > polyLen(polyOf(l.d)) && labelHalf(l.label) * 2 <= COURT.width + padX * 2;
+type BesideAvoid = {
+	/** 同じ図のほかの線（折れ線） */
+	lines: Point[][];
+	/**
+	 * よける丸（人の丸、パドルの届く円）。f があれば、体の前（f の向き）の半分の円（後ろへ back まで）だけをよける。
+	 * パドルは球を追って体のまわりを動くが、体の後ろへは回らない（体の後ろへ行く球は真横を指して待つ。court-anim.ts）
+	 */
+	circles: { c: Point; r: number; f?: Point; back?: number }[];
+	/** よける線分（パドル・腕） */
+	segs: [Point, Point][];
+	/** ほかの名前・表示の箱 */
+	boxes: Box[];
+	/** コーン・柵の箱（coneOverlap） */
+	cones: Box[];
+};
+const placeBeside = (own: Point[], half: number, avoid: BesideAvoid): Point | undefined => {
+	const hh = labelH / 2;
+	const mid = polyAt(own, 0.5).p;
+	// 線の両端を結ぶ向き。名前の真ん中を線の向きへ写した所が、線の両端の間にある所だけを「線の横」とする（線の先の延長には置かない）
+	const [s0, s1] = [own[0], own[own.length - 1]];
+	const chord = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1;
+	const cu: Point = [(s1[0] - s0[0]) / chord, (s1[1] - s0[1]) / chord];
+	let best: { x: number; y: number; cost: number } | undefined;
+	for (const t of BESIDE_AT) {
+		const { p, u } = polyAt(own, t);
+		for (const s of [1, -1]) {
+			const n: Point = [-u[1] * s, u[0] * s];
+			// 名前の箱が線から離れ始める距離（箱の、線に直角な向きの幅の半分）
+			const d0 = half * Math.abs(n[0]) + hh * Math.abs(n[1]);
+			for (let d = d0; d <= d0 + SIDE_LABEL.gap + SIDE_LABEL.maxOut; d += SIDE_LABEL.step) {
+				const x = clampX(p[0] + n[0] * d, half);
+				const y = p[1] + n[1] * d;
+				const box = { x0: x - half, x1: x + half, y0: y - hh, y1: y + hh };
+				if (box.y0 < top || box.y1 > bottom) continue;
+				if (box.y0 < COURT.net + 0.3 && box.y1 > COURT.net - 0.3) continue;
+				const along = (x - s0[0]) * cu[0] + (y - s0[1]) * cu[1];
+				if (along < 0 || along > chord) continue;
+				const gap = polyBoxDist(own, box);
+				if (gap < SIDE_LABEL.gap) continue;
+				// 線から離れすぎると、どの線の名前か分からなくなる。そこより先は試さない
+				if (gap > SIDE_LABEL.maxGap) break;
+				if (avoid.lines.some((q) => polyBoxDist(q, box) < SIDE_LABEL.gap)) continue;
+				if (avoid.circles.some((o) => circleBoxDist(o, box) < o.r)) continue;
+				if (avoid.segs.some(([a, b]) => segBoxDist(a, b, box) < SIDE_LABEL.bodyGap)) continue;
+				if (avoid.boxes.some((o) => box.x0 < o.x1 && o.x0 < box.x1 && box.y0 < o.y1 && o.y0 < box.y1)) continue;
+				if (coneOverlap(avoid.cones, x, y, half) > 0) continue;
+				// 線にいちばん近い所。同じくらいなら、名前の真ん中が線の真ん中に近い所
+				const cost = gap + Math.hypot(x - mid[0], y - mid[1]) / 4;
+				if (!best || cost < best.cost - 1e-9) best = { x, y, cost };
+				break;
+			}
+		}
+	}
+	return best && [best.x, best.y];
+};
+/** 人の腕とパドルの線（止まった図。アニメーションでも、届く円でよけられないときに使う） */
+const armSegs = (f: Figure): [Point, Point][] => [
+	[f.shoulder, f.hand],
+	[f.hand, f.tip],
+	...(f.shoulder2 && f.hand2 ? [[f.shoulder2, f.hand2] as [Point, Point]] : []),
+];
+/** 線に付く、名前のほかの表示（「得点」「残りNつ」「×」・判定役のサイン）の箱。大きさは styles/court.css の文字の大きさから見積もる */
+const markBoxes = (l: { pointAt?: Point; leftAt?: Point; leftText?: string; missAt?: Point; callAt?: Point; call?: Parameters<typeof judgeCallHalf>[0] }): Box[] => {
+	const at = (p: Point | undefined, half: number, hh: number) => (p ? [{ x0: p[0] - half, x1: p[0] + half, y0: p[1] - hh, y1: p[1] + hh }] : []);
+	return [
+		...at(l.pointAt, 2.3, 1.2),
+		...at(l.leftAt, ((l.leftText ? [...l.leftText].length : 4) * 1.6) / 2 + 0.3, 1.2),
+		...at(l.missAt, 1.6, 1.6),
+		...at(l.callAt, l.call ? judgeCallHalf(l.call) : 2, 1.4),
+	];
+};
+/**
+ * 1つの図（コマ）の、線の横に置く名前を決める（besideLine の線だけ。ほかの名前はもう置いてある）。置けたら l.mid を変える。
+ * bodies: 人の丸の中心、figs: 腕とパドルを描く人、reach: アニメーションならパドルの届く円もよける
+ */
+type LabeledLine = { d: string; label?: string; mid: Point; pointAt?: Point; leftAt?: Point; leftText?: string; missAt?: Point; callAt?: Point; call?: Parameters<typeof judgeCallHalf>[0] };
+const placeBesideAll = (lines: LabeledLine[], bodies: Point[], figs: Figure[], coneBoxes: Box[], reach: boolean) => {
+	const polys = lines.map((l) => polyOf(l.d));
+	const beside = new Set(lines.filter(besideLine));
+	const before = new Map([...beside].map((l) => [l, l.mid]));
+	const boxOf = (o: LabeledLine): Box => ({ x0: o.mid[0] - labelHalf(o.label!), x1: o.mid[0] + labelHalf(o.label!), y0: o.mid[1] - labelH / 2, y1: o.mid[1] + labelH / 2 });
+	const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+	const placeOne = (k: number, l: LabeledLine, labelBoxes: Box[]) => {
+		const half = labelHalf(l.label!);
+		const others = polys.filter((_, j) => j !== k);
+		const boxes = [...labelBoxes, ...lines.flatMap(markBoxes)];
+		const bodyCircles = bodies.map((c) => ({ c, r: PLAYER_R + SIDE_LABEL.bodyGap }));
+		// パドルの届く範囲: 人は体の前の半分の円。動いた先（figs にない所）は向きが分からないので、丸ごと
+		const reachCircles = bodies.map((c) => {
+			const f = figs.find((g) => Math.hypot(g.x - c[0], g.y - c[1]) < 1e-6);
+			return { c, r: SIDE_LABEL.reach, ...(f ? { f: [0, f.facing === 'up' ? -1 : 1] as Point, back: SIDE_LABEL.back } : {}) };
+		});
+		const tries: BesideAvoid[] = [
+			...(reach ? [{ lines: others, circles: [...bodyCircles, ...reachCircles], segs: [], boxes, cones: coneBoxes }] : []),
+			{ lines: others, circles: bodyCircles, segs: figs.flatMap(armSegs), boxes, cones: coneBoxes },
+		];
+		for (const avoid of tries) {
+			const at = placeBeside(polys[k], half, avoid);
+			if (at) return at;
+		}
+		return undefined;
+	};
+	// ほかの名前: 線の上に置いた名前と、先に置いた線の横の名前（まだ置いていない線の横の名前は、元の所を見ない）
+	for (const [k, l] of lines.entries()) {
+		if (!beside.has(l)) continue;
+		l.mid = placeOne(k, l, lines.filter((o) => o !== l && o.label && !beside.has(o)).map(boxOf)) ?? l.mid;
+		beside.delete(l);
+	}
+	// 線の横へ移した名前が、あとで置けずに線の上に残った名前にかかるときは、ほかの名前を全部よけて置き直す。置けなければ元の所へ戻す
+	for (const [k, l] of lines.entries()) {
+		const old = before.get(l);
+		if (!old || l.mid === old) continue;
+		const rest = lines.filter((o) => o !== l && o.label).map(boxOf);
+		if (!rest.some((b) => overlaps(b, boxOf(l)))) continue;
+		l.mid = placeOne(k, l, rest) ?? old;
+	}
+};
 for (const pn of panels) {
 	// 人の丸は、手の始まりの位置と、その手で動いた先（move の行き先。動いた先で球を受ける byIdTo と同じ）の両方を見る
 	const bodies = [...pn.figures.map((f) => [f.x, f.y] as Point), ...pn.moveEnds];
@@ -1380,6 +1606,15 @@ for (const pn of panels) {
 		l.mid = nudged && (nudged.area < best.area - 1e-9 || (onBody && nudged.area <= best.area + 1e-9)) ? [nudged.x, nudged.y] : best.pt;
 		placed.push({ x: l.mid[0], y: l.mid[1], half });
 	}
+	// 名前が線より長い線は、線の横へずらす（placeBesideAll）。アニメーションでは、パドルの届く円もよける。
+	// 動く人は、動く途中の所（動きの線の上を約1ft ごと）でも見る（途中のパドルが名前にかからないように）
+	const passing = pn.lines.flatMap((l) => {
+		if (l.type !== 'move') return [];
+		const pts = polyOf(l.d);
+		const n = Math.ceil(polyLen(pts));
+		return Array.from({ length: n + 1 }, (_, k) => polyAt(pts, k / Math.max(1, n)).p);
+	});
+	placeBesideAll(pn.lines, [...bodies, ...passing], pn.figures, boxes, panels.length > 1);
 }
 const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCodePoint(0x2460 + n - 1) : `${n}.`);
 // 止まった1枚の図: 各手の線を、その手の時点の位置から引いて重ねる。人は最後の手の時点の位置に描く。
@@ -1495,6 +1730,8 @@ if (stillPanel) {
 		l.mid = [x, y];
 		placed.push({ x, y, half });
 	}
+	// 名前が線より長い線は、線の横へずらす（ページの図と同じ決まり。placeBesideAll）
+	placeBesideAll(stillPanel.lines, bodies, stillPanel.figures, boxes, false);
 }
 ---
 

@@ -597,6 +597,14 @@ const diagram = z.object({
 				ctx.addIssue({ code: 'custom', message: `コート図: flow（回り続ける）は、番号 n のある人の動き（type: move）で、from に人の ID を書いたときだけに書ける: ${String(s.from)} → ${String(s.to)}` });
 			else flowers.add(s.from);
 		}
+		// コードが足す動きも、回り続ける人には足せない（足した動きは flow でないので、その手で止まる。コードレビューの指摘 2026-12-05）:
+		// 受けるときの位置（sidestep）の行き来と、見送る人（letGo）が体をずらす動き（components/Court.astro の letGoMovesOf）
+		for (const p of d.players)
+			if (p.sidestep && flowers.has(p.id))
+				ctx.addIssue({ code: 'custom', message: `コート図: 回り続ける人 ${p.id} に sidestep は書けない（sidestep の行き来の動きはコードが足すので、回り続ける動きが止まる）` });
+		for (const s of shots)
+			if (s.letGo !== undefined && flowers.has(s.letGo))
+				ctx.addIssue({ code: 'custom', message: `コート図: 回り続ける人 ${s.letGo} を letGo（見送る人）にはできない（見送る人が体をずらす動きはコードが足すので、回り続ける動きが止まる）: ${String(s.from)} → ${String(s.to)}` });
 		for (const id of flowers)
 			for (const n of steps) {
 				const count = shots.filter((s) => s.flow && s.from === id && s.n === n).length;

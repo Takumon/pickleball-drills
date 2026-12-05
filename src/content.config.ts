@@ -91,7 +91,7 @@ const diagram = z.object({
 				 * detour を書いた動きは縮めず、人のふつうの速さで動く（手の長さの上限 ANIM_MS_MAX も当てない）。その手の球は、人が着くまでかけてゆっくり飛ぶ。
 				 * 経由点では止まらず、道のりの上を1つの動きとして進む（動き出しと着く所で、なめらかに速さを上げ下げする）。
 				 * 道は、動き始め・経由点・行き先を通る、角のない曲線にする（centripetal Catmull-Rom。書き手の指摘 2026-12-05。drv004: 折れ線ではカクカクして見えた）。
-				 * 曲線の向きは、同じ人の前後の手の動きにつながるように決める（前の手の最後の経由点と、次の手の最初の経由点を見る。components/Court.astro の detourMoveOf）。
+				 * 曲線の向きは、同じ人の前後の手の動きにつながるように決める（前の手の動きの、行き先の1つ前に通る点（経由点がなければ動き始め）と、次の手の動きの、動き始めの次に通る点（経由点がなければ行き先）を見る。components/Court.astro の detourMoveOf）。
 				 * 回り道では、経由点を2つ以上並べて書ける（via: [[x, y], [x, y]]）
 				 */
 				detour: z.boolean().optional(),
@@ -99,7 +99,8 @@ const diagram = z.object({
 				 * つなぐ（人の move だけ。書き手の指摘 2026-12-05。drv004: 8の字の戻り道が手の切れ目で止まって見えた）。
 				 * この動きは手の終わりで止まらず、次の手の同じ人の動きへ、同じ速さのまま続く（手と手の間を入れない）。
 				 * 次の手（最後の手なら最初の手）に、同じ人の move をちょうど1つ書く。その動きは反応の遅れを付けず、手の始まりから動き、
-				 * 行き先でゆるめて止まる（court-anim.ts の glide）。最後の手から最初の手へつなぐ図は、1周のあとの間を入れずに続ける
+				 * 行き先でゆるめて止まる（court-anim.ts の glide）。最後の手から最初の手へつなぐ図は、全員が最初の手の始まりの位置で終わるとき、
+				 * 1周のあとの間を入れずに続ける。最後の手の glide は、全員が最初の手の始まりの位置で終わる図にだけ書ける（ビルドで止める）
 				 */
 				glide: z.boolean().optional(),
 				type: z.enum(keysOf<ShotType>(shotLabels)),
@@ -637,6 +638,29 @@ const diagram = z.object({
 			if (steps.length < 2 || nexts.length !== 1)
 				ctx.addIssue({ code: 'custom', message: `コート図: glide（つなぐ）を書いた ${id} の手 ${s.n} の次の手 ${nextN} に、${id} の move がちょうど1つない: ${where}` });
 			else if (nexts[0].glide) ctx.addIssue({ code: 'custom', message: `コート図: glide（つなぐ）でつないだ先の動き（手 ${nextN}）は、続けてつなげない: ${where}` });
+		}
+		// 最後の手の glide（最初の手へつなぐ）は、全員が最初の手の始まりの位置で終わる図にだけ書ける（コードレビューの指摘 2026-12-05）。
+		// そうでない図は、1周のあとに最初の立ち位置へ戻す（court-anim.ts の rewind）ので、つないだ人が手の終わりで止まり、つなぐ動きにならない。
+		// 人の位置は、手の順に move の行き先へ動かして数える（sidestep・ディンクの打ち合いの立ち位置でコードが足した動きも入る。
+		// 見送る人の動き letGo は、行って元の所へ戻るので数えない。court-anim.ts の glideLoops と同じ 0.05ft で比べる）
+		const lastN = steps[steps.length - 1];
+		const lastGlides = shots.filter((s) => s.glide && s.type === 'move' && s.n === lastN);
+		if (steps.length >= 2 && lastGlides.length) {
+			const end = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
+			const moves = shots
+				.map((s, k) => ({ s, k }))
+				.filter(({ s }) => s.type === 'move' && typeof s.from === 'string' && ids.has(s.from))
+				.sort((a, b) => (a.s.n ?? 0) - (b.s.n ?? 0) || a.k - b.k);
+			for (const { s } of moves) {
+				const to = resolve(s.to, s.n);
+				if (typeof to !== 'string') end.set(s.from as string, to);
+			}
+			const off = players.filter((p) => Math.hypot(end.get(p.id)![0] - p.x, end.get(p.id)![1] - p.y) >= 0.05);
+			if (off.length)
+				ctx.addIssue({
+					code: 'custom',
+					message: `コート図: 最後の手（${lastN}）の glide（最初の手へつなぐ）は、全員が最初の手の始まりの位置で終わる図にだけ書ける。${off.map((p) => p.id).join('・')} が最初の手の始まりの位置で終わらない: ${lastGlides.map((s) => `${String(s.from)} → ${String(s.to)}`).join('、')}`,
+				});
 		}
 	}
 	// 回り続ける人の動き（flow）は、人（ID）の move だけに書ける。書いた人は、番号のある全部の手に1つずつ flow の move を書く

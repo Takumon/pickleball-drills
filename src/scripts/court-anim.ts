@@ -1393,15 +1393,20 @@ function setup(root: HTMLElement) {
 		/*
 		 * つないだ先の動き: 手の始まりから、前の手の終わりの速さ（glideSpeeds。前の手から自然に進んだときだけ）のまま動き、
 		 * 行き先の手前 GLIDE_RAMP.down でなめらかに止まる。速さが分からないとき（タップやコマのバーで移ったとき・最初に見せるとき）は、
-		 * 止まった所から人のふつうの速さ（data-ms）まで上げて動く。dur: 着く時刻（手の長さは、これより短くしない）
+		 * 止まった所から人のふつうの速さ（data-ms）まで上げて動く。dur: 着く時刻（手の長さは、これより短くしない）。
+		 * 道が短くて、上げる時間と下げる時間が重なるとき（同じ速さで進む時間 len / cruise が (up + down) / 2 より短いとき）は、
+		 * up と down を同じ割合で縮め、同じ速さで進む区間をなくす（コードレビューの指摘 2026-12-05。重なると人が後ろへ跳んだ）。
+		 * 縮めても速さは cruise まで上がってから 0 まで下がるので、どんな長さでも人は跳ばず、速さも途切れない
 		 */
 		const glideInPlans = glideIns.map((mv) => {
 			const len = mv.path!.len;
 			const v0 = cont ? glideSpeeds.get(mv.id) : undefined;
-			const cruise = v0 ?? len / Math.max(1, mv.ms);
-			const up = v0 !== undefined ? 0 : GLIDE_RAMP.up;
-			const down = GLIDE_RAMP.down;
-			return { mv, cruise, up, down, dur: len / cruise + up / 2 + down / 2 };
+			const cruise = v0 !== undefined && v0 > 0 ? v0 : len / Math.max(1, mv.ms);
+			const ramp = { up: v0 !== undefined && v0 > 0 ? 0 : GLIDE_RAMP.up, down: GLIDE_RAMP.down };
+			const flat = cruise > 0 ? len / cruise : 0;
+			const k = Math.min(1, (2 * flat) / (ramp.up + ramp.down));
+			const [up, down] = [ramp.up * k, ramp.down * k];
+			return { mv, cruise, up, down, dur: flat + up / 2 + down / 2 };
 		});
 		glideSpeeds.clear();
 		const glideInEnd = Math.max(0, ...glideInPlans.map((p) => p.dur));
@@ -1838,7 +1843,7 @@ function setup(root: HTMLElement) {
 		 * つなぐ動き（data-glide）: 動き出す時刻（打った瞬間 hitAt と反応の遅れのあと）から、手の終わり（と手のあとの間 glideTail。ふつうは 0）まで動く。
 		 * 初めの GLIDE_RAMP.up で速さを上げ、あとは同じ速さ（cruise）で、手の終わりにちょうど行き先に着く。手の終わりの速さを覚えて、
 		 * 次の手のつないだ先の動きに渡す（glideSpeeds）。手と手の間は入れない（pauseBefore）。最後の手から最初の手へつなぐ図は、
-		 * 1周のあとの間も入れない（playFrom の glideLoops）
+		 * 全員が最初の手の始まりの位置で終わるとき、1周のあとの間も入れない（playFrom の glideLoops）
 		 */
 		const glideTail = glideOuts.length && i < frames.length - 1 ? pauseBefore(i + 1) : 0;
 		const glideEnd = stepMs + glideTail;
@@ -2293,6 +2298,12 @@ function setup(root: HTMLElement) {
 				if (!playing) return;
 				// 1周し終えたことを知らせる（トップページのカルーセルが、次の図へ送るのに使う。図はこのまま最初の手へ戻る）
 				root.dispatchEvent(new Event('court-anim:loopend'));
+				// 戻す道に入ったら、最後の手のつなぐ動き（data-glide）の速さと終わりの時刻を捨てる（コードレビューの指摘 2026-12-05）。
+				// 残すと、戻したあとの最初の手で、つないだ先の人が覚えていた速さで急に動き出し、手の始まりも flowEndAt に引き戻される。
+				// 速さは手の終わり（done のあと）に覚えるので、ここ（そのあとの時刻）で捨てる。
+				// 回り続ける人が1周のあとも動き続ける図（flowLoops）の flowEndAt は、戻したあとに使うので残す（flow と glide は一緒に書けない）
+				glideSpeeds.clear();
+				if (!flowLoops()) flowEndAt = undefined;
 				rewind(i, () => {
 					// 回り続ける人が1周のあとの間も動き続ける図（flowLoops）は、その動きが終わる時刻（flowEndAt）に、最初の手を始める
 					// （最初の手の前の間 PAUSE_MS は、もう回り続ける人の動きの時間 flowTail に入っている。遅れて始めると、人が止まって見える）

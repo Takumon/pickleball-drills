@@ -1762,7 +1762,7 @@ function setup(root: HTMLElement) {
 					// 腕を回す割合（twoK: 両手のコマは 0、片手のコマは 1）は BLEND_MS かけて移す
 					const twoTo = g.classList.contains('two-hand') ? 0 : 1;
 					const twoPrev = twoK.get(id) ?? twoTo;
-					const twoStep = Math.min(20, now - trackT0) / BLEND_MS;
+					const twoStep = Math.min(20 * rate, now - trackT0) / BLEND_MS;
 					const two = twoPrev + Math.max(-twoStep, Math.min(twoStep, twoTo - twoPrev));
 					twoK.set(id, two);
 					const armD = g.classList.contains('bare') ? 0 : aim[1] * w * two;

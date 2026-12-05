@@ -243,6 +243,84 @@ function viaMoveOf(s: Shot, start: Point, via: Point, end: Point) {
 	};
 }
 
+/**
+ * 回り道（detour）の人の動きの線と時間（書き手の指摘 2026-12-05。drv004: 経由点で折れる線では、角で向きが急に変わってカクカクして見えた）。
+ * 体の中心 start → 経由点（vias）→ end を通る、角のない曲線にする（centripetal Catmull-Rom を3次ベジェに直したもの。
+ * centripetal は、点の間が不ぞろいでも、行き過ぎて輪になったり、とがったりしない）。
+ * 曲線の向きは、同じ人の前後の手の動きにつながるように決める: prev は前の手の動きで、行き先の1つ前に通る点、next は次の手の動きで、
+ * 動き始めの次に通る点（knots・detourKnots）。手と手の切れ目で止まっても、線と動きの向きは途切れない。前後の動きがなければ、端の点で折り返した点を使う。
+ * curvePts に、ベジェの点（動き始めからの差）を並べる（court-anim.ts の detourPath が、同じ曲線の上を道のりの長さで進める）。
+ * 線（d）は同じ曲線を、動き始めの人の丸の縁から描く
+ */
+function detourMoveOf(s: Shot, start: Point, vias: Point[], end: Point, prev?: Point, next?: Point) {
+	const knots: Point[] = [start, ...vias, end];
+	const n = knots.length;
+	const mirror = (a: Point, b: Point): Point => [2 * a[0] - b[0], 2 * a[1] - b[1]];
+	const P = [prev ?? mirror(start, knots[1]), ...knots, next ?? mirror(end, knots[n - 2])];
+	const span = (a: Point, b: Point) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+	// 区間ごとのベジェ [始まり, 制御点1, 制御点2, 終わり]
+	const segs = knots.slice(0, -1).map((_, i) => {
+		const [p0, p1, p2, p3] = [P[i], P[i + 1], P[i + 2], P[i + 3]];
+		const [d0, d1, d2] = [span(p0, p1), span(p1, p2), span(p2, p3)];
+		const m1 = [0, 1].map((k) => ((p1[k] - p0[k]) / d0 - (p2[k] - p0[k]) / (d0 + d1) + (p2[k] - p1[k]) / d1) * d1);
+		const m2 = [0, 1].map((k) => ((p2[k] - p1[k]) / d1 - (p3[k] - p1[k]) / (d1 + d2) + (p3[k] - p2[k]) / d2) * d1);
+		return [p1, [p1[0] + m1[0] / 3, p1[1] + m1[1] / 3], [p2[0] - m2[0] / 3, p2[1] - m2[1] / 3], p2] as Point[];
+	});
+	const bez = (b: Point[], t: number): Point => [0, 1].map((k) => (1 - t) ** 3 * b[0][k] + 3 * (1 - t) ** 2 * t * b[1][k] + 3 * (1 - t) * t * t * b[2][k] + t ** 3 * b[3][k]) as Point;
+	// 曲線を細かく区切った点（道のりの長さ・線の名前を置く所に使う）
+	const SAMPLES = 48;
+	const samples: { pt: Point; seg: number; t: number }[] = [{ pt: start, seg: 0, t: 0 }];
+	segs.forEach((b, i) => {
+		for (let j = 1; j <= SAMPLES; j++) samples.push({ pt: bez(b, j / SAMPLES), seg: i, t: j / SAMPLES });
+	});
+	const cum = [0];
+	for (let k = 1; k < samples.length; k++) cum.push(cum[k - 1] + Math.hypot(samples[k].pt[0] - samples[k - 1].pt[0], samples[k].pt[1] - samples[k - 1].pt[1]));
+	const dist = cum[cum.length - 1];
+	// 線は、動き始めの人の丸の縁（体の中心から PLAYER_R）から描く。そこを通る区間を、その点で2つに分けて（de Casteljau）後ろを使う
+	const cut = Math.max(1, samples.findIndex((q) => Math.hypot(q.pt[0] - start[0], q.pt[1] - start[1]) >= PLAYER_R));
+	const { seg: cs, t: ct } = samples[cut];
+	const lerp = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	const [, b1, b2, b3] = segs[cs];
+	const q1 = lerp(b1, b2, ct);
+	const r1 = lerp(b2, b3, ct);
+	const r0 = lerp(q1, r1, ct);
+	const tail: Point[] = [bez(segs[cs], ct), r0, r1, b3];
+	const r2 = (v: number) => Math.round(v * 1000) / 1000;
+	const xy = (p: Point) => `${r2(p[0])} ${r2(p[1])}`;
+	const drawn = [tail, ...segs.slice(cs + 1)];
+	const d = `M${xy(drawn[0][0])} ` + drawn.map((b) => `C${xy(b[1])} ${xy(b[2])} ${xy(b[3])}`).join(' ');
+	// 線の上の位置（描く所の道のりの割合 t）
+	const from = cum[cut];
+	const pointAt = (t: number): Point => {
+		const want = from + (dist - from) * t;
+		const k = Math.max(1, cum.findIndex((c) => c >= want));
+		const f = (want - cum[k - 1]) / Math.max(1e-9, cum[k] - cum[k - 1]);
+		return lerp(samples[k - 1].pt, samples[k].pt, Math.min(1, Math.max(0, f)));
+	};
+	const labelOn = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(pointAt);
+	const labelCands: LabelCand[] = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => ({ pt: pointAt(t), rank: 0 }));
+	const rel = (p: Point) => [r2(p[0] - start[0]), r2(p[1] - start[1])];
+	return {
+		...s,
+		d,
+		mid: labelCands[0].pt,
+		labelCands,
+		labelOn,
+		label: s.label,
+		ys: samples.filter((_, k) => k % 8 === 0).map((q) => q.pt[1]),
+		bounces: [] as { pt: Point; at: number }[],
+		heights: undefined,
+		// 回り道は上限を当てず、人のふつうの速さで動く時間にする（道のりは曲線の長さ）
+		ms: animMs('move', dist, undefined, false),
+		pre: undefined,
+		preFromH: undefined,
+		prePop: false,
+		shift: [...vias, end].flatMap(rel),
+		curvePts: segs.flatMap((b) => [b[1], b[2], b[3]].flatMap(rel)),
+		via: vias[0],
+	};
+}
+
 /** 線の名前を置ける所の候補（lineOf）。rank は小さいほどよい（0: ネットにも人にも重ならない、1: 人に重なる、2: ネットに重なる） */
 type LabelCand = { pt: Point; rank: number };
 /**
@@ -266,6 +344,8 @@ function lineOf(s: Shot, byId: Map<string, Figure>, straight: boolean, byIdTo: M
 	// 打球の行き先の人は、同じ手で動く（move）なら動いた先で受ける
 	const b = resolve(s.to, s.type === 'move' ? byId : byIdTo);
 	// 経由点のある動き（via）: 経由点へ行ってから行き先へ動く（「前へ出て、すぐ戻る」）。線も経由点を通して描く
+	// 回り道（detour）: 経由点を通る、角のない曲線（detourMoveOf）。前後の手の動きにつながる向きは detourKnots から
+	if (s.type === 'move' && s.detour && s.vias) return detourMoveOf(s, a.pt, s.vias as Point[], b.pt, detourKnots.get(s)?.prev, detourKnots.get(s)?.next);
 	if (s.type === 'move' && Array.isArray(s.via)) return viaMoveOf(s, a.pt, s.via, b.pt);
 	let [x1, y1] = a.pt;
 	let [x2, y2] = b.pt;
@@ -882,6 +962,58 @@ function letGoMovesOf(g: { shots: Shot[] }, byId: Map<string, Figure>, byIdTo: M
 	}
 	return out;
 }
+/**
+ * 人ごとの動きの並び（手の順）: 動き始めの位置と、通る点（動き始め・経由点・行き先）。行き先が人のときは、そこで並びを切る。
+ * 回り道（detour）の曲線の向きを、前後の手の動きにつなぐのに使う（detourKnots）
+ */
+const moveChains = (() => {
+	const chains = new Map<string, { s: Shot; knots: Point[] }[]>();
+	for (const p of diagram.players) {
+		let pos: Point | undefined = [p.x, p.y];
+		const list: { s: Shot; knots: Point[] }[] = [];
+		for (const g of groups)
+			for (const s of g.shots) {
+				if (s.type !== 'move' || s.from !== p.id) continue;
+				if (!pos || typeof s.to === 'string') {
+					pos = undefined;
+					continue;
+				}
+				const vias = (s.vias as Point[] | undefined) ?? (Array.isArray(s.via) ? [s.via as Point] : []);
+				list.push({ s, knots: [pos, ...vias, s.to as Point] });
+				pos = s.to as Point;
+			}
+		chains.set(p.id, list);
+	}
+	return chains;
+})();
+const samePt2 = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+/**
+ * 回り道（detour）の曲線の、前後の向きを決める点（detourMoveOf の prev・next）。
+ * prev: 同じ人の前の動き（最初の動きなら、1周して最後の動き）の、行き先の1つ前に通る点。next: 次の動きの、動き始めの次に通る点。
+ * 前の動きの行き先がこの動きの始まりと違う（つながっていない）ときは使わない
+ */
+const detourKnots = new Map<Shot, { prev?: Point; next?: Point }>();
+for (const list of moveChains.values())
+	list.forEach((m, k) => {
+		if (!m.s.detour) return;
+		const before = list[(k - 1 + list.length) % list.length];
+		const after = list[(k + 1) % list.length];
+		const start = m.knots[0];
+		const end = m.knots[m.knots.length - 1];
+		detourKnots.set(m.s, {
+			prev: list.length > 1 && samePt2(before.knots[before.knots.length - 1], start) ? before.knots[before.knots.length - 2] : undefined,
+			next: list.length > 1 && samePt2(after.knots[0], end) ? after.knots[1] : undefined,
+		});
+	});
+/** つないだ先の動き（前の手の glide の続き。最後の手の glide は最初の手へ続く） */
+const glideIns = new Set<Shot>();
+groups.forEach((g, gi) => {
+	for (const s of g.shots) {
+		if (s.type !== 'move' || !s.glide) continue;
+		const nx = groups[(gi + 1) % groups.length].shots.find((o) => o.type === 'move' && o.from === s.from);
+		if (nx) glideIns.add(nx);
+	}
+});
 const positions = new Map<string, Point>(diagram.players.map((p) => [p.id, [p.x, p.y]]));
 const panels = groups.map((g, gi) => {
 	// この手で打ちも受けもしない人（動くだけ、待つだけ）は、次に打つか受ける手の構えで待つ。
@@ -1078,17 +1210,21 @@ const panels = groups.map((g, gi) => {
 		missAt: m?.end,
 		// 相手の打球を見て動く人は、反応する時間だけ遅れて動き出す（自分で打ちながら動くときは遅れない）
 		// 回り続ける人（flow）は、球を見て動き出すのではなく、手をまたいで動き続けるので、遅れを付けない（court-anim.ts の flowPeriod）
+		// つないだ先の動き（glideIn）も、前の手から動き続けているので、遅れを付けない（court-anim.ts の glide）
 		delay:
-			s.type === 'move' && !s.flow && g.shots.some((o) => o.type !== 'move' && o.from !== s.from) ? reactionMs : undefined,
+			s.type === 'move' && !s.flow && !glideIns.has(s) && g.shots.some((o) => o.type !== 'move' && o.from !== s.from) ? reactionMs : undefined,
 		// ロブに下がって、弾んでから打つ人は、後ろを向いて走り、弾んだら前足を踏み込んで前を向き直る（横から見た図。書き手と決めた）。
 		// 弾む前に打つ（スマッシュ・ボレー）ときは、ボールのほうを向いたまま下がる
-		run: s.type === 'move' && !s.flow && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
+		run: s.type === 'move' && !s.flow && !s.glide && !glideIns.has(s) && g.shots.some((o) => o.type === 'lob' && o.to === s.from && o.bounce === 'front'),
 		// ワンバウンドさせるために下がる人は、反応の遅れのあと、自分の速さですばやく1歩引いて待つ（quickStep）
-		quick: !s.flow && quickStep(s),
+		quick: !s.flow && !s.glide && !glideIns.has(s) && quickStep(s),
 		// 回り続ける人の動き（flow）: 手の長さ全体（手と手の間も含む）にならして、同じ速さで動き続ける（court-anim.ts の flowPeriod）
 		flow: s.type === 'move' && !!s.flow,
 		// 回り道（detour。経由点のある move）: 縮めずに人のふつうの速さで動き、経由点で止まらない（court-anim.ts の detourPath）
 		detour: s.type === 'move' && !!s.detour,
+		// つなぐ動き（glide）と、つないだ先の動き（glideIn）: 手の切れ目で止まらず、同じ速さで続く（court-anim.ts の glide）
+		glide: s.type === 'move' && !!s.glide,
+		glideIn: glideIns.has(s),
 		// 判定役のサイン（content.config.ts の call）と、文字を出す所（callOf）
 		call: s.call,
 		callAt: s.call ? callOf(s, line.d) : undefined,
@@ -1184,7 +1320,7 @@ const panels = groups.map((g, gi) => {
 				.join('・')
 		: undefined;
 	// moveEnds: この手で動く人の行き先（線の名前を人の丸に重ねないかを見るとき、動き始めの位置と一緒に見る）。経由点（via）も通るので含める
-	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
+	const viaPts = g.shots.flatMap((s) => (s.type === 'move' && s.vias ? (s.vias as Point[]) : s.type === 'move' && Array.isArray(s.via) ? [s.via as Point] : []));
 	return { n: g.n, figures, lines, cones: conesOf(lines, coneSteps[gi]), win, moveEnds: [...movedTo.values(), ...viaPts] };
 });
 // 繰り返して最初の手へ戻るとき、最後のコマの終わり（移したコーンは移した先）と最初のコマの始まりで位置が違うコーンは、

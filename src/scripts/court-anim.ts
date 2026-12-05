@@ -60,6 +60,12 @@ const LOOP_PAUSE_MS = 1100;
 const FLOW_CARRY_MAX_MS = 100;
 /** 画面の1こまの時間（ふつうの画面は 60こま/秒） */
 const FRAME_MS = 1000 / 60;
+/**
+ * つなぐ動き（data-glide。書き手の指摘 2026-12-05。drv004）の、速さを上げる・下げる時間（ミリ秒）。
+ * UP: 打った直後や止まった所から動き出すとき、この時間で人のふつうの速さまでなめらかに上げる。
+ * DOWN: つないだ先の動き（data-glide-in）が行き先に着くとき、この時間でなめらかに止まる（止まる所がはっきり見える長さ）
+ */
+const GLIDE_RAMP = { up: 350, down: 900 } as const;
 /** 勝ちが決まった手・球がコーンに当たった手のあとに、ふつうの間（PAUSE_MS）に足して止める時間（はじける印が消えるまで） */
 const HIT_HOLD_MS = 900;
 /**
@@ -583,18 +589,54 @@ function viaPath(legs: [number, number][], fromHit: boolean) {
 	};
 }
 /**
- * 回り道の人の動き（Court.astro の detour。レビューの指摘 2026-12-05。drv004: コーンをよけて回り込む横の動き）の位置。
- * legs は経由点・行き先の、動き始めからの差。経由点で止まらず、動きの進み tm（0〜1）をゆるめた値で、道のりの上を進む。
- * 動き出しの遅れがない人（打ちながら動く人）は、打った勢いで速く動き出し、着く所でゆるめる（ease-out。速さのいちばん大きい所は平均の約1.6倍）。
- * 遅れて動く人は、ゆっくり動き出して止まる（ease-in-out。ほかの動きと同じ）
+ * 人の動きの道（動き始めからの差）。len は道のりの長さ（ft）、at(d) は道のりを d だけ進んだ所。
+ * curve（Court.astro の detourMoveOf。3次ベジェの点を区間ごとに6つずつ）があれば、その曲線の上を進む（線と同じ曲線）。なければ、経由点を結ぶ折れ線
  */
-function detourPath(legs: [number, number][], fromHit: boolean) {
-	const pts: [number, number][] = [[0, 0], ...legs];
+function movePath(legs: [number, number][], curve?: number[]) {
+	type Pt = [number, number];
+	if (curve && curve.length >= 6 && curve.length % 6 === 0) {
+		const segs: Pt[][] = [];
+		let p0: Pt = [0, 0];
+		for (let k = 0; k < curve.length; k += 6) {
+			const seg: Pt[] = [p0, [curve[k], curve[k + 1]], [curve[k + 2], curve[k + 3]], [curve[k + 4], curve[k + 5]]];
+			segs.push(seg);
+			p0 = seg[3];
+		}
+		const bez = (b: Pt[], t: number): Pt => [0, 1].map((k) => (1 - t) ** 3 * b[0][k] + 3 * (1 - t) ** 2 * t * b[1][k] + 3 * (1 - t) * t * t * b[2][k] + t ** 3 * b[3][k]) as Pt;
+		// 道のりの表: 区間ごとに細かく区切り、区切りまでの道のりを持つ（道のりから区間の中の t を求め、曲線の上の点を返す）
+		const N = 64;
+		const table: { seg: number; t: number; d: number }[] = [{ seg: 0, t: 0, d: 0 }];
+		segs.forEach((b, i) => {
+			let prev = b[0];
+			for (let j = 1; j <= N; j++) {
+				const q = bez(b, j / N);
+				table.push({ seg: i, t: j / N, d: table[table.length - 1].d + Math.hypot(q[0] - prev[0], q[1] - prev[1]) });
+				prev = q;
+			}
+		});
+		const len = table[table.length - 1].d;
+		const at = (d: number): Pt => {
+			const want = Math.min(len, Math.max(0, d));
+			let lo = 0;
+			let hi = table.length - 1;
+			while (hi - lo > 1) {
+				const mid = (lo + hi) >> 1;
+				if (table[mid].d < want) lo = mid;
+				else hi = mid;
+			}
+			const [a, b] = [table[lo], table[hi]];
+			const f = b.d > a.d ? (want - a.d) / (b.d - a.d) : 0;
+			// 区間の切れ目をまたぐ所（a が前の区間の終わり）は、b の区間の t = 0 から
+			const ta = a.seg === b.seg ? a.t : 0;
+			return bez(segs[b.seg], ta + (b.t - ta) * f);
+		};
+		return { len, at };
+	}
+	const pts: Pt[] = [[0, 0], ...legs];
 	const lens = legs.map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]));
-	const total = lens.reduce((a, b) => a + b, 0);
-	return (tm: number): [number, number] => {
-		const u = Math.min(1, Math.max(0, tm));
-		let rest = (fromHit ? Math.sin((u * Math.PI) / 2) : easeInOut(u)) * total;
+	const len = lens.reduce((a, b) => a + b, 0);
+	const at = (d: number): Pt => {
+		let rest = Math.min(len, Math.max(0, d));
 		for (let k = 0; k < legs.length; k++) {
 			if (rest <= lens[k] || k === legs.length - 1) {
 				const f = lens[k] ? Math.min(1, rest / lens[k]) : 1;
@@ -604,6 +646,33 @@ function detourPath(legs: [number, number][], fromHit: boolean) {
 		}
 		return pts[pts.length - 1];
 	};
+	return { len, at };
+}
+/**
+ * 速さをなめらかに上げ下げする進み方（書き手の指摘 2026-12-05。drv004: 動き出しで1こまに速さが跳ぶと、カクカクして見えた）。
+ * 時刻 t（0〜dur）までに進む道のり。初めの up の間に、速さを 0（v0 があれば v0 から）から cruise まで上げ（速さは smoothstep で変わるので、
+ * 速さの変わりも途切れない）、終わりの down の間に 0 まで下げる。down が 0 なら、cruise のまま終わる（つなぐ動き）
+ */
+function rampDist(t: number, dur: number, cruise: number, up: number, down: number) {
+	const x = Math.min(dur, Math.max(0, t));
+	// smoothstep の速さを積分した道のり（0〜1 の割合 u まで。u = 1 で 1/2）
+	const area = (u: number) => u ** 3 - u ** 4 / 2;
+	if (up > 0 && x < up) return cruise * up * area(x / up);
+	const cruiseEnd = dur - down;
+	if (x <= cruiseEnd || down <= 0) return cruise * (up / 2 + (x - up));
+	const total = cruise * (dur - up / 2 - down / 2);
+	return total - cruise * down * area((dur - x) / down);
+}
+/**
+ * 回り道の人の動き（Court.astro の detour。レビューの指摘 2026-12-05。drv004: コーンをよけて回り込む動き）の位置。
+ * 道（movePath）の上を、経由点で止まらずに進む。動きの進み tm（0〜1）に対して、速さをなめらかに上げ、一定の速さで進み、なめらかに下げる（rampDist）。
+ * 動き出しの遅れがない人（打ちながら動く人）は、打った勢いで早めに速さを上げる（上げる時間 20%）。遅れて動く人は、上げる時間も下げる時間も 35%
+ */
+function detourPath(path: ReturnType<typeof movePath>, fromHit: boolean) {
+	const up = fromHit ? 0.2 : 0.35;
+	const down = 0.35;
+	const cruise = 1 / (1 - up / 2 - down / 2);
+	return (tm: number): [number, number] => path.at(rampDist(Math.min(1, Math.max(0, tm)), 1, cruise, up, down) * path.len);
 }
 /**
  * 球 b を打つ前の時間（手から落として弾ませる・トラップ・手で投げる球を手に乗せて運ぶ）。打つ前に何もしない球は undefined。
@@ -1157,6 +1226,8 @@ function setup(root: HTMLElement) {
 	 * 次の手の始まりをこの時刻まで戻して、手の切れ目で止まらないようにする（showNow の flowFrom）
 	 */
 	let flowEndAt: number | undefined;
+	/** つなぐ動き（data-glide）の、手の終わりの速さ（ft/ミリ秒。人の ID ごと）。次の手のつないだ先の動き（data-glide-in）が、この速さで動き始める */
+	const glideSpeeds = new Map<string, number>();
 	/**
 	 * 手 i を見せる。animate なら動かす（hold なら、動かす準備をして形を見せるだけにし、動かし始めは prepared に任せる）。
 	 * cont: 前の手から自然に進んだ（タップやコマのバーで移ったのではない）。
@@ -1284,6 +1355,9 @@ function setup(root: HTMLElement) {
 			const quick = quickMoves.has(`${i}:${m.dataset.i}`) ? Number(m.dataset.ms) || SHOT_MS : undefined;
 			// 回り続ける人（data-flow。Court.astro）: 経由点でも止まらず、同じ速さで動く（flowPath。時刻は下の flowMs）
 			const flow = m.dataset.flow !== undefined;
+			// 回り道（data-detour）の道: 曲線（data-curve）か経由点を結ぶ折れ線。つなぐ動き（data-glide・data-glide-in）も、この道を時刻で進む（drawGlide）
+			const curve = m.dataset.curve?.split(',').map(Number);
+			const path = m.dataset.detour !== undefined || m.dataset.glide !== undefined || m.dataset.glideIn !== undefined ? movePath(legs ?? [[dx, dy]], curve) : undefined;
 			return {
 				g,
 				sg,
@@ -1292,9 +1366,14 @@ function setup(root: HTMLElement) {
 				delay,
 				quick,
 				flow,
+				id: m.dataset.player ?? '',
+				ms: Number(m.dataset.ms) || SHOT_MS,
+				path,
+				glide: m.dataset.glide !== undefined,
+				glideIn: m.dataset.glideIn !== undefined,
 				run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined,
 				// 回り道（data-detour）は経由点で止まらない（detourPath）。ほかの経由点のある動きは、経由点で一度止まる（viaPath）
-				along: flow ? flowPath(legs ?? [[dx, dy]]) : legs ? (m.dataset.detour !== undefined ? detourPath(legs, delay === 0) : viaPath(legs, delay === 0)) : undefined,
+				along: flow ? flowPath(legs ?? [[dx, dy]]) : legs ? (m.dataset.detour !== undefined ? detourPath(path!, delay === 0) : viaPath(legs, delay === 0)) : undefined,
 			};
 		});
 		/** 人を動いた量（mx, my）の所に描く。横から見た人は奥行き（縦）だけ動かす */
@@ -1308,6 +1387,24 @@ function setup(root: HTMLElement) {
 			}
 		};
 		const flowMovers = movers.filter((mv) => mv.flow);
+		// つなぐ動き（data-glide）と、つないだ先の動き（data-glide-in）。時刻（手の始まりからの real）で道の上を進む（drawGlide）
+		const glideOuts = movers.filter((mv) => mv.glide);
+		const glideIns = movers.filter((mv) => mv.glideIn);
+		/*
+		 * つないだ先の動き: 手の始まりから、前の手の終わりの速さ（glideSpeeds。前の手から自然に進んだときだけ）のまま動き、
+		 * 行き先の手前 GLIDE_RAMP.down でなめらかに止まる。速さが分からないとき（タップやコマのバーで移ったとき・最初に見せるとき）は、
+		 * 止まった所から人のふつうの速さ（data-ms）まで上げて動く。dur: 着く時刻（手の長さは、これより短くしない）
+		 */
+		const glideInPlans = glideIns.map((mv) => {
+			const len = mv.path!.len;
+			const v0 = cont ? glideSpeeds.get(mv.id) : undefined;
+			const cruise = v0 ?? len / Math.max(1, mv.ms);
+			const up = v0 !== undefined ? 0 : GLIDE_RAMP.up;
+			const down = GLIDE_RAMP.down;
+			return { mv, cruise, up, down, dur: len / cruise + up / 2 + down / 2 };
+		});
+		glideSpeeds.clear();
+		const glideInEnd = Math.max(0, ...glideInPlans.map((p) => p.dur));
 		const lens = balls.map((b) => lengthOf(b));
 		// 球の線の上の位置は、図を描き換える前に読む（描き換えたあとに読むと、ブラウザが読むたびに図を並べ直す）。
 		// 線の始まり（打つ所）と終わり（手の終わりの位置）は変わらないので、ここで1回だけ読む。毎こま変わる位置はこまの初めに読む（tick）
@@ -1484,7 +1581,8 @@ function setup(root: HTMLElement) {
 			const r = hitterRig(frame, b, loopBase(b.dataset.hitter), 'home');
 			return r ? [Object.assign(r, { trap: trapped(b), carry: carried(b) && !!r.prepTo, hitter: b.dataset.hitter })] : [];
 		});
-		const next = frames[i + 1];
+		// 最後の手から間を入れずに最初の手へ続く図（glideLoops）では、最初の手で打つ人が、最後の手の後半で振りかぶる（戻す動き rewind がないため）
+		const next = frames[i + 1] ?? (glideLoops() ? frames[0] : undefined);
 		// 走って下がる人（data-run）は、走る形のまま次の手へつなぐので、この手の後半で振りかぶらない
 		const runners = new Set(moves.filter((m) => m.dataset.run !== undefined).map((m) => m.dataset.player));
 		const preps = next
@@ -1702,13 +1800,16 @@ function setup(root: HTMLElement) {
 		const hitDelay = rigs.length ? SWING_MS * easeInv(rigs[0].contact) : 0;
 		// 手の中の時刻と手の長さ（handTiming。flowPeriod の見積もりと同じ数え方）。
 		// 回り続ける人の動き（data-flow）は入れない（手の長さ全体にならして動くので、球の時間を決めない）
-		const { duration, dropMs, preMs, swingStart, hitAt, takeStarts, takeEnd, stepMs0 } = handTiming(
+		// つないだ先の動き（data-glide-in）も入れない（球を見て動くのではなく、手の始まりから動くので、着く時刻 glideInEnd を手の長さに足す）
+		const timing = handTiming(
 			balls,
-			moves.filter((m) => m.dataset.flow === undefined),
+			moves.filter((m) => m.dataset.flow === undefined && m.dataset.glideIn === undefined),
 			hitDelay,
 			rigs.length > 0,
 			takes,
 		);
+		const { duration, dropMs, preMs, swingStart, hitAt, takeStarts, takeEnd } = timing;
+		const stepMs0 = Math.max(timing.stepMs0, glideInEnd);
 		const drawTakes = (elapsed: number) =>
 			takes.forEach((tk, k) => {
 				const u = Math.min(1, Math.max(0, (elapsed - takeStarts[k]) / TAKE_MS));
@@ -1733,9 +1834,35 @@ function setup(root: HTMLElement) {
 		// 遅らせないと、球が先に着いて浮いたまま待ち、人があとから寄ってきた）。遅らせる間は手の始まりの形のまま待つ（投げる人は球を持ったまま）
 		const flowIds = new Set(moves.filter((m) => m.dataset.flow !== undefined).map((m) => m.dataset.player));
 		const lead = balls.some((b) => flowIds.has(b.dataset.receiver)) ? stepMs - stepMs0 : 0;
+		/*
+		 * つなぐ動き（data-glide）: 動き出す時刻（打った瞬間 hitAt と反応の遅れのあと）から、手の終わり（と手のあとの間 glideTail。ふつうは 0）まで動く。
+		 * 初めの GLIDE_RAMP.up で速さを上げ、あとは同じ速さ（cruise）で、手の終わりにちょうど行き先に着く。手の終わりの速さを覚えて、
+		 * 次の手のつないだ先の動きに渡す（glideSpeeds）。手と手の間は入れない（pauseBefore）。最後の手から最初の手へつなぐ図は、
+		 * 1周のあとの間も入れない（playFrom の glideLoops）
+		 */
+		const glideTail = glideOuts.length && i < frames.length - 1 ? pauseBefore(i + 1) : 0;
+		const glideEnd = stepMs + glideTail;
+		const glideOutPlans = glideOuts.map((mv) => {
+			const startAt = hitAt + mv.delay;
+			const dur = Math.max(1, glideEnd - startAt);
+			const up = Math.min(GLIDE_RAMP.up, dur / 2);
+			return { mv, startAt, dur, up, cruise: mv.path!.len / (dur - up / 2) };
+		});
+		const drawGlide = (real: number) => {
+			for (const p of glideInPlans) {
+				const [mx, my] = p.mv.path!.at(rampDist(real, p.dur, p.cruise, p.up, p.down));
+				placeMover(p.mv.g, p.mv.sg, mx, my);
+			}
+			for (const p of glideOutPlans) {
+				const [mx, my] = p.mv.path!.at(rampDist(real - p.startAt, p.dur, p.cruise, p.up, 0));
+				placeMover(p.mv.g, p.mv.sg, mx, my);
+			}
+		};
+		const gliding = glideOuts.length > 0 || glideIns.length > 0;
 		const fill = fills[i];
-		let t0 = flowMovers.length && flowFrom !== undefined ? flowFrom : performance.now();
+		let t0 = (flowMovers.length || glideIns.length) && flowFrom !== undefined ? flowFrom : performance.now();
 		if (flowMovers.length) flowEndAt = t0 + flowMs;
+		if (glideOuts.length) flowEndAt = t0 + glideEnd;
 		const tick = (now: number) => {
 			// real: 手の始まりからの時間（コマのバー・回り続ける人・手の終わり）。elapsed: 球と打つ動きの時間（lead だけ遅れて始まる）
 			const real = now - t0;
@@ -1787,6 +1914,7 @@ function setup(root: HTMLElement) {
 					}
 				});
 				drawFlow(real);
+				drawGlide(real);
 				track?.(elapsed - swingStart, 0);
 				homeMix(elapsed - swingStart, 0);
 				raf = nextFrame(tick);
@@ -1816,8 +1944,9 @@ function setup(root: HTMLElement) {
 			});
 			track?.(s, t);
 			drawFlow(real);
-			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along, flow }) => {
-				if (flow) return;
+			drawGlide(real);
+			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along, flow, glide, glideIn }) => {
+				if (flow || glide || glideIn) return;
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く。すばやい1歩（quick）は、自分の速さで着いて待つ
 				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? duration - delay)));
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
@@ -1840,7 +1969,7 @@ function setup(root: HTMLElement) {
 			// 回り続ける人のために長くした手（stepMs）も、終わるまで続ける。
 			// 回り続ける人がいる手は、終わりの時刻にいちばん近いこま（半こま前から）で終える。終わりを過ぎたこまで終えると、そのこまは人が
 			// 終わりの位置で止まって描かれ（次の手は次のこまから）、手の切れ目ごとに1こま止まって見えた。球と打つ動きは、終えるときに終わりの形にそろえる
-			const tol = flowMovers.length ? FRAME_MS / 2 : 0;
+			const tol = flowMovers.length || gliding ? FRAME_MS / 2 : 0;
 			const tEnd = Math.min(1, Math.max(0, elapsed + tol - hitAt) / duration);
 			if (tEnd < 1 || (rigs.length > 0 && s + tol < SWING_MS + HOLD_MS + RETURN_MS) || elapsed + tol < takeEnd || real + tol < stepMs) raf = nextFrame(tick);
 			else {
@@ -1859,6 +1988,16 @@ function setup(root: HTMLElement) {
 				// 判定役は、文字と同時にサインを出す
 				signUp(frame, false);
 				done?.();
+				// つなぐ動きの、手の終わりの速さを次の手へ渡す（glideSpeeds）。手のあとの間（glideTail）があれば、その間も動き続ける
+				for (const p of glideOutPlans) glideSpeeds.set(p.mv.id, p.cruise);
+				if (glideOutPlans.length && real + tol < glideEnd) {
+					const glideTick = (now2: number) => {
+						const e = now2 - t0;
+						drawGlide(e);
+						if (e + FRAME_MS / 2 < glideEnd) flowRaf = nextFrame(glideTick);
+					};
+					flowRaf = nextFrame(glideTick);
+				}
 				// 回り続ける人は、手と手の間（tail）も、次の手が始まるまで同じ速さで動き続ける（次の手の始まりの位置に着く）
 				if (flowMovers.length && real + tol < flowMs) {
 					const flowTick = (now2: number) => {
@@ -1882,6 +2021,7 @@ function setup(root: HTMLElement) {
 				syncHeld(frame);
 				t0 = performance.now();
 				if (flowMovers.length) flowEndAt = t0 + flowMs;
+				if (glideOuts.length) flowEndAt = t0 + glideEnd;
 				trackT = t0;
 				raf = nextFrame(tick);
 			});
@@ -2037,6 +2177,8 @@ function setup(root: HTMLElement) {
 		// 手で投げる球を受けて投げ返す手（data-carry="catch"）も、受けた球の続きの動きなので間を入れない
 		if (b?.dataset.preFromH !== undefined || b?.dataset.carry === 'catch') return 0;
 		const flowing = (f?: SVGSVGElement) => !!f?.querySelector('path[data-kind="move"][data-flow]');
+		// つなぐ動き（data-glide）のある手のあとも、間を入れない（人が次の手の動きへ同じ速さで続くので、間で止めない。書き手の指摘 2026-12-05。drv004）
+		if (frames[i - 1]?.querySelector('path[data-kind="move"][data-glide]')) return 0;
 		return flowing(frames[i - 1]) && flowing(frames[i]) ? 0 : PAUSE_MS;
 	};
 
@@ -2047,6 +2189,25 @@ function setup(root: HTMLElement) {
 	 * 1周のあとは今までどおり止まって、最初の立ち位置へ戻す（rewind）
 	 */
 	const flowTail = (i: number) => (i < frames.length - 1 ? pauseBefore(i + 1) : flowLoops() ? LOOP_PAUSE_MS + PAUSE_MS : 0);
+	/**
+	 * 最後の手に、最初の手へつなぐ動き（data-glide）があり、全員が最初の手の始まりの位置で終わるか。そうなら、1周のあとの間を入れず、
+	 * 最初の立ち位置へ戻す動き（rewind）もせずに、すぐ最初の手へ続ける（つないだ人が止まらないように。書き手の指摘 2026-12-05。drv004）
+	 */
+	let glideLoopsMemo: boolean | undefined;
+	const glideLoops = () =>
+		(glideLoopsMemo ??= (() => {
+			const last = frames[frames.length - 1];
+			if (frames.length < 2 || !last.querySelector('path[data-kind="move"][data-glide]')) return false;
+			return [...last.querySelectorAll<SVGGElement>('[data-player-id]')].every((g) => {
+				const id = g.dataset.playerId;
+				const b1 = g.querySelector('circle.body');
+				const b0 = frames[0].querySelector(`[data-player-id="${id}"] circle.body`);
+				if (!b0 || !b1) return false;
+				const m = last.querySelector<SVGPathElement>(`path[data-kind="move"][data-player="${id}"]`);
+				const [dx, dy] = m ? (m.dataset.shift?.split(',').map(Number) ?? moveDelta(m)).slice(-2) : [0, 0];
+				return Math.hypot(Number(getAttr(b1, 'cx')) + dx - Number(getAttr(b0, 'cx')), Number(getAttr(b1, 'cy')) + dy - Number(getAttr(b0, 'cy'))) < 0.05;
+			});
+		})());
 	/** 最後の手で回り続ける人が、みな最初の手の始まりの位置に着くか（着くなら、1周のあとも止まらずに動き続ける） */
 	let flowLoopsMemo: boolean | undefined;
 	const flowLoops = () =>
@@ -2118,6 +2279,13 @@ function setup(root: HTMLElement) {
 					frames[i].querySelectorAll('[data-end]').forEach((t) => t.classList.remove('on'));
 					timer = window.setTimeout(next, POINT_HOLD.out);
 				}, pause - POINT_HOLD.out);
+				return;
+			}
+			// 最後の手から最初の手へつなぐ動きがある図（glideLoops）: 間を入れず、つないだ動きが終わる時刻（flowEndAt）に最初の手を始める
+			if (glideLoops()) {
+				root.dispatchEvent(new Event('court-anim:loopend'));
+				const wait = flowEndAt !== undefined ? Math.max(0, flowEndAt - performance.now()) : 0;
+				timer = window.setTimeout(() => playing && playFrom(0, true), wait);
 				return;
 			}
 			// 最後の手: 少し止めて見せてから、最初の立ち位置へ戻し、最初の手へ

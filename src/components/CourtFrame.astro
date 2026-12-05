@@ -94,6 +94,12 @@ interface Line {
 	flow?: boolean;
 	/** 回り道の人の動き（Court.astro の detour）。経由点で止まらず、道のりの上を1つの動きとして進む（court-anim.ts の detourPath） */
 	detour?: boolean;
+	/** 回り道の曲線（Court.astro の detourMoveOf）: 3次ベジェの点（制御点1・制御点2・終わり）を、動き始めからの差で区間ごとに並べた数（court-anim.ts の detourPath） */
+	curvePts?: number[];
+	/** つなぐ動き（データの glide）: 手の終わりで止まらず、次の手の同じ人の動きへ同じ速さで続く（court-anim.ts の glide） */
+	glide?: boolean;
+	/** つないだ先の動き（前の手の glide の続き）: 反応の遅れを付けず、手の始まりから前の手の速さのまま動き、行き先でゆるめて止まる（court-anim.ts の glide） */
+	glideIn?: boolean;
 	/** 手で投げる球: 投げる前に球を手に乗せて運ぶ（catch: 前の手で受けた球、new: 新しい球）。court-anim.ts の運ぶ球 */
 	carry?: 'catch' | 'new';
 	/** 受けた球を運ぶ人の体の真ん中（上から見た図）。「受ける」の文字をこの横（コートの真ん中の側）に出す（両手の横に出すと、線の名前と重なった） */
@@ -537,6 +543,9 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						data-run={animated && l.run ? '' : undefined}
 						data-flow={animated && l.flow ? '' : undefined}
 						data-detour={animated && l.detour ? '' : undefined}
+						data-curve={animated && l.curvePts ? l.curvePts.join(',') : undefined}
+						data-glide={animated && l.glide ? '' : undefined}
+						data-glide-in={animated && l.glideIn ? '' : undefined}
 						data-fresh={animated && l.type !== 'move' && (l.feed || l.fresh || (l.pre && l.preFromH === undefined)) ? '' : undefined}
 						data-delay={animated && l.delay ? l.delay : undefined}
 						data-carry={animated && l.carry ? l.carry : undefined}

@@ -225,6 +225,17 @@ const diagram = z.object({
 	}),
 	/** 共有のプレビュー画像に描く手（番号 n）。書かなければ決まりで選ぶ（src/lib/og.ts） */
 	ogSteps: z.array(z.number().int()).optional(),
+	/**
+	 * この図のアニメーションを何倍速で再生するか（書き手の指摘 2026-12-05。drv005: もっとテンポを速く）。書かなければ 1（今までどおり）。
+	 * アニメーションの時計そのものを速めるので、人・球・横から見た図・手と手の間・1周のあとの間が、全部同じ倍率で速くなる（court-anim.ts の setup）。
+	 * データの時間（球の速さ・人の速さの上限など）と動きの計算は変えない。止まった図（共有の画像）は変わらない。
+	 * 派生形の図には、派生形の diagram に書く
+	 */
+	playbackRate: z
+		.number()
+		.min(0.5, { error: 'コート図: playbackRate（再生の速さ）は 0.5〜3 の数で書く' })
+		.max(3, { error: 'コート図: playbackRate（再生の速さ）は 0.5〜3 の数で書く' })
+		.optional(),
 }).refine(
 	// 番号（n）のある打球とない打球が混ざると、番号のない打球はどのコマにも入らず描かれない
 	(d) => d.shots.every((s) => s.n !== undefined) || d.shots.every((s) => s.n === undefined),

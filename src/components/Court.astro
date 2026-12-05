@@ -1959,7 +1959,11 @@ if (stillPanel) {
 				data-court-anim
 				data-frame-pack={packed ? undefined : ''}
 				data-quick-moves={panels.flatMap((pn, i) => pn.lines.flatMap((l, k) => (l.type === 'move' && l.quick ? [`${i}:${k}`] : []))).join(',') || undefined}
+				data-playback-rate={diagram.playbackRate !== undefined && diagram.playbackRate !== 1 ? diagram.playbackRate : undefined}
 			>
+				{/*
+				  * data-playback-rate: 図のデータの playbackRate（何倍速で再生するか）。書いた図だけに付ける。court-anim.ts が、図の時計をこの倍率で進める
+				  */}
 				{/*
 				  * data-quick-moves: ワンバウンドさせるために下がる人のすばやい1歩（quickStep）と、球を見送る人の体をずらす動き（letGo）の、手の番号と線の番号（data-i）の組。
 				  * court-anim.ts が、この動きだけ球が届くまで引き伸ばさずに、自分の速さ（data-ms）で動かす

@@ -1124,12 +1124,38 @@ function setup(root: HTMLElement) {
 	let blendRaf = 0;
 	let topRaf = 0;
 	let signRaf = 0;
+	/**
+	 * 再生の速さ（図のデータの playbackRate。Court.astro の data-playback-rate。書き手の指摘 2026-12-05。drv005）。書いていない図は 1。
+	 * 図の時計そのものをこの倍率で進める: この図の動きは、時刻を clock()、次のこまを clockFrame・nextFrame（渡す時刻も図の時計）、
+	 * 待ち（手と手の間・1周のあとの間）を later で数える。手の長さや球の速さなどデータの時間はそのままで、見た目だけが同じ倍率で速くなる。
+	 * 押した長さなど、見る人の操作の時間は本当の時計のまま数える
+	 */
+	const rate = Math.min(3, Math.max(0.5, Number(root.dataset.playbackRate) || 1));
+	/** 図の時計（ミリ秒）。本当の時計の rate 倍で進む。測るときに時計を差し替えられるよう、呼ぶたびに performance.now を読む */
+	const clock = () => performance.now() * rate;
+	/** 画面の1こまの、図の時計での長さ */
+	const frameMs = FRAME_MS * rate;
+	/** 次のこまで cb を呼ぶ（渡す時刻は図の時計） */
+	const clockFrame = (cb: FrameRequestCallback) => requestFrame((now) => cb(now * rate));
+	/** 図の時計で ms たったら cb を呼ぶ */
+	const later = (cb: () => void, ms: number) => window.setTimeout(cb, ms / rate);
 	/** 次の描画で cb を呼び、そのあとで手に持った球を手に合わせる（syncHeld。どの動かし方のあとでも手から離れないように） */
 	const nextFrame = (cb: FrameRequestCallback) =>
-		requestFrame((now) => {
+		clockFrame((now) => {
 			cb(now);
 			syncHeld(frames[current]);
 		});
+	// CSS で動かす印（弾む輪・線の名前の出方・コーンの光など）も、同じ倍率で速める。操作の印（タップの矢印 .anim-tap）は除く
+	if (rate !== 1) {
+		const speedUp = () => {
+			for (const a of root.getAnimations({ subtree: true })) {
+				const target = (a.effect as KeyframeEffect | null)?.target;
+				if (a.playbackRate !== rate && !(target instanceof Element && target.closest('.anim-tap'))) a.playbackRate = rate;
+			}
+		};
+		root.addEventListener('animationstart', speedUp);
+		root.addEventListener('transitionrun', speedUp);
+	}
 	// 上から見た人をボールへ向ける: 人ごとの向ける角度（上体・腕。打つ前後に弱める前の角度）と、最後に回した時刻
 	const trackRot = new Map<string, [number, number]>();
 	/** 両手でパドルを持つ人の、腕を肩で回す割合（track。両手のコマは 0、片手のコマは 1 へ移す） */
@@ -1155,16 +1181,16 @@ function setup(root: HTMLElement) {
 		if (judges.length === 0) return;
 		// signU: サインの形へどこまで動かしたか（0〜1）。次の手へ移るときに、そこから構えへ戻す（signDown）
 		if (instant) return judges.forEach((j) => (renderJudge(j.g, j.input, j.sign), (j.g.dataset.signU = '1')));
-		const t0 = performance.now();
+		const t0 = clock();
 		const step = (now: number) => {
 			const u = Math.min(1, (now - t0) / SIGN_MS);
 			judges.forEach((j) => {
 				renderJudge(j.g, j.input, mixJudge(j.ready, j.sign, easeInOut(u)));
 				j.g.dataset.signU = String(u);
 			});
-			if (u < 1) signRaf = requestFrame(step);
+			if (u < 1) signRaf = clockFrame(step);
 		};
-		signRaf = requestFrame(step);
+		signRaf = clockFrame(step);
 	};
 	/**
 	 * サインの形から構えへ戻す（出すときと同じ SIGN_MS、関節の角度で）。前の手 from でサインを出していた判定役を、今の手 frame で構えへ動かす。
@@ -1182,13 +1208,13 @@ function setup(root: HTMLElement) {
 		if (judges.length === 0) return;
 		const draw = (u: number) => judges.forEach((j) => renderJudge(j.g, j.input, mixJudge(j.start, j.ready, easeInOut(u))));
 		draw(0);
-		const t0 = performance.now();
+		const t0 = clock();
 		const step = (now: number) => {
 			const u = Math.min(1, (now - t0) / SIGN_MS);
 			draw(u);
-			if (u < 1) signRaf = requestFrame(step);
+			if (u < 1) signRaf = clockFrame(step);
 		};
-		signRaf = requestFrame(step);
+		signRaf = clockFrame(step);
 	};
 
 	/**
@@ -1245,7 +1271,7 @@ function setup(root: HTMLElement) {
 		 * 自然に次の手へ進んだときだけ、この手の始まりを、前の手の動きが終わった時刻 flowEndAt にする（遅れた分を戻す。上限 FLOW_CARRY_MAX_MS。
 		 * 球と人の時刻はそろったまま）。タップやコマのバーで移ったときは戻さない（その手の始まりから見せる）
 		 */
-		const flowFrom = cont && flowEndAt !== undefined ? Math.max(flowEndAt, performance.now() - FLOW_CARRY_MAX_MS) : undefined;
+		const flowFrom = cont && flowEndAt !== undefined ? Math.max(flowEndAt, clock() - FLOW_CARRY_MAX_MS * rate) : undefined;
 		flowEndAt = undefined;
 		// 手が切り替わる前の、横から見た人の形（次の手の始まりへなめらかにつなぐため）
 		const prevSnap = animate && current !== i && frames[current]?.style.display !== 'none' ? snapshotSide(frames[current]) : undefined;
@@ -1642,8 +1668,8 @@ function setup(root: HTMLElement) {
 			const deg = (y: number, x: number) => (Math.atan2(y, x) * 180) / Math.PI;
 			const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 			return (s: number, t: number) => {
-				const now = performance.now();
-				const maxStep = TRACK_DEG_PER_MS * Math.min(20, now - trackT);
+				const now = clock();
+				const maxStep = TRACK_DEG_PER_MS * Math.min(20 * rate, now - trackT);
 				const trackT0 = trackT;
 				trackT = now;
 				// 見えているボールだけ（ループで消している間、まだ出していない球は数えない）
@@ -1831,7 +1857,7 @@ function setup(root: HTMLElement) {
 			flowMovers.forEach(({ g, sg, along }) => {
 				// 手の終わりのこまは、終わりの時刻を半こままで過ぎることがある（tick の tol）。そのこまも同じ速さで進め、次の手の始まりへ続ける
 				// （終わりの位置で止めると、そのこまだけ遅く、次のこまで追いついて見えた）
-				const [mx, my] = along!(Math.min(1 + FRAME_MS / 2 / flowMs, Math.max(0, elapsed / flowMs)));
+				const [mx, my] = along!(Math.min(1 + frameMs / 2 / flowMs, Math.max(0, elapsed / flowMs)));
 				placeMover(g, sg, mx, my);
 			});
 		// 回り続ける人が受ける球（受ける人が data-flow の動きをする）: 手を長くした分（stepMs − stepMs0）だけ、球を出すのを遅らせる。
@@ -1865,7 +1891,7 @@ function setup(root: HTMLElement) {
 		};
 		const gliding = glideOuts.length > 0 || glideIns.length > 0;
 		const fill = fills[i];
-		let t0 = (flowMovers.length || glideIns.length) && flowFrom !== undefined ? flowFrom : performance.now();
+		let t0 = (flowMovers.length || glideIns.length) && flowFrom !== undefined ? flowFrom : clock();
 		if (flowMovers.length) flowEndAt = t0 + flowMs;
 		if (glideOuts.length) flowEndAt = t0 + glideEnd;
 		const tick = (now: number) => {
@@ -1974,7 +2000,7 @@ function setup(root: HTMLElement) {
 			// 回り続ける人のために長くした手（stepMs）も、終わるまで続ける。
 			// 回り続ける人がいる手は、終わりの時刻にいちばん近いこま（半こま前から）で終える。終わりを過ぎたこまで終えると、そのこまは人が
 			// 終わりの位置で止まって描かれ（次の手は次のこまから）、手の切れ目ごとに1こま止まって見えた。球と打つ動きは、終えるときに終わりの形にそろえる
-			const tol = flowMovers.length || gliding ? FRAME_MS / 2 : 0;
+			const tol = flowMovers.length || gliding ? frameMs / 2 : 0;
 			const tEnd = Math.min(1, Math.max(0, elapsed + tol - hitAt) / duration);
 			if (tEnd < 1 || (rigs.length > 0 && s + tol < SWING_MS + HOLD_MS + RETURN_MS) || elapsed + tol < takeEnd || real + tol < stepMs) raf = nextFrame(tick);
 			else {
@@ -1999,7 +2025,7 @@ function setup(root: HTMLElement) {
 					const glideTick = (now2: number) => {
 						const e = now2 - t0;
 						drawGlide(e);
-						if (e + FRAME_MS / 2 < glideEnd) flowRaf = nextFrame(glideTick);
+						if (e + frameMs / 2 < glideEnd) flowRaf = nextFrame(glideTick);
 					};
 					flowRaf = nextFrame(glideTick);
 				}
@@ -2008,7 +2034,7 @@ function setup(root: HTMLElement) {
 					const flowTick = (now2: number) => {
 						const e = now2 - t0;
 						drawFlow(e);
-						if (e + FRAME_MS / 2 < flowMs) flowRaf = nextFrame(flowTick);
+						if (e + frameMs / 2 < flowMs) flowRaf = nextFrame(flowTick);
 					};
 					flowRaf = nextFrame(flowTick);
 				}
@@ -2024,7 +2050,7 @@ function setup(root: HTMLElement) {
 				// そのときに向け直していた。前の手から戻したときは、準備したときに向けきれていないことがある）
 				track?.(-Infinity, 0);
 				syncHeld(frame);
-				t0 = performance.now();
+				t0 = clock();
 				if (flowMovers.length) flowEndAt = t0 + flowMs;
 				if (glideOuts.length) flowEndAt = t0 + glideEnd;
 				trackT = t0;
@@ -2041,7 +2067,7 @@ function setup(root: HTMLElement) {
 			const step = sideBlender(frame, prevSnap, new Set(moves.map((m) => m.dataset.player ?? '')), quick);
 			// 切り替えた瞬間から前の形で見せる（次の描画を待つと、一瞬だけ次の手の形が見えるため）
 			step(0);
-			const b0 = performance.now();
+			const b0 = clock();
 			const blend = (now: number) => {
 				if (!step(now - b0)) blendRaf = nextFrame(blend);
 			};
@@ -2052,7 +2078,7 @@ function setup(root: HTMLElement) {
 			// この手で打つ人は、打つ瞬間（hitAt）の 8 割までに混ぜ終える（横から見た図と同じ）
 			const step = topBlender(frame, prevTop, new Map(balls.flatMap((b) => (b.dataset.hitter ? [[b.dataset.hitter, hitAt * 0.8] as [string, number]] : []))));
 			step(0);
-			const t0 = performance.now();
+			const t0 = clock();
 			const blend = (now: number) => {
 				if (!step(now - t0)) topRaf = nextFrame(blend);
 			};
@@ -2136,7 +2162,7 @@ function setup(root: HTMLElement) {
 			const [dx, dy] = (getAttr(g, 'data-loop') ?? '').split(',').map(Number);
 			return { g, dx: dx || 0, dy: dy || 0, move: g.querySelector<SVGGElement>('.cone-move') };
 		});
-		const t0 = performance.now();
+		const t0 = clock();
 		const tick = (now: number) => {
 			const t = Math.min(1, (now - t0) / REWIND_MS);
 			const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
@@ -2263,7 +2289,7 @@ function setup(root: HTMLElement) {
 			if (!playing) return;
 			// 範囲だけを再生する図（rangeOf）: 終わりの手の印を見せきったら知らせて、そのまま止める
 			if (range && i >= range.to) {
-				timer = window.setTimeout(() => {
+				timer = later(() => {
 					if (!playing) return;
 					playing = false;
 					root.dispatchEvent(new Event('court-anim:rangeend'));
@@ -2275,26 +2301,26 @@ function setup(root: HTMLElement) {
 				const pause = pauseBefore(i + 1);
 				const next = () => playFrom(i + 1, true);
 				if (!pointFades(i)) {
-					timer = window.setTimeout(next, pause);
+					timer = later(next, pause);
 					return;
 				}
 				// 「得点」（同じ手の「×」も一緒に）を、次の手へ移る POINT_HOLD.out 前から消し始める
-				timer = window.setTimeout(() => {
+				timer = later(() => {
 					if (!playing) return;
 					frames[i].querySelectorAll('[data-end]').forEach((t) => t.classList.remove('on'));
-					timer = window.setTimeout(next, POINT_HOLD.out);
+					timer = later(next, POINT_HOLD.out);
 				}, pause - POINT_HOLD.out);
 				return;
 			}
 			// 最後の手から最初の手へつなぐ動きがある図（glideLoops）: 間を入れず、つないだ動きが終わる時刻（flowEndAt）に最初の手を始める
 			if (glideLoops()) {
 				root.dispatchEvent(new Event('court-anim:loopend'));
-				const wait = flowEndAt !== undefined ? Math.max(0, flowEndAt - performance.now()) : 0;
-				timer = window.setTimeout(() => playing && playFrom(0, true), wait);
+				const wait = flowEndAt !== undefined ? Math.max(0, flowEndAt - clock()) : 0;
+				timer = later(() => playing && playFrom(0, true), wait);
 				return;
 			}
 			// 最後の手: 少し止めて見せてから、最初の立ち位置へ戻し、最初の手へ
-			timer = window.setTimeout(() => {
+			timer = later(() => {
 				if (!playing) return;
 				// 1周し終えたことを知らせる（トップページのカルーセルが、次の図へ送るのに使う。図はこのまま最初の手へ戻る）
 				root.dispatchEvent(new Event('court-anim:loopend'));
@@ -2307,8 +2333,8 @@ function setup(root: HTMLElement) {
 				rewind(i, () => {
 					// 回り続ける人が1周のあとの間も動き続ける図（flowLoops）は、その動きが終わる時刻（flowEndAt）に、最初の手を始める
 					// （最初の手の前の間 PAUSE_MS は、もう回り続ける人の動きの時間 flowTail に入っている。遅れて始めると、人が止まって見える）
-					const wait = flowLoops() && flowEndAt !== undefined ? Math.max(0, flowEndAt - performance.now()) : PAUSE_MS;
-					if (playing) timer = window.setTimeout(() => playFrom(0, true), wait);
+					const wait = flowLoops() && flowEndAt !== undefined ? Math.max(0, flowEndAt - clock()) : PAUSE_MS;
+					if (playing) timer = later(() => playFrom(0, true), wait);
 				});
 			}, LOOP_PAUSE_MS - REWIND_MS);
 		});

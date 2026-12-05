@@ -583,6 +583,29 @@ function viaPath(legs: [number, number][], fromHit: boolean) {
 	};
 }
 /**
+ * 回り道の人の動き（Court.astro の detour。レビューの指摘 2026-12-05。drv004: コーンをよけて回り込む横の動き）の位置。
+ * legs は経由点・行き先の、動き始めからの差。経由点で止まらず、動きの進み tm（0〜1）をゆるめた値で、道のりの上を進む。
+ * 動き出しの遅れがない人（打ちながら動く人）は、打った勢いで速く動き出し、着く所でゆるめる（ease-out。速さのいちばん大きい所は平均の約1.6倍）。
+ * 遅れて動く人は、ゆっくり動き出して止まる（ease-in-out。ほかの動きと同じ）
+ */
+function detourPath(legs: [number, number][], fromHit: boolean) {
+	const pts: [number, number][] = [[0, 0], ...legs];
+	const lens = legs.map((p, k) => Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]));
+	const total = lens.reduce((a, b) => a + b, 0);
+	return (tm: number): [number, number] => {
+		const u = Math.min(1, Math.max(0, tm));
+		let rest = (fromHit ? Math.sin((u * Math.PI) / 2) : easeInOut(u)) * total;
+		for (let k = 0; k < legs.length; k++) {
+			if (rest <= lens[k] || k === legs.length - 1) {
+				const f = lens[k] ? Math.min(1, rest / lens[k]) : 1;
+				return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f];
+			}
+			rest -= lens[k];
+		}
+		return pts[pts.length - 1];
+	};
+}
+/**
  * 球 b を打つ前の時間（手から落として弾ませる・トラップ・手で投げる球を手に乗せて運ぶ）。打つ前に何もしない球は undefined。
  * dropMs: 地面に着く（運ぶ球は手から離れる）まで。pop: 弾ませずに、落ちてきた所で打つ（ボレーのトラップ。運ぶ球も弾む時間を待たない）
  */
@@ -1270,7 +1293,8 @@ function setup(root: HTMLElement) {
 				quick,
 				flow,
 				run: m.dataset.run !== undefined && sg ? runnerRig(sg) : undefined,
-				along: flow ? flowPath(legs ?? [[dx, dy]]) : legs ? viaPath(legs, delay === 0) : undefined,
+				// 回り道（data-detour）は経由点で止まらない（detourPath）。ほかの経由点のある動きは、経由点で一度止まる（viaPath）
+				along: flow ? flowPath(legs ?? [[dx, dy]]) : legs ? (m.dataset.detour !== undefined ? detourPath(legs, delay === 0) : viaPath(legs, delay === 0)) : undefined,
 			};
 		});
 		/** 人を動いた量（mx, my）の所に描く。横から見た人は奥行き（縦）だけ動かす */

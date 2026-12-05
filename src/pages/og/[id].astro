@@ -20,27 +20,41 @@ const category = categories.find((c) => c.code === drill.category)?.label ?? '';
 const ball = readFileSync('public/favicon.svg', 'utf8');
 // 題名の折り返し: 空白で区切った語のまとまり（→ は前の語に付ける）は、短ければ途中で折り返さない（「玉」だけで行が切れるのを防ぐ）。
 // 長いまとまりは、ブラウザが日本語の文節で折り返す（word-break: auto-phrase）。
-// 長い題名は文字を少し小さくし、文節が1行に収まるようにする（「スピードアップからの」が「の」で切れるのを防ぐ）
 const segs = title.split(' ').reduce<string[]>((a, w) => (w === '→' && a.length ? [...a.slice(0, -1), `${a[a.length - 1]} →`] : [...a, w]), []);
-// 長いまとまりは、カタカナが始まる所（綱引き|クロスディンク）と「対」の前でも折り返せるようにする（<wbr>）。
-// 折り返せないまま1行に収まらない部分（chunk）があれば、その部分が1行に収まるまで文字を小さくする（44px まで）。
-// 1行に入る字数は、文字の大きさ 58px で約9.6字（題名の欄の幅 560px ÷ 文字の大きさ）
-const KATA = /[\u30A0-\u30FF]/;
+// 長いまとまりは、カタカナが始まる所（綱引き|クロスディンク）と「対」の前、語と語をつなぐ中黒の後ろ（深く・|短く）でも折り返せるようにする（<wbr>）。
+// <wbr> は CSS の禁則（line-break）より強いので、ここで禁則を守る（2026-12-05。4th012 で「・短く」と、行の頭に「・」が来ていた）:
+// - 行の頭に来てはいけない字（句読点・閉じかっこ・中黒・長音・小さいカナ）の前では切らない
+// - 行の終わりに来てはいけない字（開きかっこ）と「対」の後ろでは切らない（「（」や「対」だけが行末に残るため）
+// - カタカナ語どうしを中黒でつないだ所（フォア・バック、イン・アウト）は1つの語として切らない
+/** 新しい部分を始めるカタカナ（中黒・長音・小さいカナは除く。中黒 U+30FB はカタカナの範囲 U+30A0〜U+30FF に入るので、範囲で決めない） */
+const KATA_START = /[ア-ヺ]/;
+const SMALL_KANA = /[ァィゥェォッャュョヮヵヶ]/;
+/** カタカナ語の中の字（前の字がこれなら、カタカナ語の続きとして切らない） */
+const KATA_WORD = /[ァ-ヺー]/;
+/** 行の頭に来てはいけない字 */
+const NO_START = /[、。，．,.!?！？）)」』】〕・ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/;
+/** 行の終わりに来てはいけない字（と、後ろの語に付ける「対」） */
+const NO_END = /[（(「『【〔対]/;
 const pieces = (w: string) => {
 	const out: string[] = [];
-	for (const ch of [...w]) {
-		const prev = out.length ? [...out[out.length - 1]].at(-1)! : '';
+	const chars = [...w];
+	chars.forEach((ch, k) => {
+		const prev = chars[k - 1] ?? '';
+		const canBreak = out.length > 0 && !NO_START.test(ch) && !NO_END.test(prev);
+		const startsKata = KATA_START.test(ch) && !SMALL_KANA.test(ch) && !KATA_WORD.test(prev) && prev !== '・';
+		// 中黒の後ろ: 前後がどちらもカタカナ語なら切らない（フォア・バック）。そうでなければ中黒の次の字から新しい部分にする（深く・|短く）
+		const afterDot = prev === '・' && !(KATA_WORD.test(chars[k - 2] ?? '') && KATA_WORD.test(ch));
 		// 「対」の前でも折り返せるようにし、「対」は後ろの語に付ける（リターン1人|対サーブ2人。書き手と決めた 2026-12-03）
-		if (out.length && ch === '対') out.push(ch);
-		// 開きかっこと「対」の直後では切らない（「（」や「対」だけが行末に残るため）
-		else if (out.length && KATA.test(ch) && ch !== 'ー' && !KATA.test(prev) && !/[（(「『対]/.test(prev)) out.push(ch);
+		if (canBreak && (ch === '対' || startsKata || afterDot)) out.push(ch);
 		else if (out.length) out[out.length - 1] += ch;
 		else out.push(ch);
-	}
+	});
 	return out;
 };
-const longest = Math.max(...segs.flatMap((w) => pieces(w).map((c) => [...c].length)));
-const titleSize = Math.max(44, Math.min([...title].length > 18 ? 52 : 58, Math.floor(560 / longest)));
+// 文字の大きさ（下の script。ブラウザの中で測る）: 18字までは 58px、それより長い題名は 52px を上限にし、44px まで小さくする。
+// 前は部分の字数で見積もり、文節で切れる所も切れないとみなして小さくしすぎていた（4th011 が 44px、4th013 が 46px。2026-12-05）
+const titleMax = [...title].length > 18 ? 52 : 58;
+const TITLE_MIN = 44;
 // 画像の大きさ・右の列の幅・枠の角の丸みは src/config/og.ts の数から出す（ビルダーのカードも同じ数で右の図の枠を切り抜く）
 const px = (n: number) => `${n}px`;
 const vars = { ...og, ogW: px(ogLayout.width), ogH: px(ogLayout.height), diagramW: px(ogLayout.diagramW), radius: px(ogLayout.radius) };
@@ -161,14 +175,14 @@ const vars = { ...og, ogW: px(ogLayout.width), ogH: px(ogLayout.height), diagram
 		<div class="og">
 			<div class="tile text">
 				<div class="category">{category}</div>
-				<h1 style={`--title-size: ${titleSize}px`}>
+				<h1 style={`--title-size: ${titleMax}px`} data-max={titleMax} data-min={TITLE_MIN}>
 					{segs.map((w, i) => (
 						<>
 							<span class:list={['seg', { long: [...w].length > 9 }]}>
 								{pieces(w).map((c, k) => (
 									<>
 										{k > 0 && <wbr />}
-										{c.startsWith('対') ? <span class="nobr">{c}</span> : c}
+										<span class:list={['pc', { nobr: c.startsWith('対') }]}>{c}</span>
 									</>
 								))}
 							</span>
@@ -185,5 +199,43 @@ const vars = { ...og, ogW: px(ogLayout.width), ogH: px(ogLayout.height), diagram
 				{drill.diagram && <Court diagram={ogDiagram(drill.diagram)} title={title} still />}
 			</div>
 		</div>
+		<script is:inline>
+			// 題名の文字の大きさを決める（上の titleMax の説明）。
+			// 1. 欄の幅を中身のいちばん狭い幅（min-content）にして、折り返せないひとまとまり（文節など）のいちばん広いものを測り、
+			//    それが1行に収まる大きさ（fit）までを候補にする（幅を 0 にすると、入りきらない文節を字の間で切ってしまうので使わない）
+			// 2. 部分（.pc。<wbr> で区切ったまとまり）の途中で行が切れない大きさのうち、いちばん大きいものの行の数を、目指す行の数にする
+			//    （そういう大きさがなければ、候補の中でいちばん少ない行の数）。部分を切らないために小さくして1行に収まる題名は、1行のままにする
+			// 3. 目指す行の数になる大きさのうち、いちばん大きいものにする（行の数が同じなら、部分の中の文節の切れ目で折り返して大きく見せる。
+			//    4th013:「4thを相手の位置で|深く・短く打ち分け」）。文の欄からはみ出す大きさは使わない
+			const fitTitle = () => {
+				const h = document.querySelector('.og h1');
+				const tile = h.closest('.tile');
+				const set = (n) => h.style.setProperty('--title-size', `${n}px`);
+				const max = Number(h.dataset.max);
+				const min = Number(h.dataset.min);
+				set(max);
+				h.style.width = 'min-content';
+				const widest = h.getBoundingClientRect().width;
+				h.style.width = '';
+				const fit = Math.max(min, Math.min(max, Math.floor((max * h.clientWidth) / widest)));
+				const sizes = [];
+				for (let size = fit; size >= min; size--) {
+					set(size);
+					sizes.push({
+						size,
+						lines: Math.round(h.getBoundingClientRect().height / (size * 1.22)),
+						whole: [...h.querySelectorAll('.pc')].every((pc) => pc.getClientRects().length === 1),
+						over: tile.scrollHeight > tile.clientHeight,
+					});
+				}
+				const ok = sizes.filter((c) => !c.over);
+				const pool = ok.length ? ok : sizes.slice(-1);
+				const target = pool.find((c) => c.whole)?.lines ?? Math.min(...pool.map((c) => c.lines));
+				set(pool.find((c) => c.lines === target).size);
+			};
+			// 先に fonts.ready を登録し、1回目の測りで例外が出ても、フォントが読めたあとに測り直す
+			document.fonts.ready.then(fitTitle);
+			try { fitTitle(); } catch (e) { console.error(e); }
+		</script>
 	</body>
 </html>

@@ -5,7 +5,7 @@ import { holdsShotStance, homePoseAt, sideFigure, type PoseAngles, type SideFigu
 import { fitPoses, kitchenSwingPoses, mixJudge, mixPose, poseInputOf, renderJudge, renderSide, stillFigureOf } from '../lib/side-render';
 import { arcLerp, bendSide, clampReach, limitShoulder, solveElbow } from '../lib/arm-ik';
 import { JOINT_RANGES } from '../lib/joint-range';
-import { COURT, SWING_TIMING, TOP_BALL_R, type JudgePose } from '../config/court';
+import { COURT, SWING_TIMING, TOP_BALL_R, shotSpeedKmh, type JudgePose } from '../config/court';
 import { unpackScope } from '../lib/frame-pack';
 import { batch, consolidatedMatrix, getAttr, part, removeAttr, setAttr } from '../lib/attr-store';
 /**
@@ -807,6 +807,25 @@ const swingAt = (r: Rig, s: number) => {
  * 図が途切れたり、人やボールが跳んだりして見えないようにするため（docs/diagrams.md「アニメーション」の連続性）
  */
 const REWIND_MS = 700;
+/**
+ * 戻る道のりが長い人は、戻る時間を延ばす（2026-12-05。4th011・4th013: トランへ上がった球出し役が約2.6m を0.7秒で戻り、
+ * いちばん速い所で約7m/s になった。書き手は drv004 で約9m/s を速すぎると言った）。
+ * 人は動き出しの REWIND_RAMP_MS で速さを上げ、同じ速さで進み、着く前の REWIND_RAMP_MS で速さを下げて止まる（rewindAt）。
+ * いちばん長く戻る人の道のり d から、戻る時間を d ÷ 人のふつうの速さ（shotSpeedKmh.move。12km/h）+ REWIND_RAMP_MS 以上にすると、
+ * いちばん速い所が 12km/h を超えない（2.6m なら約1.14秒）。短い道のりは今までどおり REWIND_MS（そのときは 12km/h より遅い）
+ */
+const REWIND_RAMP_MS = REWIND_MS / 2;
+const REWIND_FT_PER_MS = (shotSpeedKmh.move * 1000) / 3600 / 0.3048 / 1000;
+const rewindMs = (ft: number) => Math.max(REWIND_MS, Math.ceil(ft / REWIND_FT_PER_MS + REWIND_RAMP_MS));
+/** 戻る動きの、時刻 ms（0〜dur）までに進んだ割合（0〜1）。速さは 0 から直線で上がり、同じ速さで進み、直線で 0 まで下がる（跳ばず、速さも途切れない） */
+const rewindAt = (ms: number, dur: number) => {
+	const r = Math.min(REWIND_RAMP_MS, dur / 2);
+	const v = 1 / (dur - r);
+	const u = Math.max(0, Math.min(dur, ms));
+	if (u < r) return (v * u * u) / (2 * r);
+	if (u > dur - r) return 1 - (v * (dur - u) ** 2) / (2 * r);
+	return v * (u - r / 2);
+};
 const BALL_FADE_MS = 300;
 
 /**
@@ -2112,7 +2131,7 @@ function setup(root: HTMLElement) {
 	function rewindNow(i: number, done: () => void) {
 		const frame = frames[i];
 		const first = frames[0];
-		const moves: { g: Element; from: [number, number]; to: [number, number] }[] = [];
+		const moves: { g: Element; from: [number, number]; to: [number, number]; top?: true }[] = [];
 		// 回り続ける人（data-flow）が最初の手の始まりの位置に着く図では、その人は1周のあとの間も動き続けている（showNow の flowTail）ので、ここでは動かさない
 		const flowing = new Set(flowLoops() ? [...frame.querySelectorAll<SVGPathElement>('path[data-kind="move"][data-flow]')].map((m) => m.dataset.player) : []);
 		frame.querySelectorAll('[data-player-id]').forEach((g) => {
@@ -2125,7 +2144,7 @@ function setup(root: HTMLElement) {
 				Number(getAttr(body0, 'cx')) - Number(getAttr(body, 'cx')),
 				Number(getAttr(body0, 'cy')) - Number(getAttr(body, 'cy')),
 			];
-			moves.push({ g, from: translateOf(g), to });
+			moves.push({ g, from: translateOf(g), to, top: true });
 			const sg = frame.querySelector(`[data-side-player="${id}"]`);
 			// 横から見た人の前後の位置は、data-pose-input の y（立つ奥行き）で比べる（頭は形の path なので座標を持たない）
 			const sg0 = first.querySelector<HTMLElement>(`[data-side-player="${id}"]`);
@@ -2162,9 +2181,11 @@ function setup(root: HTMLElement) {
 			const [dx, dy] = (getAttr(g, 'data-loop') ?? '').split(',').map(Number);
 			return { g, dx: dx || 0, dy: dy || 0, move: g.querySelector<SVGGElement>('.cone-move') };
 		});
+		// 戻る時間: いちばん長く戻る人（上から見た図の道のり ft）に合わせる（rewindMs）
+		const dur = rewindMs(Math.max(0, ...moves.filter((m) => m.top).map((m) => Math.hypot(m.to[0] - m.from[0], m.to[1] - m.from[1]))));
 		const t0 = clock();
 		const tick = (now: number) => {
-			const t = Math.min(1, (now - t0) / REWIND_MS);
+			const t = Math.min(1, (now - t0) / dur);
 			const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 			for (const c of loopCones) {
 				if (t >= 0.5) {
@@ -2175,7 +2196,9 @@ function setup(root: HTMLElement) {
 				}
 				setAttr(c.g, 'opacity', t >= 1 ? null : fxNum(Math.abs(1 - 2 * t)));
 			}
-			for (const m of moves) setAttr(m.g, 'transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * e} ${m.from[1] + (m.to[1] - m.from[1]) * e})`);
+			// 人は道のりに合わせた速さの形（rewindAt）で動かす。腕・パドルの形（下）は今までどおり e で動かす
+			const w = rewindAt(now - t0, dur);
+			for (const m of moves) setAttr(m.g, 'transform', `translate(${m.from[0] + (m.to[0] - m.from[0]) * w} ${m.from[1] + (m.to[1] - m.from[1]) * w})`);
 			if (fade) balls.forEach((b) => (b.style.opacity = String(Math.max(0, 1 - (now - t0) / BALL_FADE_MS))));
 			holds0.forEach((r) => r.apply(r.follow, REST, e));
 			// 最後の手で打った人は、もう最初の手の止まった形にいる（hitterRig の mode 'home'）ので、そこから振りかぶる（REST は次の形の止まった形）
@@ -2336,6 +2359,8 @@ function setup(root: HTMLElement) {
 					const wait = flowLoops() && flowEndAt !== undefined ? Math.max(0, flowEndAt - clock()) : PAUSE_MS;
 					if (playing) timer = later(() => playFrom(0, true), wait);
 				});
+			// 最後の手のあと LOOP_PAUSE_MS - REWIND_MS（0.4秒）止まってから戻り始める。戻る時間は道のりで 0.7秒から延びる（rewindMs）ので、
+			// 1周のあとの間は「0.4秒＋戻る時間＋PAUSE_MS」になり、長く戻る図では 1.1秒より長い
 			}, LOOP_PAUSE_MS - REWIND_MS);
 		});
 	}

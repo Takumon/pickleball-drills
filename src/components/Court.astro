@@ -1111,12 +1111,13 @@ const panels = groups.map((g, gi) => {
 		// いちばん長い時間（data-ms + data-delay）に合わせて球を飛ばす。反応の遅れ（reactionMs 510ms）と動く時間の下限（ANIM_MS_MIN 400ms）を
 		// 足すと 910ms になり、約0.4秒で届くスピードアップやパンチが約2倍ゆっくり飛んでいた。
 		// 速い球の手では動き出しの遅れを縮めて（0 まで）、球が届くまでに動き終える。球を受ける人の動き（球へ寄る・下がる）と、
-		// 打ちながら動く人は今までどおり（受ける人は、球が届く所へ着くまで球を待たせる）。柔らかい球の手も今までどおり
+		// 打ちながら動く人は今までどおり（受ける人は、球が届く所へ着くまで球を待たせる）。柔らかい球の手も今までどおり。
+		// 回り道（detour）も縮めない（人のふつうの速さで動く決まり。速い球の手で打ちも受けもしない人の回り道も同じ。コードレビューの指摘 2026-12-05）
 		const strokes = g.shots.filter((s) => s.type !== 'move');
 		if (ballMs > 0 && strokes.some((s) => isFastShot(s.type)))
 			lines.forEach((l, k) => {
 				const s = g.shots[k];
-				if (l.type !== 'move' || l.delay === undefined || l.delay + l.ms <= ballMs) return;
+				if (l.type !== 'move' || l.detour || l.delay === undefined || l.delay + l.ms <= ballMs) return;
 				if (strokes.some((o) => o.from === s.from || o.to === s.from)) return;
 				l.ms = Math.min(l.ms, ballMs);
 				l.delay = Math.max(0, Math.min(l.delay, ballMs - l.ms));

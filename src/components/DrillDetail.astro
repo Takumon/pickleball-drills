@@ -145,9 +145,9 @@ const variantCss = earlyVariant
 						// 図: この派生形の図を出し、ほかの図は場所を取らずに隠す（.vs-panel.off と同じ形）
 						`${on} .drill:not(.compact) .vs-panel[data-v="${v.key}"]{position:static!important;visibility:visible!important;pointer-events:auto!important}`,
 						`${on} .drill:not(.compact) .vs-panel:not([data-v="${v.key}"]){position:absolute!important;inset:0 0 auto 0!important;visibility:hidden!important;pointer-events:none!important}`,
-						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;color:var(--sl-color-black)!important}`,
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:transparent!important;color:var(--sl-color-gray-2)!important}`,
+						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）。ほかのボタンは、選んでいない札の見た目にする
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;box-shadow:none!important;color:var(--sl-color-black)!important}`,
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:var(--vs-chip-bg)!important;box-shadow:var(--vs-chip-edge)!important;color:var(--sl-color-gray-2)!important}`,
 					);
 				} else {
 					// 「今回」の1行を出す（最初は hidden）
@@ -238,24 +238,14 @@ const serviceOf = (url: string) => {
 					{field === 'diagram' && drill.diagram && !switchable && <Court diagram={drill.diagram} title={`${drill.id} の図`} />}
 					{field === 'diagram' && switchable && (
 						<div class="variant-switch" data-variant-switch data-default={defaultKey}>
-							{/* 枠（.vs-tabs）の中で、ボタンの並び（.vs-scroll）だけが横にスクロールする。はしの矢印（.vs-more）は枠に重ね、スクロールしても動かない */}
-							<div class="vs-tabs">
-								<div class="vs-scroll" role="tablist" aria-label="打ち方">
-									{/* 選んでいるボタンの下を滑って動く色の面（書き手の希望: 選んだらスライドしてくる）。位置はスクリプトで合わせる */}
-									<span class="vs-thumb" aria-hidden="true" />
-									{drill.variants.map((v) => (
-										<button type="button" role="tab" data-v={v.key} aria-selected={v.default ? 'true' : 'false'}>
-											{v.name}
-										</button>
-									))}
-								</div>
-								{/* まだボタンがある側に出す矢印。押すと、その側で隠れているボタンを1つ見せる（キーボードではボタンを選べば見えるので、Tab では止めない） */}
-								<button type="button" class="vs-more" data-dir="start" tabindex="-1" aria-hidden="true">
-									‹
-								</button>
-								<button type="button" class="vs-more" data-dir="end" tabindex="-1" aria-hidden="true">
-									›
-								</button>
+							<div class="vs-tabs" role="tablist" aria-label="打ち方">
+								{/* 選んでいるボタンの下を滑って動く色の面（書き手の希望: 選んだらスライドしてくる）。位置はスクリプトで合わせる */}
+								<span class="vs-thumb" aria-hidden="true" />
+								{drill.variants.map((v) => (
+									<button type="button" role="tab" data-v={v.key} aria-selected={v.default ? 'true' : 'false'}>
+										{v.name}
+									</button>
+								))}
 							</div>
 							{/*
 							  * 派生形ごとの図は、図どうしでほとんど同じコマが並ぶので、派生形の図をまとめて小さく書き出す（FramePack。範囲は .vs-panels）。
@@ -564,118 +554,65 @@ const serviceOf = (url: string) => {
 		margin-inline-end: 0.5em;
 	}
 	/*
-	 * 派生形の切り替え: 1つの枠の中にボタンをつなげて並べ（スマホの切り替えボタンの形）、選んでいるものだけ色を付ける。
-	 * 上の小さな文字の印（カテゴリ・ラリー）と違って、押して選ぶものだと分かるようにする
-	 */
-	/*
-	 * ボタンの名前は折り返さず1行にし、ボタンの幅を名前に合わせる（書き手の案 2026-12-06: 横にスクロールできるように。派生形が5つになると、
-	 * スマホの幅で名前が5行に折り返し、ボタンの段がとても高くなった。前は同じ幅のボタンの中で、名前を文節で折り返していた）。
-	 * - 枠の幅は名前を並べた幅に合わせる。ただし 26rem（本文の幅が狭ければ本文の幅）より狭くはせず、本文の幅より広くはしない。
-	 * - 全部が枠に入るときは、ボタンを同じ幅で枠いっぱいに広げる（名前の長いボタンだけは名前の幅まで広がる）。
-	 * - 入らないときは、ボタンの並び（.vs-scroll）だけを横にスクロールする（スクロールバーは出さない。ページは横に動かない）。
-	 *   まだボタンがある側は、はしを薄くし、矢印（.vs-more）を重ねる（書き手の指示 2026-12-06: まだ続きがあると直感的に分かるように）。
-	 *   どちらもスクリプトが付ける .vs-tabs の data-more（start・end）で出す。はしまで来たらその側は消え、全部が入るときは何も出さない。
-	 * - 選んだボタン（URL の ?variant= で開いたとき・押したとき）は、隠れていればスクロールして見せる（下のスクリプト）
+	 * 派生形の切り替え: 1つの枠の中にボタンを並べ（スマホの切り替えボタンの形）、選んでいるものだけ色を付ける。
+	 * 上の小さな文字の印（カテゴリ・ラリー）と違って、押して選ぶものだと分かるようにする。
+	 * - 全部のボタンをいつも見せる（書き手と決めた 2026-12-06: 横にスクロールすると、どんな派生形があるかがひと目で分からない。
+	 *   2段くらいになるのはかまわない）。ボタンの名前は1行にし、枠の1段に入らないボタンは次の段へ送る。
+	 *   名前1つだけで1段に入らないときだけ、そのボタンの名前を文節で折り返す（min-width: fit-content）。
+	 *   前は同じ幅のボタンを1段に詰め、長い名前をボタンの中で折り返していた。派生形が5つになると、スマホの幅で名前が5行に折り返し、ボタンの段がとても高くなった。
+	 * - 段ごとに、ボタンを同じ幅で枠いっぱいに広げる（名前の長いボタンは名前の幅まで広がる）。左に寄せないのは、段ごとに右のはしがそろわず、
+	 *   1段に入るドリル（今までの形）とも見た目が変わるため。
+	 * - 枠の幅は名前を1段に並べた幅に合わせる。ただし 26rem（本文の幅が狭ければ本文の幅）より狭くはせず、本文の幅より広くはしない。
+	 * - 選んでいないボタンも1つずつ角丸の札に見せ、札と札のあいだを空ける（書き手の指摘 2026-12-06: 名前が長いと、どこからどこまでが
+	 *   1つの派生形か分からない）。札の縁は枠線でなく内側の影で描き、札の大きさを変えない（選んだ札と色の面の大きさがそろったままになる）
 	 */
 	.vs-tabs {
+		--vs-chip-bg: rgb(255 255 255 / 0.07);
+		--vs-chip-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07);
 		position: relative;
+		display: flex;
+		flex-wrap: wrap;
 		width: max-content;
 		min-width: min(26rem, 100%);
 		max-width: 100%;
 		margin: 0 0 0.6rem;
+		padding: 0.2rem;
+		/* 札と札のすき間（前のつなげた形の 0.2rem より少し広く） */
+		gap: 0.3rem;
 		border-radius: 0.8rem;
 		background: var(--sl-color-gray-6);
 		border: 1px solid var(--sl-color-gray-5);
 	}
-	.vs-scroll {
-		position: relative;
-		display: flex;
-		gap: 0.2rem;
-		padding: 0.2rem;
-		border-radius: calc(0.8rem - 1px);
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scrollbar-width: none;
-		-webkit-overflow-scrolling: touch;
-	}
-	.vs-scroll::-webkit-scrollbar {
-		display: none;
-	}
-	/* まだボタンがある側のはしを薄くする（矢印の下の名前が透けて、続きがあると分かる） */
-	.vs-tabs[data-more~='end'] .vs-scroll {
-		--vs-fade-end: 2.75rem;
-	}
-	.vs-tabs[data-more~='start'] .vs-scroll {
-		--vs-fade-start: 2.75rem;
-	}
-	.vs-tabs[data-more] .vs-scroll {
-		-webkit-mask-image: linear-gradient(
-			to right,
-			transparent,
-			#000 var(--vs-fade-start, 0px),
-			#000 calc(100% - var(--vs-fade-end, 0px)),
-			transparent
-		);
-		mask-image: linear-gradient(to right, transparent, #000 var(--vs-fade-start, 0px), #000 calc(100% - var(--vs-fade-end, 0px)), transparent);
-	}
-	.vs-tabs[data-more=''] .vs-scroll {
-		-webkit-mask-image: none;
-		mask-image: none;
-	}
-	/* 続きがある側の矢印。押すと、その側で隠れているボタンを1つ見せる */
-	.vs-more {
-		position: absolute;
-		top: 50%;
-		z-index: 2;
-		display: none;
-		place-items: center;
-		width: 1.6rem;
-		height: 1.6rem;
-		margin: -0.8rem 0 0;
-		padding: 0 0 0.12rem;
-		border-radius: 999px;
-		border: 1px solid var(--sl-color-gray-4);
-		background: var(--sl-color-bg);
-		color: var(--sl-color-white);
-		box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
-		font: inherit;
-		font-size: 1.25rem;
-		font-weight: 700;
-		line-height: 1;
-		cursor: pointer;
-	}
-	.vs-more[data-dir='start'] {
-		left: 0.25rem;
-	}
-	.vs-more[data-dir='end'] {
-		right: 0.25rem;
-	}
-	.vs-tabs[data-more~='start'] .vs-more[data-dir='start'],
-	.vs-tabs[data-more~='end'] .vs-more[data-dir='end'] {
-		display: grid;
-	}
-	.vs-scroll button {
+	.vs-tabs button {
 		position: relative;
 		z-index: 1;
-		/* 同じ幅で並べる。名前より狭くはならない（flex の自動の最小幅＝1行の名前の幅） */
-		flex: 1;
-		white-space: nowrap;
+		flex: 1 1 0;
+		min-width: fit-content;
+		word-break: auto-phrase;
+		overflow-wrap: anywhere;
 		font: inherit;
 		font-size: 0.85rem;
 		font-weight: 700;
-		padding: 0.4rem 0.3rem;
+		padding: 0.4rem 0.35rem;
 		border-radius: 0.6rem;
 		border: 0;
-		background: transparent;
+		background: var(--vs-chip-bg);
+		box-shadow: var(--vs-chip-edge);
 		color: var(--sl-color-gray-2);
 		cursor: pointer;
 		margin: 0;
 		transition: color 0.25s ease;
 	}
-	.vs-scroll button[aria-selected='true'] {
+	/* 選んだ札は下を滑ってくる色の面を見せる（札の面と縁を消す） */
+	.vs-tabs button[aria-selected='true'] {
 		color: var(--sl-color-black);
+		background: transparent;
+		box-shadow: none;
 	}
-	/* 色の面は、スクリプトが付けるまで最初のボタンの位置（選んでいる派生形）に置く。動くときは横へ滑る。ボタンの並びの中にあるので、スクロールと一緒に動く */
+	/*
+	 * 色の面は、スクリプトが付けるまで最初のボタンの位置（選んでいる派生形）に置く（1段目なので、上下は枠の内側の余白に合わせる）。
+	 * 横の位置と幅は variant-now.ts が、上下の位置と高さは下のスクリプトが合わせる。同じ段の中では横へ滑り、段が変わるときは滑らせずに移す
+	 */
 	.vs-thumb {
 		position: absolute;
 		top: 0.2rem;
@@ -685,13 +622,14 @@ const serviceOf = (url: string) => {
 		border-radius: 0.6rem;
 		background: var(--sl-color-accent);
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
-		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.vs-thumb.instant {
 		transition: none;
 	}
 	/* スクリプトが動く前は、選んでいるボタン自体に色を付けておく（面がまだ置かれていないため） */
-	.variant-switch:not([data-ready]) .vs-scroll button[aria-selected='true'] {
+	.variant-switch:not([data-ready]) .vs-tabs button[aria-selected='true'] {
 		background: var(--sl-color-accent);
 	}
 	/* 選んでいない派生形の図は、場所を取らずに隠す（アニメーションの長さの計算に要るので、display:none にはしない） */
@@ -744,65 +682,35 @@ const serviceOf = (url: string) => {
 	showVariant(document, new URLSearchParams(location.search).get('variant'));
 
 	/**
-	 * 派生形の切り替えボタンの横スクロール（CSS の .vs-tabs の決まり）。
-	 * - 続きがある側（start・end）を .vs-tabs の data-more に書く（はしを薄くし、矢印を出す）。スクロールしたとき・大きさが変わったときに書き直す。
-	 * - 選んだボタンが隠れていたら、ボタンの並び（.vs-scroll）だけを横にスクロールして見せる（ページは縦にも横にも動かさない）。
-	 *   はしの薄い所に掛からないよう、薄くする幅だけ内側まで見せる。
-	 * - 矢印を押したら、その側で隠れている（薄い所に掛かっている）いちばん近いボタンを見せる。
-	 * - 送った先が、はしまで薄くする幅より近いときは、はしまで送る。
+	 * 派生形の切り替えの色の面（.vs-thumb）の上下の位置と高さを、選んでいるボタンに合わせる（ボタンは段に分かれて並ぶため）。
+	 * 横の位置と幅は variant-now.ts が合わせる（transform と width）。ここでは top と height だけを書き、variant-now.ts が書くものには触らない。
+	 * - 押して選んだとき: 切り替えのスクリプトが aria-selected を付け替えたあとに合わせる。同じ段の中なら横へ滑らせ、
+	 *   段が変わるときは滑らせずに移す（斜めに滑ると、ほかのボタンの上を横切って見えるため）。
+	 * - 幅が変わって段の分かれ方が変わったとき（画面を回した、閉じていた欄が開いた）は、滑らせずに合わせ直す。
 	 */
-	const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-	document.querySelectorAll<HTMLElement>('.drill:not(.compact) .vs-tabs').forEach((frame) => {
-		const scroller = frame.querySelector<HTMLElement>('.vs-scroll');
-		if (!scroller) return;
-		const tabs = [...scroller.querySelectorAll<HTMLButtonElement>('button[data-v]')];
-		/** はしを薄くする幅（CSS の --vs-fade-start・--vs-fade-end と同じ 2.75rem） */
-		const fadePx = () => 2.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-		const update = () => {
-			const max = scroller.scrollWidth - scroller.clientWidth;
-			const x = scroller.scrollLeft;
-			const more = [];
-			if (x > 1) more.push('start');
-			if (x < max - 1) more.push('end');
-			frame.dataset.more = more.join(' ');
+	document.querySelectorAll<HTMLElement>('.drill:not(.compact) .vs-tabs').forEach((row) => {
+		const thumb = row.querySelector<HTMLElement>('.vs-thumb');
+		if (!thumb) return;
+		const tabs = [...row.querySelectorAll<HTMLButtonElement>('button[data-v]')];
+		let lastTop: number | undefined;
+		const place = (instant: boolean) => {
+			const on = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+			// 見えていない（練習メニューの開く中身などで隠している）ときは測れないので、合わせない
+			if (!on || on.offsetHeight === 0) return;
+			const jump = instant || (lastTop !== undefined && lastTop !== on.offsetTop);
+			if (jump) thumb.classList.add('instant');
+			thumb.style.top = `${on.offsetTop}px`;
+			thumb.style.bottom = 'auto';
+			thumb.style.height = `${on.offsetHeight}px`;
+			if (jump) {
+				// 位置を書いた直後に一度描き直させてから、滑る動きを戻す（横の位置も、このとき滑らずに移る）
+				void thumb.offsetWidth;
+				thumb.classList.remove('instant');
+			}
+			lastTop = on.offsetTop;
 		};
-		const reveal = (btn: HTMLElement | undefined, smooth: boolean) => {
-			if (!btn || scroller.clientWidth === 0) return;
-			const pad = fadePx();
-			const left = btn.offsetLeft - pad;
-			const right = btn.offsetLeft + btn.offsetWidth + pad - scroller.clientWidth;
-			let to: number;
-			if (scroller.scrollLeft > left) to = left;
-			else if (scroller.scrollLeft < right) to = right;
-			else return;
-			// はしまで薄くする幅より近いときは、はしまで送る（はしの手前で止まると、矢印が残ったまま、隠れているのは少しだけになる）
-			const max = scroller.scrollWidth - scroller.clientWidth;
-			if (to < pad) to = 0;
-			else if (to > max - pad) to = max;
-			scroller.scrollTo({ left: to, behavior: smooth && !reduceMotion.matches ? 'smooth' : 'instant' });
-		};
-		const selected = () => tabs.find((t) => t.getAttribute('aria-selected') === 'true');
-		frame.querySelectorAll<HTMLButtonElement>('.vs-more').forEach((arrow) =>
-			arrow.addEventListener('click', () => {
-				const pad = fadePx();
-				const x = scroller.scrollLeft;
-				const target =
-					arrow.dataset.dir === 'end'
-						? tabs.find((t) => t.offsetLeft + t.offsetWidth > x + scroller.clientWidth - pad + 1)
-						: [...tabs].reverse().find((t) => t.offsetLeft < x + pad - 1);
-				reveal(target, true);
-			}),
-		);
-		scroller.addEventListener('scroll', update, { passive: true });
-		// 押して選んだとき（切り替えのスクリプトが aria-selected を付け替える）は、滑らせて見せる
-		new MutationObserver(() => reveal(selected(), true)).observe(scroller, { subtree: true, attributeFilter: ['aria-selected'] });
-		// 幅が変わったとき（画面を回した、閉じていた欄が開いた）は、選んでいるボタンをすぐ見せてから、手がかりを書き直す
-		new ResizeObserver(() => {
-			reveal(selected(), false);
-			update();
-		}).observe(scroller);
-		// 最初の表示（URL の ?variant= で選ばれたボタン）
-		reveal(selected(), false);
-		update();
+		new MutationObserver(() => place(false)).observe(row, { subtree: true, attributeFilter: ['aria-selected'] });
+		new ResizeObserver(() => place(true)).observe(row);
+		place(true);
 	});
 </script>

@@ -60,6 +60,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 3,
 		people: 14,
 		menu: {
+			theme: '速い球に打ち負けないボレー',
 			items: [
 				...UP,
 				b(2),
@@ -89,6 +90,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 3,
 		people: 14,
 		menu: {
+			theme: 'どんな球も沈めて振り出しに戻す',
 			items: [
 				...UP,
 				b(2),
@@ -120,6 +122,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 1,
 		people: 5,
 		menu: {
+			theme: '上がってくる相手を4thで迎え撃つ',
 			items: [
 				...UP,
 				b(2),
@@ -144,6 +147,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 2,
 		people: 10,
 		menu: {
+			theme: '3rdドロップでキッチンを取りに行く',
 			items: [
 				...UP,
 				b(2),
@@ -177,6 +181,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 3,
 		people: 15,
 		menu: {
+			theme: 'ディンクで粘って、ディンクで崩す',
 			items: [
 				...UP,
 				b(2),

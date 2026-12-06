@@ -145,9 +145,9 @@ const variantCss = earlyVariant
 						// 図: この派生形の図を出し、ほかの図は場所を取らずに隠す（.vs-panel.off と同じ形）
 						`${on} .drill:not(.compact) .vs-panel[data-v="${v.key}"]{position:static!important;visibility:visible!important;pointer-events:auto!important}`,
 						`${on} .drill:not(.compact) .vs-panel:not([data-v="${v.key}"]){position:absolute!important;inset:0 0 auto 0!important;visibility:hidden!important;pointer-events:none!important}`,
-						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;color:var(--sl-color-black)!important}`,
-						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:transparent!important;color:var(--sl-color-gray-2)!important}`,
+						// 切り替えボタン: スクリプトが動く前は、この派生形のボタンに色を付ける（動いたあとは色の面が来る）。ほかのボタンは、選んでいない札の見た目にする
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v="${v.key}"]{background:var(--sl-color-accent)!important;box-shadow:none!important;color:var(--sl-color-black)!important}`,
+						`${on} .drill:not(.compact) .variant-switch:not([data-ready]) .vs-tabs button[data-v]:not([data-v="${v.key}"]){background:var(--vs-chip-bg)!important;box-shadow:var(--vs-chip-edge)!important;color:var(--sl-color-gray-2)!important}`,
 					);
 				} else {
 					// 「今回」の1行を出す（最初は hidden）
@@ -554,51 +554,70 @@ const serviceOf = (url: string) => {
 		margin-inline-end: 0.5em;
 	}
 	/*
-	 * 派生形の切り替え: 1つの枠の中にボタンをつなげて並べ（スマホの切り替えボタンの形）、選んでいるものだけ色を付ける。
-	 * 上の小さな文字の印（カテゴリ・ラリー）と違って、押して選ぶものだと分かるようにする
+	 * 派生形の切り替え: 1つの枠の中にボタンを並べ（スマホの切り替えボタンの形）、選んでいるものだけ色を付ける。
+	 * 上の小さな文字の印（カテゴリ・ラリー）と違って、押して選ぶものだと分かるようにする。
+	 * - 全部のボタンをいつも見せる（書き手と決めた 2026-12-06: 横にスクロールすると、どんな派生形があるかがひと目で分からない。
+	 *   2段くらいになるのはかまわない）。ボタンの名前は1行にし、枠の1段に入らないボタンは次の段へ送る。
+	 *   名前1つだけで1段に入らないときだけ、そのボタンの名前を文節で折り返す（min-width: fit-content）。
+	 *   前は同じ幅のボタンを1段に詰め、長い名前をボタンの中で折り返していた。派生形が5つになると、スマホの幅で名前が5行に折り返し、ボタンの段がとても高くなった。
+	 * - 段ごとに、ボタンを同じ幅で枠いっぱいに広げる（名前の長いボタンは名前の幅まで広がる）。左に寄せないのは、段ごとに右のはしがそろわず、
+	 *   1段に入るドリル（今までの形）とも見た目が変わるため。
+	 * - 枠の幅は名前を1段に並べた幅に合わせる。ただし 26rem（本文の幅が狭ければ本文の幅）より狭くはせず、本文の幅より広くはしない。
+	 * - 選んでいないボタンも1つずつ角丸の札に見せ、札と札のあいだを空ける（書き手の指摘 2026-12-06: 名前が長いと、どこからどこまでが
+	 *   1つの派生形か分からない）。札の縁は枠線でなく内側の影で描き、札の大きさを変えない（選んだ札と色の面の大きさがそろったままになる）
 	 */
+	/* ライトのテーマでは白を重ねても枠と見分けられないので、黒を薄く重ねる（レビューの指摘 2026-12-06） */
+	:global(:root[data-theme='light']) .vs-tabs {
+		--vs-chip-bg: rgb(0 0 0 / 0.05);
+		--vs-chip-edge: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+	}
 	.vs-tabs {
+		--vs-chip-bg: rgb(255 255 255 / 0.07);
+		--vs-chip-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07);
 		position: relative;
 		display: flex;
-		width: 100%;
-		max-width: 26rem;
+		flex-wrap: wrap;
+		width: max-content;
+		min-width: min(26rem, 100%);
+		max-width: 100%;
 		margin: 0 0 0.6rem;
 		padding: 0.2rem;
-		gap: 0.2rem;
+		/* 札と札のすき間（前のつなげた形の 0.2rem より少し広く） */
+		gap: 0.3rem;
 		border-radius: 0.8rem;
 		background: var(--sl-color-gray-6);
 		border: 1px solid var(--sl-color-gray-5);
 	}
 	.vs-tabs button {
-		flex: 1;
+		position: relative;
+		z-index: 1;
+		flex: 1 1 0;
+		min-width: fit-content;
+		word-break: auto-phrase;
+		overflow-wrap: anywhere;
 		font: inherit;
 		font-size: 0.85rem;
 		font-weight: 700;
-		padding: 0.4rem 0.3rem;
-		/*
-		 * ボタンは同じ幅に並べる。名前が長くて1行に収まらないときだけ、そのボタンの名前を文節で折り返す
-		 * （例: gam006「キッチンに着いてから得点」。前は1行のまま枠の外へはみ出し、スマホの幅でページが横に動いた）。
-		 * ボタンの高さは、並べた中でいちばん高いボタンにそろう（flex の stretch。文字はボタンの中で上下の真ん中）
-		 */
-		min-width: 0;
-		word-break: auto-phrase;
-		overflow-wrap: anywhere;
+		padding: 0.4rem 0.35rem;
 		border-radius: 0.6rem;
 		border: 0;
-		background: transparent;
+		background: var(--vs-chip-bg);
+		box-shadow: var(--vs-chip-edge);
 		color: var(--sl-color-gray-2);
 		cursor: pointer;
 		margin: 0;
-	}
-	.vs-tabs button {
-		position: relative;
-		z-index: 1;
 		transition: color 0.25s ease;
 	}
+	/* 選んだ札は下を滑ってくる色の面を見せる（札の面と縁を消す） */
 	.vs-tabs button[aria-selected='true'] {
 		color: var(--sl-color-black);
+		background: transparent;
+		box-shadow: none;
 	}
-	/* 色の面は、スクリプトが付けるまで最初のボタンの位置（選んでいる派生形）に置く。動くときは横へ滑る */
+	/*
+	 * 色の面は、スクリプトが付けるまで最初のボタンの位置（選んでいる派生形）に置く（1段目なので、上下は枠の内側の余白に合わせる）。
+	 * 横の位置と幅は variant-now.ts が、上下の位置と高さは下のスクリプトが合わせる。同じ段の中では横へ滑り、段が変わるときは滑らせずに移す
+	 */
 	.vs-thumb {
 		position: absolute;
 		top: 0.2rem;
@@ -608,7 +627,8 @@ const serviceOf = (url: string) => {
 		border-radius: 0.6rem;
 		background: var(--sl-color-accent);
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
-		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+		transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+			height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.vs-thumb.instant {
 		transition: none;
@@ -665,4 +685,37 @@ const serviceOf = (url: string) => {
 	import { showVariant } from '../scripts/variant-now';
 	// ドリルのページでは URL の ?variant= を読む（練習メニューの画面の中では、メニュー側から呼ぶ）
 	showVariant(document, new URLSearchParams(location.search).get('variant'));
+
+	/**
+	 * 派生形の切り替えの色の面（.vs-thumb）の上下の位置と高さを、選んでいるボタンに合わせる（ボタンは段に分かれて並ぶため）。
+	 * 横の位置と幅は variant-now.ts が合わせる（transform と width）。ここでは top と height だけを書き、variant-now.ts が書くものには触らない。
+	 * - 押して選んだとき: 切り替えのスクリプトが aria-selected を付け替えたあとに合わせる。同じ段の中なら横へ滑らせ、
+	 *   段が変わるときは滑らせずに移す（斜めに滑ると、ほかのボタンの上を横切って見えるため）。
+	 * - 幅が変わって段の分かれ方が変わったとき（画面を回した、閉じていた欄が開いた）は、滑らせずに合わせ直す。
+	 */
+	document.querySelectorAll<HTMLElement>('.drill:not(.compact) .vs-tabs').forEach((row) => {
+		const thumb = row.querySelector<HTMLElement>('.vs-thumb');
+		if (!thumb) return;
+		const tabs = [...row.querySelectorAll<HTMLButtonElement>('button[data-v]')];
+		let lastTop: number | undefined;
+		const place = (instant: boolean) => {
+			const on = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+			// 見えていない（練習メニューの開く中身などで隠している）ときは測れないので、合わせない
+			if (!on || on.offsetHeight === 0) return;
+			const jump = instant || (lastTop !== undefined && lastTop !== on.offsetTop);
+			if (jump) thumb.classList.add('instant');
+			thumb.style.top = `${on.offsetTop}px`;
+			thumb.style.bottom = 'auto';
+			thumb.style.height = `${on.offsetHeight}px`;
+			if (jump) {
+				// 位置を書いた直後に一度描き直させてから、滑る動きを戻す（横の位置も、このとき滑らずに移る）
+				void thumb.offsetWidth;
+				thumb.classList.remove('instant');
+			}
+			lastTop = on.offsetTop;
+		};
+		new MutationObserver(() => place(false)).observe(row, { subtree: true, attributeFilter: ['aria-selected'] });
+		new ResizeObserver(() => place(true)).observe(row);
+		place(true);
+	});
 </script>

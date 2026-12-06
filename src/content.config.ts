@@ -918,8 +918,8 @@ const variant = z.object({
 	note: z.string().optional(),
 });
 
-/** 派生形の数の上限（切り替えのボタンが、スマホの幅の1行に収まる数。書き手と決めた 2026-12-02） */
-const MAX_VARIANTS = 4;
+/** 派生形の数の上限（書き手と決めた 2026-12-02 に4つ、2026-12-06 に5つへ。ボタンが入らないときは次の段へ折り返す） */
+const MAX_VARIANTS = 5;
 
 const drill = z.object({
 	/** ドリルID: カテゴリ3文字 + 3桁（例: dnk001） */

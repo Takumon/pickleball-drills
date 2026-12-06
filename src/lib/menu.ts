@@ -154,6 +154,13 @@ export function itemMinutes(it: MenuItem): number {
 export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemMinutes(it));
 
 /**
+ * どの見出しのまとまりにも入れない自由記述（設営・片付け）。前後の項目と別の、見出しなしのまとまりにする
+ * （書き手と決めた 2026-12-06: 片付けが最後の見出しの中に入って、その見出しの合計に足されていた）
+ */
+const STANDALONE_NOTES = ['設営', '片付け'];
+export const isStandalone = (it: MenuItem) => it.kind === 'note' && STANDALONE_NOTES.includes(it.text.trim());
+
+/**
  * 見出しごとのまとまり（最初の見出しより前の項目は、見出しなしのまとまり）。
  * 休憩で見出しのまとまりが終わる。休憩のあと、次の見出しまでの項目は、見出しなしのまとまりにする
  * （見出しの合計に入れず、全体の合計には入れる。書き手と決めた 2026-12-03: ゲーム・片付けを見出しなしで置くため）
@@ -164,7 +171,12 @@ export function blocks(menu: Menu): { heading?: string; items: MenuItem[]; minut
 	for (const it of menu.items) {
 		if (it.kind === 'heading') out.push({ heading: it.text, items: [], minutes: 0 });
 		else {
-			if (out.length === 0 || (prev?.kind === 'break' && it.kind !== 'break' && out[out.length - 1].heading !== undefined))
+			if (
+				out.length === 0 ||
+				(prev?.kind === 'break' && it.kind !== 'break' && out[out.length - 1].heading !== undefined) ||
+				isStandalone(it) ||
+				(prev !== undefined && isStandalone(prev))
+			)
 				out.push({ items: [], minutes: 0 });
 			const b = out[out.length - 1];
 			b.items.push(it);

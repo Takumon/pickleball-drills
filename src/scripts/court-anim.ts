@@ -718,6 +718,18 @@ function handTiming(balls: SVGPathElement[], others: SVGPathElement[], hitDelay:
 	return { duration, dropMs, preMs, swingStart, hitAt, takeStarts, takeEnd, stepMs0 };
 }
 /**
+ * 前の手の球が飛んでいる途中から始める手（データの startAt。書き手の指摘 2026-12-06。drv006）。前の手の球は、線の長さの割合 cut の所
+ * （ネットを越えた所。Court.astro の tails）で前の手が終わり、続き（path[data-kind="tail"]）を次の手の始まりから飛ばす。
+ * 球が cut の所に着く時刻の、球が飛ぶ時間に対する割合（ボールは eb = sin(t·π/2) で進むので、その逆）
+ */
+const cutTime = (cut: number) => (2 / Math.PI) * Math.asin(Math.min(1, Math.max(0, cut)));
+/** 手の球が飛ぶ時間（showNow の duration と同じ数え方: 球と、球の時間を決める人の動き。回り続ける人・つないだ先の動きは入れない） */
+function flightOf(frame: Element) {
+	const balls = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')];
+	const others = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="move"]:not([data-flow]):not([data-glide-in])')];
+	return handTiming(balls, others, undefined, false, []).duration;
+}
+/**
  * 回り続ける人の動き（Court.astro の data-flow。書き手が決めた 2026-12-05。drv005）の位置。
  * legs は経由点・行き先の、動き始めからの差。動きの進み u（0〜1）に比例して、道のりの上を同じ速さで進む（経由点でも止まらず、ゆるめない）。
  * u が 1 を少し超えたときは、最後の線をそのまま延ばした所を返す（手の終わりのこまが終わりの時刻を少し過ぎたとき。showNow の drawFlow）
@@ -1271,6 +1283,14 @@ function setup(root: HTMLElement) {
 	 * 次の手の始まりをこの時刻まで戻して、手の切れ目で止まらないようにする（showNow の flowFrom）
 	 */
 	let flowEndAt: number | undefined;
+	/**
+	 * 手 i が、次の手（前の手の球の途中から始める手。データの startAt）へ球の続きを渡すなら、手を終える所（球の線の長さの割合。ネットを越えた所）。
+	 * ふつうの手は undefined
+	 */
+	const cutOf = (i: number) => {
+		const t = frames[i + 1]?.querySelector<SVGPathElement>('path[data-kind="tail"]');
+		return t ? Number(t.dataset.cut) : undefined;
+	};
 	/** つなぐ動き（data-glide）の、手の終わりの速さ（ft/ミリ秒。人の ID ごと）。次の手のつないだ先の動き（data-glide-in）が、この速さで動き始める */
 	const glideSpeeds = new Map<string, number>();
 	/**
@@ -1340,8 +1360,10 @@ function setup(root: HTMLElement) {
 		const ball = frame.querySelector<SVGGElement>('.ball')!;
 		const balls = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="ball"]')];
 		const sideBall = frame.querySelector<SVGCircleElement>('.side-ball');
-		// 球を2つ以上同時に使う手: 2つ目からのボールは、1つ目のボールの絵を写して足す（どの球も同時に飛ぶ）
-		const ballEls = balls.map((_, k) => {
+		// 前の手の球の続き（データの startAt。Court.astro の tails）: 前の手の球の線を写したもの。この手の始まりから、前の手の終わりの所から続けて飛ぶ
+		const tails = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="tail"]')];
+		// 球を2つ以上同時に使う手: 2つ目からのボールは、1つ目のボールの絵を写して足す（どの球も同時に飛ぶ）。前の手の球の続きのボールも、続けて足す
+		const ballEls = [...balls, ...tails].map((_, k) => {
 			if (k === 0) return { b: ball, s: sideBall };
 			let b = frame.querySelector<SVGGElement>(`.ball[data-k="${k}"]`);
 			let sb = frame.querySelector<SVGCircleElement>(`.side-ball[data-k="${k}"]`);
@@ -1364,7 +1386,7 @@ function setup(root: HTMLElement) {
 		const sideX = (h: number) => sideX0 + Math.min(h, sideMax) * sideK;
 		// 横から見た高さの帯に描く、ボールの通り道（打つ手の線を細かく区切った点）
 		// 球ごとに通り道を描く（球を2つ以上同時に使う手では、2つ目からの通り道の線を写して足す）
-		const traces = balls.map((b, k) => {
+		const traceOf = (b: SVGPathElement, k: number) => {
 			let el = sideTrace;
 			if (k > 0 && sideTrace) {
 				el = frame.querySelector<SVGPathElement>(`.side-trace[data-k="${k}"]`);
@@ -1376,13 +1398,15 @@ function setup(root: HTMLElement) {
 			}
 			// 覚えた線の形の点（測れなかった線は、見えた今測る）
 			return { el, pts: ballGeo(b).pts };
-		});
+		};
+		const traces = balls.map(traceOf);
+		/** 通り道 t を、線の長さの割合 ratio の所まで描く（from: 描き始める割合。前の手の球の続きは、前の手が終わった所から描く） */
+		const traceTo = (t: ReturnType<typeof traceOf>, ratio: number, from = 0) => {
+			const pts = t.pts.slice(Math.round(from * 40), Math.round(ratio * 40) + 1);
+			if (t.el) setAttr(t.el, 'd', pts.length > 1 ? 'M' + pts.map((p) => `${sideX(p.h)} ${p.y}`).join(' L') : '');
+		};
 		const drawTrace = (ratio: number) => {
-			const n = Math.round(ratio * 40);
-			for (const t of traces) {
-				const pts = t.pts.slice(0, n + 1);
-				if (t.el) setAttr(t.el, 'd', pts.length > 1 ? 'M' + pts.map((p) => `${sideX(p.h)} ${p.y}`).join(' L') : '');
-			}
+			for (const t of traces) traceTo(t, ratio);
 		};
 		const moves = [...frame.querySelectorAll<SVGPathElement>('path[data-kind="move"]')];
 		const movers = moves.map((m) => {
@@ -1464,21 +1488,30 @@ function setup(root: HTMLElement) {
 		const reveals = balls.map((b) => frame.querySelector<SVGPathElement>(`path.reveal[data-i="${b.dataset.i}"]`));
 		// 伸びている途中は、線の先端をボールの位置にぴったり合わせる（端は丸めない）。
 		// 伸び切ったら全体を見せ、矢印の先も表示する（端を丸めて矢印の先まで覆う）
-		const setReveal = (k: number, ratio: number) => {
-			const r = reveals[k];
+		const revealTo = (r: SVGPathElement | null, len: number, ratio: number, from = 0) => {
 			if (!r) return;
+			// 前の手の球の続き（tails）は、前の手が終わった所（線の長さの割合 from。ネットを越えた所）から見せる（前の手までの線は、前の手で見せた。
+			// コードレビューの指摘 2026-12-06。続きの線が手前の半面にもかかり、この手の線の名前に重なっていた）。破線の始まりを from の所へずらす
+			if (from > 0) {
+				r.style.strokeDasharray = `${len * Math.max(0, Math.min(1, ratio) - from)} ${len * 10}`;
+				r.style.strokeDashoffset = `${-len * from}`;
+				r.style.strokeLinecap = ratio >= 1 ? 'round' : 'butt';
+				return;
+			}
 			if (ratio >= 1) {
 				r.style.strokeDasharray = 'none';
 				r.style.strokeLinecap = 'round';
 			} else {
-				r.style.strokeDasharray = `${lens[k] * ratio} ${lens[k] + 10}`;
+				r.style.strokeDasharray = `${len * ratio} ${len + 10}`;
 				r.style.strokeLinecap = 'butt';
 			}
 			r.style.strokeDashoffset = '0';
 		};
+		const setReveal = (k: number, ratio: number) => revealTo(reveals[k], lens[k], ratio);
 		// バウンドの印: ボールがその位置を通ったときに出す（data-at = 線の長さに対する割合）。
 		// 球が当たるコーン（data-cone-hit）も同じ時刻に光らせる（書き手と決めた 2026-11-30）
-		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring]), .cone[data-cone-hit]')];
+		// 前の手の球の続き（data-tail）のバウンドの印は、その球の進みで出す（tailPlans）
+		const marks = [...frame.querySelectorAll<SVGGElement>('.bounce:not([data-pre-ring]):not([data-tail]), .cone[data-cone-hit]')];
 		// 当たったあとに移すコーン（data-take。移す量）と、繰り返しの前に現れ直すコーン（data-loop。rewind が動かす）。
 		// 当たっていないのに data-take があるコーンは、均等に並べる列で並び直すコーン（hit: false。当たったコーンと同じ時刻にすべる）
 		const takes = [...frame.querySelectorAll<SVGGElement>('.cone[data-take]')].flatMap((g) => {
@@ -1505,8 +1538,8 @@ function setup(root: HTMLElement) {
 				if (on && !m.classList.contains('on')) m.classList.add('on', ...(animate ? ['pop'] : []));
 				if (!on) markOff(m);
 			});
-		const showMarks = (ratio: number) =>
-			marks.forEach((m) => {
+		const showMarks = (ratio: number, list: SVGGElement[] = marks) =>
+			list.forEach((m) => {
 				const on = ratio >= Number(m.dataset.at) - 0.001;
 				if (on && !m.classList.contains('on')) m.classList.add('on', ...(animate ? ['pop'] : []));
 				if (!on) markOff(m);
@@ -1527,6 +1560,48 @@ function setup(root: HTMLElement) {
 				setAttr(el.s, 'cy', `${pos.y}`);
 			}
 		};
+		/*
+		 * 前の手の球の続き（tails）: 前の手の終わり（球が線の長さの割合 cut の所。前の手の球が飛ぶ時間の割合 tf）から、前の手と同じ時間の進み方で
+		 * （前の手の球が飛ぶ時間 dur。前の手の duration と同じ数え方 flightOf）、この手の始まりから続けて飛ぶ。線・横から見た通り道・バウンドの印も、
+		 * この球の進みで伸ばす・出す。打つ人はいない（上から見た人は、この球を指さない）。end: 着くまでの時間（この手の長さは、これより短くしない）
+		 */
+		const prevFlight = tails.length && frames[i - 1] ? flightOf(frames[i - 1]) : 0;
+		const tailPlans = tails.map((p, j) => {
+			const tf = cutTime(Number(p.dataset.cut));
+			return {
+				p,
+				k: balls.length + j,
+				tf,
+				from: Number(p.dataset.cut),
+				dur: Math.max(1, prevFlight),
+				end: (1 - tf) * prevFlight,
+				len: lengthOf(p),
+				reveal: frame.querySelector<SVGPathElement>(`path.reveal[data-i="${p.dataset.i}"]`),
+				marks: [...frame.querySelectorAll<SVGGElement>(`.bounce[data-tail="${p.dataset.i}"]`)],
+				trace: traceOf(p, balls.length + j),
+			};
+		});
+		const tailEnd = Math.max(0, ...tailPlans.map((tp) => tp.end));
+		/** 前の手の球の続きを、この手の始まりから real（ミリ秒）たった所に描く */
+		const drawTails = (real: number) =>
+			tailPlans.forEach((tp) => {
+				const e = Math.sin((Math.min(1, tp.tf + Math.max(0, real) / tp.dur) * Math.PI) / 2);
+				drawBall(ballAt(tp.p, e), tp.k);
+				revealTo(tp.reveal, tp.len, e, tp.from);
+				showMarks(e, tp.marks);
+				traceTo(tp.trace, e, tp.from);
+			});
+		/**
+		 * 止まった図（視差効果を減らす設定。animate が false）では、前の手の球の続きを出さない（球・線・バウンドの印・横から見た通り道。
+		 * コードレビューの指摘 2026-12-06）。止まった図は手を重ねないので、startAt のない図と同じ見た目にする
+		 */
+		const hideTails = () =>
+			tailPlans.forEach((tp) => {
+				drawBall(undefined, tp.k);
+				revealTo(tp.reveal, tp.len, 0);
+				tp.marks.forEach(markOff);
+				traceTo(tp.trace, 0);
+			});
 		/** 球 k の打つ前（手から落とす・トラップ）の位置と、地面までの落ち方（時間 dropMs・pop は preTimeOf。handTiming と同じ数え方） */
 		const preOf = (k: number) => {
 			const time = balls[k] ? preTimeOf(balls[k]) : undefined;
@@ -1599,6 +1674,8 @@ function setup(root: HTMLElement) {
 				drawBall(animate && pr ? { x: pr.fx, y: pr.fy, h: pr.h0 } : (animate ? ballStarts : ballEnds)[k], k);
 			});
 			drawTrace(animate ? 0 : 1);
+			if (animate) drawTails(0);
+			else hideTails();
 			syncHeld(frame);
 		};
 		reset();
@@ -1859,7 +1936,25 @@ function setup(root: HTMLElement) {
 			takes,
 		);
 		const { duration, dropMs, preMs, swingStart, hitAt, takeStarts, takeEnd } = timing;
-		const stepMs0 = Math.max(timing.stepMs0, glideInEnd);
+		/*
+		 * 次の手が、この手の球の途中から始まる（startAt）なら、この手は球がネットを越えた所（cut）で終える: 球が飛ぶ時間のうち span まで。
+		 * 人の動き・次の手で打つ人の振りかぶり・上から見た人の向きも、span までに終える（球の進み方は今までどおり duration で決める）。
+		 * 振り抜いて構えに戻るまでは手を終えない（戻り終えるまで、球はネットを越えた所で待つ）
+		 */
+		const cut = cutOf(i);
+		const span = cut === undefined ? duration : cutTime(cut) * duration;
+		const stepMs0 = Math.max(
+			cut === undefined ? timing.stepMs0 : Math.max(hitAt + span, rigs.length > 0 ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0, takeEnd),
+			glideInEnd,
+			tailEnd,
+		);
+		// 打った人が構えに戻り終える（またはコーンを移し終える）のが、球がネットを越える時刻より1こま以上遅いと、その間、球がネットの所で止まって見える。
+		// 手に印（data-cut-late。遅れのミリ秒）を付け、anim-check が外れとして出す（コードレビューの指摘 2026-12-06）
+		if (cut !== undefined) {
+			const late = Math.max(rigs.length > 0 ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0, takeEnd) - (hitAt + span);
+			if (late > frameMs) frame.dataset.cutLate = String(Math.round(late));
+			else delete frame.dataset.cutLate;
+		}
 		const drawTakes = (elapsed: number) =>
 			takes.forEach((tk, k) => {
 				const u = Math.min(1, Math.max(0, (elapsed - takeStarts[k]) / TAKE_MS));
@@ -1910,9 +2005,12 @@ function setup(root: HTMLElement) {
 		};
 		const gliding = glideOuts.length > 0 || glideIns.length > 0;
 		const fill = fills[i];
-		let t0 = (flowMovers.length || glideIns.length) && flowFrom !== undefined ? flowFrom : clock();
+		// 前の手の球の続き（tails）がある手も、前の手が終わった時刻から始める（手の切れ目で球が止まらないように）
+		let t0 = (flowMovers.length || glideIns.length || tails.length) && flowFrom !== undefined ? flowFrom : clock();
 		if (flowMovers.length) flowEndAt = t0 + flowMs;
 		if (glideOuts.length) flowEndAt = t0 + glideEnd;
+		// 球の続きを次の手へ渡す手（cut）は、この手が終わる時刻を次の手へ渡す
+		if (cut !== undefined) flowEndAt = t0 + stepMs;
 		const tick = (now: number) => {
 			// real: 手の始まりからの時間（コマのバー・回り続ける人・手の終わり）。elapsed: 球と打つ動きの時間（lead だけ遅れて始まる）
 			const real = now - t0;
@@ -1920,8 +2018,12 @@ function setup(root: HTMLElement) {
 			// 球が飛ぶ間（打ったあと）の、この手の進みと球の位置（下の振り・球・人の動きで使う）
 			const inPre = preMs > 0 && elapsed < preMs;
 			const flight = Math.max(0, elapsed - hitAt);
-			const t = Math.min(1, flight / duration);
+			// 球の続きを次の手へ渡す手（cut）の球は、手の終わりのこま（終わりの時刻から半こままで）より先へは進めない（振り抜いて戻るのを待つ間も、
+			// ネットを越えた所で待つ。次の手の続きは、そこから飛ぶ）
+			const t = Math.min(1, (cut === undefined ? flight : Math.min(flight, span + frameMs / 2)) / duration);
 			const eb = Math.sin((t * Math.PI) / 2); // ボール: 打った瞬間が速く、少しずつ減速する
+			// 人の動き・振りかぶり・人の向きの進み（球の続きを次の手へ渡す手は span までに終える。ふつうの手は t と同じ）
+			const tp = cut === undefined ? t : Math.min(1, flight / span);
 			// 失敗した球（data-span）: ほかの球と同じ速さで進むので、線が短いぶん早く端に着き、そこで止まる
 			const ballEs = inPre ? [] : balls.map((b) => Math.min(1, eb / (Number(b.dataset.span) || 1)));
 			const ballPos = ballEs.map((e, k) => ballAt(balls[k], e));
@@ -1965,6 +2067,7 @@ function setup(root: HTMLElement) {
 				});
 				drawFlow(real);
 				drawGlide(real);
+				drawTails(real);
 				track?.(elapsed - swingStart, 0);
 				homeMix(elapsed - swingStart, 0);
 				raf = nextFrame(tick);
@@ -1983,7 +2086,7 @@ function setup(root: HTMLElement) {
 				const from = r.setup ? 0 : PREP_FROM;
 				const to = r.setup ? 0.35 : 1;
 				// 手で投げる球を受ける人（prepTo）は、振りかぶらずに、受ける形へ移る
-				if (t > from) r.apply(r.prepFrom, r.prepTo ?? r.back, easeInOut(Math.min(1, (t - from) / (to - from))));
+				if (tp > from) r.apply(r.prepFrom, r.prepTo ?? r.back, easeInOut(Math.min(1, (tp - from) / (to - from))));
 			});
 			showMarks(eb);
 			drawTakes(elapsed);
@@ -1992,13 +2095,14 @@ function setup(root: HTMLElement) {
 				setReveal(k, ballEs[k]);
 				drawBall(ballPos[k], k);
 			});
-			track?.(s, t);
+			drawTails(real);
+			track?.(s, tp);
 			drawFlow(real);
 			drawGlide(real);
 			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along, flow, glide, glideIn }) => {
 				if (flow || glide || glideIn) return;
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く。すばやい1歩（quick）は、自分の速さで着いて待つ
-				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? duration - delay)));
+				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? Math.max(1, span - delay))));
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
 				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
 				const [mx, my] = along ? along(tm) : [dx * em, dy * em];
@@ -2007,29 +2111,33 @@ function setup(root: HTMLElement) {
 				const id = sg?.dataset.sidePlayer ?? '';
 				if (run && sg && tm > 0 && !running.has(id)) {
 					const h = homeOf(id);
-					const w = weightOf(id, s, t);
+					const w = weightOf(id, s, tp);
 					if (h && w > 0.001) towardHome(sg, h.figAt(h.depth()), w);
 					running.add(id);
 				}
 				run?.(tm, flight - delay);
 			});
-			homeMix(s, t);
+			homeMix(s, tp);
 			// 振り抜いて元の構えに戻るまでは、手を終えない（途中で次の手に切り替わると、パドルが跳ぶため）
 			// 当たったコーンを移し終えるまでも、手を終えない
 			// 回り続ける人のために長くした手（stepMs）も、終わるまで続ける。
 			// 回り続ける人がいる手は、終わりの時刻にいちばん近いこま（半こま前から）で終える。終わりを過ぎたこまで終えると、そのこまは人が
 			// 終わりの位置で止まって描かれ（次の手は次のこまから）、手の切れ目ごとに1こま止まって見えた。球と打つ動きは、終えるときに終わりの形にそろえる
-			const tol = flowMovers.length || gliding ? frameMs / 2 : 0;
-			const tEnd = Math.min(1, Math.max(0, elapsed + tol - hitAt) / duration);
+			const tol = flowMovers.length || gliding || cut !== undefined ? frameMs / 2 : 0;
+			const tEnd = Math.min(1, Math.max(0, elapsed + tol - hitAt) / span);
 			if (tEnd < 1 || (rigs.length > 0 && s + tol < SWING_MS + HOLD_MS + RETURN_MS) || elapsed + tol < takeEnd || real + tol < stepMs) raf = nextFrame(tick);
 			else {
 				fill?.style.setProperty('--p', '1');
-				balls.forEach((_, k) => setReveal(k, 1));
-				showMarks(1);
+				// 球の続きを次の手へ渡す手（cut）は、このこまで描いた所（ネットを越えた所。時刻どおりの位置）のまま終える。
+				// 次の手は、この手の終わりの時刻（flowEndAt）から、続きを時刻どおりに飛ばす（こまの間の動きがそろう）
+				const whole = cut === undefined;
+				if (whole) balls.forEach((_, k) => setReveal(k, 1));
+				if (whole) showMarks(1);
 				drawTakes(Infinity);
-				drawTrace(1);
+				if (whole) drawTrace(1);
+				drawTails(Infinity);
 				// ボールは消さずに、届いた位置に残す（次の手はそこから始まる）
-				balls.forEach((_, k) => drawBall(ballEnds[k], k));
+				if (whole) balls.forEach((_, k) => drawBall(ballEnds[k], k));
 				preps.forEach((r) => r.apply(r.prepTo ?? r.back));
 				setScore(scoreOf(frame, 'scoreAfter'), false);
 				frame.querySelectorAll('[data-end], [data-win]').forEach((t) => t.classList.add('on'));
@@ -2072,6 +2180,7 @@ function setup(root: HTMLElement) {
 				t0 = clock();
 				if (flowMovers.length) flowEndAt = t0 + flowMs;
 				if (glideOuts.length) flowEndAt = t0 + glideEnd;
+				if (cut !== undefined) flowEndAt = t0 + stepMs;
 				trackT = t0;
 				raf = nextFrame(tick);
 			});
@@ -2221,6 +2330,8 @@ function setup(root: HTMLElement) {
 	 * 1周のあとの間（LOOP_PAUSE_MS）は今までどおり入れる（flowTail）
 	 */
 	const pauseBefore = (i: number) => {
+		// 前の手の球が飛んでいる途中から始める手（startAt。tails）は、前の手の球の続きなので、間を入れない
+		if (frames[i]?.querySelector('path[data-kind="tail"]')) return 0;
 		// 勝ちが決まった手（「〇 の勝ち」）・失敗の手（「失敗」）と、球がコーンに当たった手のあとは、はじける印と勝ちの表示を見せるため、長めに止める（書き手の指摘 2026-12-01。gam004）
 		// コーンを移す手（data-take）は、はじける印を手の中で見せ終えている（移し終えるまで手を終えない）ので、長めに止めない
 		const hit = frames[i - 1]?.querySelector('[data-win], .cone[data-cone-hit]:not([data-take])') ? PAUSE_MS + HIT_HOLD_MS : 0;

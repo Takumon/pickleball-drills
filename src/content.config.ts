@@ -103,6 +103,15 @@ const diagram = z.object({
 				 * 1周のあとの間を入れずに続ける。最後の手の glide は、全員が最初の手の始まりの位置で終わる図にだけ書ける（ビルドで止める）
 				 */
 				glide: z.boolean().optional(),
+				/**
+				 * この手を、前の手の球が飛んでいる途中から始める（書き手の指摘 2026-12-06。drv006: サーブがネットを越えたあたりから、
+				 * 球出し役は手元のワンバウンドを始めてほしい）。値は前の手の球のどこで始めるか。今は net（前の手の球がネットを越えた瞬間）だけ。
+				 * 番号 n のある打球（move でないもの）に書き、その手の打球のうち1つだけに書く。最初の手には書けない。
+				 * 前の手は、打球がちょうど1つで、その球は誰も受けずにコートに落ちる球（行き先が座標）にし、ネットを越える。
+				 * 前の手の球はネットを越えた所で手が終わり（人の動きもそこまでに終える）、残りの飛ぶ道は、この手の中で、手の始まりから続けて飛ぶ
+				 * （線の名前は付けない）。手と手の間は入れない（court-anim.ts の tails・cut）。止まった図（共有の画像）では使わない
+				 */
+				startAt: z.enum(['net']).optional(),
 				type: z.enum(keysOf<ShotType>(shotLabels)),
 				/** 曲げる量（距離に対する割合）。ロブは指定しなければ 0.25 */
 				curve: z.number().optional(),
@@ -672,6 +681,81 @@ const diagram = z.object({
 					code: 'custom',
 					message: `コート図: 最後の手（${lastN}）の glide（最初の手へつなぐ）は、全員が最初の手の始まりの位置で終わる図にだけ書ける。${off.map((p) => p.id).join('・')} が最初の手の始まりの位置で終わらない: ${lastGlides.map((s) => `${String(s.from)} → ${String(s.to)}`).join('、')}`,
 				});
+		}
+	}
+	// 前の手の球が飛んでいる途中から始める手（startAt。書き手の指摘 2026-12-06。drv006）: 番号のある打球に、手ごとに1つだけ書ける。最初の手には書けない。
+	// 前の手は、打球がちょうど1つで、その球は誰も受けずにコートに落ち（行き先が座標。コーン・柵・ラインマーカーに当てる球、ミス・得点・勝ちの球ではない）、
+	// ネットを越える（前の手はネットを越えた所で終わり、残りの飛ぶ道をこの手で飛ばすため。court-anim.ts の tails・cut）。
+	// 前の手に startAt があるとき（続けて重ねる）と、回り続ける人（flow）の図、コードが往復を作るラリー（rally: 数）、判定役のいる図には書けない（手の長さの決め方・手の終わりに出す印と合わないため）
+	{
+		const steps = [...new Set(shots.flatMap((s) => (s.n === undefined ? [] : [s.n])))].sort((a, b) => a - b);
+		for (const s of shots) {
+			if (s.startAt === undefined) continue;
+			const where = `${String(s.from)} → ${String(s.to)}`;
+			if (s.type === 'move' || s.n === undefined) {
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt（前の手の球の途中から始める）は、番号 n のある打球（move でないもの）だけに書ける: ${where}` });
+				continue;
+			}
+			const n = s.n;
+			const k = steps.indexOf(n);
+			if (k <= 0) {
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt は最初の手には書けない（前の手がない）: ${where}` });
+				continue;
+			}
+			if (shots.filter((o) => o.n === n && o.startAt !== undefined).length > 1)
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt は、1つの手の打球のうち1つだけに書く（手 ${n}）: ${where}` });
+			if (typeof d.rally === 'number' || shots.some((o) => o.flow) || judges.size > 0)
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt は、rally が数の図・回り続ける人（flow）のいる図・判定役のいる図には書けない: ${where}` });
+			const prevN = steps[k - 1];
+			const prevHits = shots.filter((o) => o.n === prevN && o.type !== 'move');
+			const prev = prevHits[0];
+			if (prevHits.length !== 1 || !prev) {
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt を書いた手 ${n} の前の手 ${prevN} には、打球をちょうど1つ書く: ${where}` });
+				continue;
+			}
+			// 続けて重ねない（前の手も途中から始まると、前の手の終わりに、さらに前の手の球の続きが飛び終わっていないことがある）
+			if (prev.startAt !== undefined)
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt を書いた手 ${n} の前の手 ${prevN} にも startAt がある。続けて重ねられない: ${where}` });
+			const to = resolve(prev.to, prev.n);
+			const special = typeof prev.to === 'string' && /^(cone|fence|marker)\./.test(prev.to);
+			if (typeof to === 'string' || special || prev.miss || prev.point || prev.win || prev.takeCone !== undefined || prev.letGo !== undefined) {
+				ctx.addIssue({
+					code: 'custom',
+					message: `コート図: startAt を書いた手 ${n} の前の手 ${prevN} の球は、誰も受けずにコートに落ちる球（行き先が座標）にする（コーン・柵・ラインマーカーに当てる球、ミス・得点・勝ち・見送る球にはしない）: ${String(prev.from)} → ${String(prev.to)}`,
+				});
+				continue;
+			}
+			// 前の手の人の動きは、打った人が打ちながら動くもの（サーブのあと下がるなど）だけにする（コードレビューの指摘 2026-12-06）。
+			// 前の手はネットを越えた所で終わるので、動きもそこまでに縮める（court-anim.ts の span）。次の動きは縮められない・縮めると合わない:
+			// 回り道（detour。人のふつうの速さで動く決まり）、つなぐ動き（glide）とつないだ先の動き（手の切れ目をまたいで同じ速さで動く）、
+			// ほかの人の動き（反応の遅れ reactionMs のあとに動き出すので、ネットを越えるまでに動く時間がほとんど残らない。
+			// コードが足す寄り・sidestep の行き来も入る）。見送る人のすばやい動き（quick）は、上の letGo で止めてある
+			const prevGlides = new Set(
+				shots.flatMap((o) => (o.type === 'move' && o.glide && typeof o.from === 'string' && o.n !== undefined && steps[(steps.indexOf(o.n) + 1) % steps.length] === prevN ? [o.from] : [])),
+			);
+			for (const m of shots.filter((o) => o.type === 'move' && o.n === prevN)) {
+				const why = m.detour
+					? '回り道（detour）'
+					: m.glide || (typeof m.from === 'string' && prevGlides.has(m.from))
+						? 'つなぐ動き（glide）・つないだ先の動き'
+						: m.from !== prev.from
+							? `打った ${String(prev.from)} でない人の動き（反応の遅れのあとに動く。コードが足す寄り・sidestep の行き来も入る）`
+							: undefined;
+				if (why)
+					ctx.addIssue({
+						code: 'custom',
+						message: `コート図: startAt を書いた手 ${n} の前の手 ${prevN} には、${why}を書けない（前の手はネットを越えた所で終わり、動きもそこまでに縮めるため）: ${String(m.from)} → ${String(m.to)}`,
+					});
+			}
+			// 前の手の球を打つ人の、その手の位置（前の手より前の move の行き先へ、手の順に動かして数える）
+			const at = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
+			for (const m of shots.filter((o) => o.type === 'move' && typeof o.from === 'string' && ids.has(o.from) && (o.n ?? 0) < prevN).sort((a, b) => (a.n ?? 0) - (b.n ?? 0))) {
+				const p = resolve(m.to, m.n);
+				if (typeof p !== 'string') at.set(m.from as string, p);
+			}
+			const from = typeof prev.from === 'string' ? at.get(prev.from) : prev.from;
+			if (!from || (from[1] - COURT.net) * (to[1] - COURT.net) >= 0)
+				ctx.addIssue({ code: 'custom', message: `コート図: startAt: net を書いた手 ${n} の前の手 ${prevN} の球が、ネットを越えない: ${String(prev.from)} → ${String(prev.to)}` });
 		}
 	}
 	// 回り続ける人の動き（flow）は、人（ID）の move だけに書ける。書いた人は、番号のある全部の手に1つずつ flow の move を書く

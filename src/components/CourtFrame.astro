@@ -832,10 +832,10 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					// 決まりの確かめ（ドリルごとに見なくてよいように、全部の図を作るときに測る）: 打つ瞬間のパドルの面の真ん中が球に届いているか。
 					// 届かないとき（体を前に置けない、腕が届かないなど）は、ビルドの出力で知らせる
 					if (p.sideType) {
-						// 面と球の間は、この手で打つ人と受ける人だけで測る（ミスの球を受ける人は数えない。Court.astro の sideType と同じ）。
+						// 面と球の間は、この手で打つ人と受ける人だけで測る（ミスの球を受ける人は数えない。Court.astro の nextGroup の involved と同じ）。
 						// 打ちも受けもしない手（動くだけ・待つだけ）の人は次に打つ球の構えで待つが、パドルは上から見た構えの位置（faceY）にあり、この手で球を打つ絵はない。
 						// 前はこの人も測っていて、実際の絵にない「面が球から離れている」を出していた（2026-12-06。4th013）
-						const acts = lines.some((l) => l.type !== 'move' && !l.tail && (l.from === p.id || l.to === p.id));
+						const acts = lines.some((l) => l.type !== 'move' && !l.tail && (l.from === p.id || (l.to === p.id && !l.miss)));
 						const hitFig = fit ? sideFigure({ ...poseInput, angles: fit.poses.contact, bodyBack }) : fig;
 						const [cx1, cy1, cx2, cy2] = hitFig.face;
 						const miss = Math.hypot((cx1 + cx2) / 2 - (side.x0 + poseInput.hitH * side.k), (cy1 + cy2) / 2 - poseInput.faceY) / side.k;

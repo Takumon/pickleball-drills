@@ -8,6 +8,7 @@ import { categories } from '../config/categories';
 import { drillPeople, peopleLabel } from '../lib/drill-people';
 import { DRILL_VARIANT_ATTR } from '../scripts/variant-now';
 import { groupVariants, resolveVariants } from '../lib/drill-variants';
+import { RENAMED_IDS, renameDrill } from '../lib/menu';
 
 interface Props {
 	drill: Drill;
@@ -90,6 +91,19 @@ const first = resolved.find((v) => v.isDefault) ?? drill;
  */
 const earlyVariant = !compact && drill.variants.length > 0;
 /**
+ * ほかのドリルへ移した派生形（src/lib/menu.ts の RENAMED_IDS に「このID.派生形: 別のID.派生形」があるもの）の移り先。
+ * 古い URL（例: /drills/4th/4th011/?variant=ret）を開いたら、本文を描く前に移り先のページへ移る（ドリルが残るので、src/pages/3xx.astro の案内ページは使われない）
+ */
+const movedVariants = compact
+	? {}
+	: Object.fromEntries(
+			Object.keys(RENAMED_IDS)
+				.filter((k) => k.startsWith(`${drill.id}.`))
+				.map((k) => [k.slice(drill.id.length + 1), renameDrill(drill.id, k.slice(drill.id.length + 1))] as const)
+				.filter(([, r]) => r.id !== drill.id)
+				.map(([v, r]) => [v, `${base}/drills/${r.id.slice(0, 3)}/${r.id}/${r.variant ? `?variant=${r.variant}` : ''}`]),
+		);
+/**
  * 人数・配置・球出し・やり方・練習のコツを、派生形ごとに書いておき、CSS で出し分ける（ドリルのページの切り替えボタンがあるときだけ）。
  * 同じ中身どうしはまとめる（groupVariants。keys は空白で区切り、CSS の ~= で選ぶ）
  */
@@ -154,6 +168,16 @@ const serviceOf = (url: string) => {
 };
 ---
 
+{
+	Object.keys(movedVariants).length > 0 && (
+		<script is:inline define:vars={{ movedVariants }}>
+			try {
+				const v = (new URLSearchParams(location.search).get('variant') || '').toLowerCase();
+				if (Object.hasOwn(movedVariants, v)) location.replace(movedVariants[v] + location.hash);
+			} catch {}
+		</script>
+	)
+}
 {
 	earlyVariant && (
 		<>

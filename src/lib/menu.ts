@@ -51,6 +51,8 @@ const trim = (n: number) => String(Math.round(n * 10) / 10);
  * lob006 は lob001「スマッシュ」の派生形 cross、rst007 は rst003「トランでリセットラリー」の派生形 side、spd005 は spd003「2人でファイヤーファイト」の派生形 speedup、vly006 は vly003「8の字ボレー」の派生形 tran、drp004・drp005 は drp003「クロスドロップ」の派生形 return・serve にまとめた（書き手 2026-12-02）。
  * lob007「クロスロブ → 下がってドロップ」は lob004 の派生形 cross（クロスにロブ）、gam011「7/11 スマッシュのリセットから」は gam006 の派生形 smash にまとめた。
  * lob004・lob007 にあったフォア・バックの派生形（図のない、文だけのもの）はやめた（書き手と決めた 2026-12-02: 派生形は1段だけ）。
+ * 4th011 の派生形 ret（相手が返す）は、4th013 の派生形 ret に移した（書き手が決めた 2026-12-06）。4th011 は残るので、
+ * 4th011 のページを ?variant=ret で開いたときは、ドリルのページ（src/components/DrillDetail.astro）が同じ表で 4th013 へ移す。
  *
  * 名前は「ID」か「ID.派生形」、値は「ID」か「ID.派生形」。読み替えの決まりは renameDrill
  */
@@ -73,6 +75,8 @@ export const RENAMED_IDS: Record<string, string> = {
 	gam011: 'gam006.smash',
 	// やめた派生形（制限なし）は、既定の派生形（フォア）で読む
 	'vly019.random': 'vly019',
+	// ほかのドリルへ移した派生形
+	'4th011.ret': '4th013.ret',
 };
 
 /**

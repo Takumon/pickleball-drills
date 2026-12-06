@@ -919,7 +919,7 @@ const variant = z.object({
 });
 
 /** 派生形の数の上限（切り替えのボタンが、スマホの幅の1行に収まる数。書き手と決めた 2026-12-02） */
-const MAX_VARIANTS = 4;
+const MAX_VARIANTS = 5;
 
 const drill = z.object({
 	/** ドリルID: カテゴリ3文字 + 3桁（例: dnk001） */

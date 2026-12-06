@@ -156,7 +156,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('gam013', 2, 5),
 				d('gam006', 15, 1),
 				d('gam006.kitchen', 15, 1),
-				d('gam006.serve', 15, 1),
+				d('gam006.servekitchen', 15, 1),
 				b(2),
 				x('ゲーム', 42),
 			],

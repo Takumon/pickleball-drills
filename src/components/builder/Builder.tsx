@@ -20,6 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import {
 	drillName,
 	fmtMin,
+	isStandalone,
 	sectionMinutes,
 	menuToText,
 	parseMenu,
@@ -848,7 +849,7 @@ export default function Builder({ base }: { base: string }) {
 		.filter((c) => catalog.some((d) => d.category === c.code || (d.subCategories ?? []).includes(c.code)))
 		.map((c) => [c.code, c.label] as const);
 
-	// 見出しごとの合計（見出しの行に出す。休憩は入れない。休憩で見出しのまとまりが終わる。src/lib/menu.ts の blocks と同じ）
+	// 見出しごとの合計（見出しの行に出す。休憩は入れない。休憩と設営・片付けで見出しのまとまりが終わる。src/lib/menu.ts の blocks と同じ）
 	const headingMinutes = new Map<number, number>();
 	{
 		let current: number | undefined;
@@ -856,7 +857,7 @@ export default function Builder({ base }: { base: string }) {
 			if (r.kind === 'heading') {
 				current = r.uid;
 				headingMinutes.set(r.uid, 0);
-			} else if (r.kind === 'break') current = undefined;
+			} else if (r.kind === 'break' || isStandalone(r)) current = undefined;
 			else if (current !== undefined) headingMinutes.set(current, (headingMinutes.get(current) ?? 0) + sectionMinutes(r));
 		}
 	}

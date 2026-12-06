@@ -1807,7 +1807,7 @@ const placeBesideAll = (lines: LabeledLine[], bodies: Point[], figs: Figure[], c
  * 前の手の球が飛んでいる途中から始める手（データの startAt。書き手の指摘 2026-12-06。drv006: サーブがネットを越えたあたりから、球出し役は手元の
  * ワンバウンドを始めてほしい）: 前の手の球（打球はちょうど1つ。content.config.ts で確かめる）の線を写して、この手に足す（tail）。
  * 前の手は、その球がネットを越えた所（cut: 線の長さの割合）で終わり、この手の始まりから、残りの道を同じ速さで飛ぶ（court-anim.ts の tails・cut）。
- * 写した線には名前を付けない（名前は前の手で出している）。打つ人もいない（打つ動き・球の受け渡しの印を付けない。CourtFrame.astro の hitAnim）。
+ * 写した線には名前を付けない（名前は前の手で出している）。線は cut の所から先だけを見せる（court-anim.ts の revealTo の from）。打つ人もいない（打つ動き・球の受け渡しの印を付けない。CourtFrame.astro の hitAnim）。
  * 止まった図（共有の画像）では足さない（手を重ねて描くので、前の手の線がもうある）。線の名前を置く前に足し、線の横へ名前をずらすときによける線に入れる
  */
 if (!still)
@@ -1855,12 +1855,35 @@ for (const pn of panels) {
 	const bodies = [...pn.figures.map((f) => [f.x, f.y] as Point), ...pn.moveEnds];
 	const boxes = coneBoxesOf(pn.cones);
 	const placed: { x: number; y: number; half: number }[] = [];
+	// 前の手の球の続き（startAt の tails）の、この手で見せる所（前の手が終わった所 cut から先。court-anim.ts の revealTo の from）を、
+	// 約0.25ft ごとの点にしたもの。名前の箱にこの線がかからないようにする（下の offTail。コードレビューの指摘 2026-12-06。
+	// drv006 の「球出し（深く速い）」にサーブの線が重なっていた）。続きのない手では何も変えない
+	const tailPts = pn.lines
+		.filter((l) => l.tail)
+		.map((l) => {
+			const pts = polyOf(l.d);
+			const from = l.cut ?? 0;
+			const n = Math.max(1, Math.ceil((polyLen(pts) * (1 - from)) / 0.25));
+			return Array.from({ length: n + 1 }, (_, k) => polyAt(pts, from + ((1 - from) * k) / n).p);
+		});
+	const onTail = (x: number, y: number, half: number) => tailPts.some((pts) => pts.some(([px, py]) => Math.abs(px - x) <= half && Math.abs(py - y) <= labelH / 2));
 	for (const l of pn.lines) {
 		if (!l.label) continue;
 		const half = labelHalf(l.label);
 		const cands = (l.labelCands ?? [{ pt: l.mid, rank: 0 }]).map((c) => ({ ...c, pt: [clampX(c.pt[0], half), c.pt[1]] as Point }));
 		l.labelCands = cands;
-		const best = pickLabel(cands.map((c) => ({ ...c, area: coneOverlap(boxes, c.pt[0], c.pt[1], half) })));
+		// 前の手の球の続きの線がかかる候補は、まず左右にずらして（0.25ft ずつ、近い順。自分の線は名前の箱の中に残す）よけられるかを試し、
+		// よけられないときだけ順位を下げる
+		const offTail = (c: (typeof cands)[number]) => {
+			if (!tailPts.length || !onTail(c.pt[0], c.pt[1], half)) return c;
+			for (let k = 1; k * 0.25 <= half - 0.5; k++)
+				for (const sgn of [-1, 1]) {
+					const x = clampX(c.pt[0] + sgn * k * 0.25, half);
+					if (Math.abs(x - c.pt[0]) <= half - 0.5 && !onTail(x, c.pt[1], half) && boxClearOfBodies(x, c.pt[1], half, bodies)) return { ...c, pt: [x, c.pt[1]] as Point };
+				}
+			return { ...c, rank: c.rank + 0.5 };
+		};
+		const best = pickLabel(cands.map(offTail).map((c) => ({ ...c, area: coneOverlap(boxes, c.pt[0], c.pt[1], half) })));
 		// 線の上のどこに置いても、名前の箱が人の丸（動いた先も）にかかるとき（短い線に長い名前など）も、上下にずらした所を試す
 		// （書き手の指摘 2026-12-02。drv002 の「手投げ（フォア側）」が、動いた先の B にかかっていた）。コーン・柵との重なりは増やさない
 		const onBody = !boxClearOfBodies(best.pt[0], best.pt[1], half, bodies);

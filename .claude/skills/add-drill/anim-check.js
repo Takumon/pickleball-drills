@@ -157,12 +157,18 @@
 					next[k] = p;
 				};
 				const next = {};
+				// 前の手の球の続き（startAt。path[data-kind="tail"]）のボールは、その手の球（data-kind="ball"）のあとの番号（data-k）。
+				// 新しい球を出す手（fresh）でも、手の切れ目で前の手の球から続いているかを測る（コードレビューの指摘 2026-12-06）
+				const ownBalls = svg.querySelectorAll('path[data-kind="ball"]').length;
+				const isTail = (k) => Number(k) >= ownBalls && !!svg.querySelector('path[data-kind="tail"]');
+				// 球の続きを次の手へ渡す手で、打った人が構えに戻るまで手が終わらず、球がネットの所で止まる（court-anim.ts の data-cut-late）
+				if (svg.dataset.cutLate) issues.push(`${where}: 打った人が構えに戻り終えるのが、球がネットを越えるより ${svg.dataset.cutLate}ms 遅い（球がネットの所で止まる）`);
 				// ボール（上から見た図）と人
 				for (const ball of svg.querySelectorAll('.ball')) {
 					const k = ball.dataset.k ?? '0';
 					const hidden = ball.style.opacity === '0' || /translate\(-10 -10\)/.test(ball.getAttribute('transform') ?? '');
 					if (hidden) delete last[`ボール${k}`];
-					else put(`ボール${k}`, pt(svg, ball, 0, 0), 1.5, fresh);
+					else put(`ボール${k}`, pt(svg, ball, 0, 0), 1.5, fresh && !isTail(k));
 				}
 				for (const g of svg.querySelectorAll('[data-player-id]')) {
 					const c = g.querySelector('circle.body');
@@ -203,7 +209,7 @@
 						delete last[`横のボール${k}`];
 						continue;
 					}
-					put(`横のボール${k}`, p, 1.5, fresh);
+					put(`横のボール${k}`, p, 1.5, fresh && !isTail(k));
 					const prev = ballPrev[key];
 					const moving = prev && Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]) > 0.01;
 					// 前後に動いたか（横から見た図の縦の向きが、コートの前後）

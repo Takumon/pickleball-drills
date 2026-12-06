@@ -725,6 +725,28 @@ const diagram = z.object({
 				});
 				continue;
 			}
+			// 前の手の人の動きは、打った人が打ちながら動くもの（サーブのあと下がるなど）だけにする（コードレビューの指摘 2026-12-06）。
+			// 前の手はネットを越えた所で終わるので、動きもそこまでに縮める（court-anim.ts の span）。次の動きは縮められない・縮めると合わない:
+			// 回り道（detour。人のふつうの速さで動く決まり）、つなぐ動き（glide）とつないだ先の動き（手の切れ目をまたいで同じ速さで動く）、
+			// ほかの人の動き（反応の遅れ reactionMs のあとに動き出すので、ネットを越えるまでに動く時間がほとんど残らない。
+			// コードが足す寄り・sidestep の行き来も入る）。見送る人のすばやい動き（quick）は、上の letGo で止めてある
+			const prevGlides = new Set(
+				shots.flatMap((o) => (o.type === 'move' && o.glide && typeof o.from === 'string' && o.n !== undefined && steps[(steps.indexOf(o.n) + 1) % steps.length] === prevN ? [o.from] : [])),
+			);
+			for (const m of shots.filter((o) => o.type === 'move' && o.n === prevN)) {
+				const why = m.detour
+					? '回り道（detour）'
+					: m.glide || (typeof m.from === 'string' && prevGlides.has(m.from))
+						? 'つなぐ動き（glide）・つないだ先の動き'
+						: m.from !== prev.from
+							? `打った ${String(prev.from)} でない人の動き（反応の遅れのあとに動く。コードが足す寄り・sidestep の行き来も入る）`
+							: undefined;
+				if (why)
+					ctx.addIssue({
+						code: 'custom',
+						message: `コート図: startAt を書いた手 ${n} の前の手 ${prevN} には、${why}を書けない（前の手はネットを越えた所で終わり、動きもそこまでに縮めるため）: ${String(m.from)} → ${String(m.to)}`,
+					});
+			}
 			// 前の手の球を打つ人の、その手の位置（前の手より前の move の行き先へ、手の順に動かして数える）
 			const at = new Map(players.map((p) => [p.id, [p.x, p.y] as [number, number]]));
 			for (const m of shots.filter((o) => o.type === 'move' && typeof o.from === 'string' && ids.has(o.from) && (o.n ?? 0) < prevN).sort((a, b) => (a.n ?? 0) - (b.n ?? 0))) {

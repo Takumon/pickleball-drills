@@ -1400,9 +1400,9 @@ function setup(root: HTMLElement) {
 			return { el, pts: ballGeo(b).pts };
 		};
 		const traces = balls.map(traceOf);
-		/** 通り道 t を、線の長さの割合 ratio の所まで描く */
-		const traceTo = (t: ReturnType<typeof traceOf>, ratio: number) => {
-			const pts = t.pts.slice(0, Math.round(ratio * 40) + 1);
+		/** 通り道 t を、線の長さの割合 ratio の所まで描く（from: 描き始める割合。前の手の球の続きは、前の手が終わった所から描く） */
+		const traceTo = (t: ReturnType<typeof traceOf>, ratio: number, from = 0) => {
+			const pts = t.pts.slice(Math.round(from * 40), Math.round(ratio * 40) + 1);
 			if (t.el) setAttr(t.el, 'd', pts.length > 1 ? 'M' + pts.map((p) => `${sideX(p.h)} ${p.y}`).join(' L') : '');
 		};
 		const drawTrace = (ratio: number) => {
@@ -1488,8 +1488,16 @@ function setup(root: HTMLElement) {
 		const reveals = balls.map((b) => frame.querySelector<SVGPathElement>(`path.reveal[data-i="${b.dataset.i}"]`));
 		// 伸びている途中は、線の先端をボールの位置にぴったり合わせる（端は丸めない）。
 		// 伸び切ったら全体を見せ、矢印の先も表示する（端を丸めて矢印の先まで覆う）
-		const revealTo = (r: SVGPathElement | null, len: number, ratio: number) => {
+		const revealTo = (r: SVGPathElement | null, len: number, ratio: number, from = 0) => {
 			if (!r) return;
+			// 前の手の球の続き（tails）は、前の手が終わった所（線の長さの割合 from。ネットを越えた所）から見せる（前の手までの線は、前の手で見せた。
+			// コードレビューの指摘 2026-12-06。続きの線が手前の半面にもかかり、この手の線の名前に重なっていた）。破線の始まりを from の所へずらす
+			if (from > 0) {
+				r.style.strokeDasharray = `${len * Math.max(0, Math.min(1, ratio) - from)} ${len * 10}`;
+				r.style.strokeDashoffset = `${-len * from}`;
+				r.style.strokeLinecap = ratio >= 1 ? 'round' : 'butt';
+				return;
+			}
 			if (ratio >= 1) {
 				r.style.strokeDasharray = 'none';
 				r.style.strokeLinecap = 'round';
@@ -1564,6 +1572,7 @@ function setup(root: HTMLElement) {
 				p,
 				k: balls.length + j,
 				tf,
+				from: Number(p.dataset.cut),
 				dur: Math.max(1, prevFlight),
 				end: (1 - tf) * prevFlight,
 				len: lengthOf(p),
@@ -1578,9 +1587,20 @@ function setup(root: HTMLElement) {
 			tailPlans.forEach((tp) => {
 				const e = Math.sin((Math.min(1, tp.tf + Math.max(0, real) / tp.dur) * Math.PI) / 2);
 				drawBall(ballAt(tp.p, e), tp.k);
-				revealTo(tp.reveal, tp.len, e);
+				revealTo(tp.reveal, tp.len, e, tp.from);
 				showMarks(e, tp.marks);
-				traceTo(tp.trace, e);
+				traceTo(tp.trace, e, tp.from);
+			});
+		/**
+		 * 止まった図（視差効果を減らす設定。animate が false）では、前の手の球の続きを出さない（球・線・バウンドの印・横から見た通り道。
+		 * コードレビューの指摘 2026-12-06）。止まった図は手を重ねないので、startAt のない図と同じ見た目にする
+		 */
+		const hideTails = () =>
+			tailPlans.forEach((tp) => {
+				drawBall(undefined, tp.k);
+				revealTo(tp.reveal, tp.len, 0);
+				tp.marks.forEach(markOff);
+				traceTo(tp.trace, 0);
 			});
 		/** 球 k の打つ前（手から落とす・トラップ）の位置と、地面までの落ち方（時間 dropMs・pop は preTimeOf。handTiming と同じ数え方） */
 		const preOf = (k: number) => {
@@ -1654,7 +1674,8 @@ function setup(root: HTMLElement) {
 				drawBall(animate && pr ? { x: pr.fx, y: pr.fy, h: pr.h0 } : (animate ? ballStarts : ballEnds)[k], k);
 			});
 			drawTrace(animate ? 0 : 1);
-			drawTails(animate ? 0 : Infinity);
+			if (animate) drawTails(0);
+			else hideTails();
 			syncHeld(frame);
 		};
 		reset();
@@ -1927,6 +1948,13 @@ function setup(root: HTMLElement) {
 			glideInEnd,
 			tailEnd,
 		);
+		// 打った人が構えに戻り終える（またはコーンを移し終える）のが、球がネットを越える時刻より1こま以上遅いと、その間、球がネットの所で止まって見える。
+		// 手に印（data-cut-late。遅れのミリ秒）を付け、anim-check が外れとして出す（コードレビューの指摘 2026-12-06）
+		if (cut !== undefined) {
+			const late = Math.max(rigs.length > 0 ? swingStart + SWING_MS + HOLD_MS + RETURN_MS : 0, takeEnd) - (hitAt + span);
+			if (late > frameMs) frame.dataset.cutLate = String(Math.round(late));
+			else delete frame.dataset.cutLate;
+		}
 		const drawTakes = (elapsed: number) =>
 			takes.forEach((tk, k) => {
 				const u = Math.min(1, Math.max(0, (elapsed - takeStarts[k]) / TAKE_MS));
@@ -2074,7 +2102,7 @@ function setup(root: HTMLElement) {
 			movers.forEach(({ g, sg, dx, dy, delay, quick, run, along, flow, glide, glideIn }) => {
 				if (flow || glide || glideIn) return;
 				// 動き出しが遅れる人は、遅れたぶん短い時間で同じ終わりの時刻に着く。すばやい1歩（quick）は、自分の速さで着いて待つ
-				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? span - delay)));
+				const tm = Math.min(1, Math.max(0, (flight - delay) / (quick ?? Math.max(1, span - delay))));
 				const em = tm < 0.5 ? 2 * tm * tm : 1 - (-2 * tm + 2) ** 2 / 2;
 				// 経由点のある動き（along）は、経由点を通って動く。ほかは行き先へまっすぐ
 				const [mx, my] = along ? along(tm) : [dx * em, dy * em];

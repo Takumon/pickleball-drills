@@ -44,6 +44,14 @@ export async function heroSlides(): Promise<HeroSlide[]> {
 		if (!diagram) throw new Error(`トップページの帯: ${id} の図がない`);
 		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)
 			throw new Error(`トップページの帯: ${id} の手の範囲（from: ${from}, to: ${to}）は、1 ≦ from ≦ to の整数で書く（src/config/hero.ts）`);
+		// 前の手の球の途中から始まる手（startAt）の前の手は、球がネットを越えた所で終わり、残りの道は次の手で飛ぶ。
+		// その手で帯を終えると球がネットの上で止まって見え、その手から帯を始めると、球が空中に急に出る。どちらにもしない（コードレビューの指摘 2026-12-06）
+		const steps = [...new Set(diagram.shots.flatMap((s) => (s.n === undefined ? [] : [s.n])))].sort((a, b) => a - b);
+		const startsMid = (hand: number) => diagram.shots.some((s) => s.n === steps[hand - 1] && s.startAt !== undefined);
+		if (startsMid(to + 1))
+			throw new Error(`トップページの帯: ${id} の終わりの手 ${to} は、次の手（startAt）へ球を渡す手なので、帯の終わりにできない（src/config/hero.ts）`);
+		if (startsMid(from))
+			throw new Error(`トップページの帯: ${id} の始まりの手 ${from} は、前の手の球の途中から始まる手（startAt）なので、帯の始まりにできない（src/config/hero.ts）`);
 		const category = categories.find((c) => c.code === d.category)?.label ?? '';
 		return { id, title: e.data.title, category, url: `${base}/${e.id}/${query}`, diagram, from, to };
 	});

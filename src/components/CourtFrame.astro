@@ -109,6 +109,12 @@ interface Line {
 	callAt?: Point;
 	/** この球を見送る人（content.config.ts の letGo）。上から見た図で、この人はこの球をパドルで指さない（court-anim.ts の track） */
 	letGo?: string;
+	/**
+	 * 前の手の球の続き（データの startAt。Court.astro の tails）: 前の手の球の線を写したもので、この手の始まりから、前の手の終わりの所
+	 * （cut: 線の長さの割合。ネットを越えた所）から続けて飛ぶ。打つ人はいない（path は data-kind="tail"。court-anim.ts の tails）
+	 */
+	tail?: boolean;
+	cut?: number;
 }
 interface Props {
 	figures: Figure[];
@@ -505,6 +511,8 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 		lines.map((l, i) => {
 			// アニメーションでは、線（点線・破線を含む）をマスクで少しずつ見せて「伸びる」ように描く
 			const reveal = animated && l.type !== 'move';
+			// 打つ人のいる打球（打つ動き・球の受け渡しの印を付ける）。前の手の球の続き（tail）は、打つ人がいないので付けない
+			const hitAnim = reveal && !l.tail;
 			return (
 				<>
 					{reveal && (
@@ -518,22 +526,23 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						marker-end={`url(#${uid}-${isSub(l.type) ? 'arrow-sub' : 'arrow'})`}
 						mask={reveal ? `url(#${uid}-m${i})` : undefined}
 						data-i={i}
-						data-kind={animated ? (l.type === 'move' ? 'move' : 'ball') : undefined}
+						data-kind={animated ? (l.type === 'move' ? 'move' : l.tail ? 'tail' : 'ball') : undefined}
+						data-cut={animated && l.tail ? l.cut : undefined}
 						data-player={animated && l.type === 'move' && typeof l.from === 'string' ? l.from : undefined}
-						data-hitter={animated && l.type !== 'move' && typeof l.from === 'string' ? l.from : undefined}
-						data-receiver={animated && l.type !== 'move' && typeof l.to === 'string' && !l.miss ? l.to : undefined}
-						data-let-go={animated && l.type !== 'move' && l.letGo ? l.letGo : undefined}
-						data-type={animated && l.type !== 'move' ? l.type : undefined}
-						data-swing={animated && l.type !== 'move' && l.type in shotSwing ? ((sw) => [...sw.back, ...sw.follow, ...sw.turn, ...(sw.via ? sw.via.flat() : [])].join(','))(swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l))) : undefined}
-						data-setup={animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).setup ? '' : undefined}
-						data-hold={animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).hold ? '' : undefined}
-						data-lateral={(animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).lateral?.join(',')) || undefined}
-						data-elbow-bend={(animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).elbowBend?.join(',')) || undefined}
-						data-grip-front={(animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).gripFront?.join(',')) || undefined}
-						data-pivot={animated && l.type !== 'move' && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivot : undefined}
-						data-straight={animated && l.type !== 'move' && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).straight ? '' : undefined}
-						data-keyposes={animated && l.type !== 'move' && keyPoseFor(l.type, handOf(l.from), hitOf(l)) ? JSON.stringify(keyPoseFor(l.type, handOf(l.from), hitOf(l))!.poses) : undefined}
-						data-pivot-turn={animated && l.type !== 'move' && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivotTurn?.join(',') : undefined}
+						data-hitter={hitAnim && typeof l.from === 'string' ? l.from : undefined}
+						data-receiver={hitAnim && typeof l.to === 'string' && !l.miss ? l.to : undefined}
+						data-let-go={hitAnim && l.letGo ? l.letGo : undefined}
+						data-type={hitAnim ? l.type : undefined}
+						data-swing={hitAnim && l.type in shotSwing ? ((sw) => [...sw.back, ...sw.follow, ...sw.turn, ...(sw.via ? sw.via.flat() : [])].join(','))(swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l))) : undefined}
+						data-setup={hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).setup ? '' : undefined}
+						data-hold={hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).hold ? '' : undefined}
+						data-lateral={(hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).lateral?.join(',')) || undefined}
+						data-elbow-bend={(hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).elbowBend?.join(',')) || undefined}
+						data-grip-front={(hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).gripFront?.join(',')) || undefined}
+						data-pivot={hitAnim && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivot : undefined}
+						data-straight={hitAnim && l.type in shotSwing && swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).straight ? '' : undefined}
+						data-keyposes={hitAnim && keyPoseFor(l.type, handOf(l.from), hitOf(l)) ? JSON.stringify(keyPoseFor(l.type, handOf(l.from), hitOf(l))!.poses) : undefined}
+						data-pivot-turn={hitAnim && l.type in shotSwing ? swingOf(l.type as keyof typeof shotSwing, handOf(l.from), hitOf(l)).pivotTurn?.join(',') : undefined}
 						data-shift={animated && l.shift ? l.shift.join(',') : undefined}
 						data-ms={animated ? l.ms : undefined}
 						data-span={animated && l.span ? l.span : undefined}
@@ -546,7 +555,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 						data-curve={animated && l.curvePts ? l.curvePts.join(',') : undefined}
 						data-glide={animated && l.glide ? '' : undefined}
 						data-glide-in={animated && l.glideIn ? '' : undefined}
-						data-fresh={animated && l.type !== 'move' && (l.feed || l.fresh || (l.pre && l.preFromH === undefined)) ? '' : undefined}
+						data-fresh={hitAnim && (l.feed || l.fresh || (l.pre && l.preFromH === undefined)) ? '' : undefined}
 						data-delay={animated && l.delay ? l.delay : undefined}
 						data-carry={animated && l.carry ? l.carry : undefined}
 						data-h={animated ? l.heights : undefined}
@@ -557,7 +566,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 	}
 
 	{
-		lines.flatMap((l) => [
+		lines.flatMap((l, i) => [
 			// 打つ前に弾む位置（その手の始まりに出す）
 			...(l.pre && !l.prePop
 				? [
@@ -567,7 +576,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					]
 				: []),
 			...(l.bounces ?? []).map((b) => (
-				<g class:list={['bounce', { on: !animated }]} data-at={b.at}>
+				<g class:list={['bounce', { on: !animated }]} data-at={b.at} data-tail={animated && l.tail ? i : undefined}>
 					<circle cx={b.pt[0]} cy={b.pt[1]} r={MARK} />
 				</g>
 			)),
@@ -792,7 +801,7 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 					const judge = p.role === 'judge';
 					// 決めのポーズ（keyPoses）がある打ち方は、決めのポーズで描く。アニメーションでは、この入力でポーズを組み立て直す
 					// この手で打つ球の飛び出す向き（横から見た図の上下の角度。度、上が +）: 高さの列の最初の2つと、線の奥行きの長さから
-					const own = lines.find((l) => l.type !== 'move' && l.from === p.id && l.type === p.sideType && l.heights);
+					const own = lines.find((l) => l.type !== 'move' && !l.tail && l.from === p.id && l.type === p.sideType && l.heights);
 					// この手で打たない人は、Court.astro が決めた向き（sideLaunch。キッチンの中で打つ人が受ける手は、次に打つ球の向き）
 					const launch = own ? launchOf(own) : p.sideLaunch;
 					const poseInput = {
@@ -899,9 +908,9 @@ function sideLabelAt(at: Point, text: string, off: number, facing?: string, avoi
 				})}
 				<path class="side-trace" d="" />
 				{/* 横から見た図でも、ボールが地面に触れた位置に、コートの図と同じ黄色い輪を同じタイミングで出す */}
-				{lines.flatMap((l) =>
+				{lines.flatMap((l, i) =>
 					[...(l.pre && !l.prePop ? [{ pt: l.pre, at: -1 }] : []), ...(l.bounces ?? [])].map((b) => (
-						<g class:list={['bounce', 'side-bounce', { on: !animated }]} data-at={b.at < 0 ? undefined : b.at} data-pre-ring={b.at < 0 ? '' : undefined}>
+						<g class:list={['bounce', 'side-bounce', { on: !animated }]} data-at={b.at < 0 ? undefined : b.at} data-pre-ring={b.at < 0 ? '' : undefined} data-tail={animated && l.tail ? i : undefined}>
 							<circle cx={side.x0} cy={b.pt[1]} r={MARK} />
 						</g>
 					)),

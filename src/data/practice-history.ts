@@ -147,7 +147,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				h('3rdドロップ③ 試合の一部'),
 				d('drp003.return', 2, 5),
 				d('drp003.serve', 2, 5),
-				d('rst009', 2, 5),
+				d('drv006', 2, 5),
 				h('3rdドロップ④ 勝負（1対1）'),
 				d('drp007.drop', 2, 5),
 				d('gam005.drop', 2, 5),

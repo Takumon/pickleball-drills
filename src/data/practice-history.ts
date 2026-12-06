@@ -115,7 +115,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('lob003', 2, 5),
 				b(2),
 				h('フットワーク④ 勝負'),
-				d('gam010', 2, 5),
+				d('gam012', 2, 5),
 				d('gam009', 15, 1),
 				d('gam009.cross', 19, 1),
 				x('片付け', 10),

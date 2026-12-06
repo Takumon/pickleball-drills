@@ -19,7 +19,7 @@
  * - レベルで分けた回は、level.id を後ろに足す（2026-12-10-mid、2回目なら 2026-12-10-2-adv）。同じ時間帯にレベルで分けた回は、同じ part にして level だけ変える。
  * - 一度配った id は変えない（共有されたリンクが切れるため）。回は古い順に足していくので、あとから同じ日の前の回を足すことはない。足すときは、前からある回の id が変わらないかを確かめる。
  * - id が重なったらビルドを止める。
- * - 回の id は、共有用の短い URL（/m/<id>/。src/pages/m/[id].astro）にも使う。「このメニューを開く」はこの URL へ行き、練習メニューのページへ移る。
+ * - 回の id は、共有用の短い URL（/m/<id>/。src/pages/m/[id].astro）にも使う。「動く図でやり方を見る」はこの URL へ行き、練習メニューのページへ移る。
  */
 import { parseMenu, menuToQuery, totalMinutes, type Menu, type MenuItem } from '../lib/menu';
 

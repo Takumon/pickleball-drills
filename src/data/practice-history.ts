@@ -62,6 +62,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		menu: {
 			theme: '速い球に打ち負けない、浮いた球は逃さない',
 			items: [
+				x('設営', 10),
 				...UP,
 				b(2),
 				h('ボレー① 基礎'),
@@ -71,7 +72,6 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('vly007.bh', 2, 5),
 				h('ボレー② 応用'),
 				d('spd001', 2, 5),
-				d('spd001.bh', 2, 5),
 				b(2),
 				h('ボレー③ 試合の一部'),
 				d('spd002', 2, 5),
@@ -97,6 +97,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		menu: {
 			theme: 'サイドステップで追いつく、動きながら打つ',
 			items: [
+				x('設営', 10),
 				...UP,
 				b(2),
 				h('フットワーク① 基礎'),
@@ -115,7 +116,6 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('lob003', 2, 5),
 				b(2),
 				h('フットワーク④ 勝負'),
-				d('gam012', 2, 5),
 				d('gam009', 15, 1),
 				d('gam009.cross', 19, 1),
 				x('片付け', 10),
@@ -131,6 +131,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		menu: {
 			theme: '3rdドロップでキッチンに上がる',
 			items: [
+				x('設営', 10),
 				...UP,
 				b(2),
 				h('3rdドロップ① 基礎'),
@@ -156,7 +157,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('gam006.kitchen', 15, 1),
 				d('gam006.servekitchen', 15, 1),
 				b(2),
-				x('ゲーム', 47),
+				x('ゲーム', 37),
 			],
 		},
 	},
@@ -168,6 +169,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		menu: {
 			theme: 'ディンクで粘って、ディンクで崩す',
 			items: [
+				x('設営', 10),
 				...UP,
 				b(2),
 				h('ディンク① 基礎'),
@@ -185,7 +187,6 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				h('ディンク④ 勝負'),
 				d('gam012', 2, 5),
 				d('gam003', 2, 5),
-				d('gam008', 2, 5),
 				b(2),
 				x('ゲーム', 39),
 				x('片付け', 10),

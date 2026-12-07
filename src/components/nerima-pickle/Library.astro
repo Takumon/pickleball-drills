@@ -1,0 +1,239 @@
+---
+/**
+ * 練馬ピックルの紹介ページの節: ドリルは、すべてこのサイトで見られます。
+ * 「たとえば、こんなテーマの日」（Stages.astro）の次に置く。1日の例を見た人に、ほかにも練習がたくさんあり、どれもこのサイト（ピックルボール ドリル集）で
+ * 動く図と一緒に見られることを伝える（書き手の指示 2026-12-08: 練習メニューがいっぱいあって、このサイトで見られることをアピールしたい）。
+ * 見る人（メンバーから URL を受け取った経験者）にとっての得は、来る前にどんな練習をするかを見ておけること。サークルにとっては、しっかり練習している裏付けになる。
+ *
+ * 数はビルドのときに数える（ドリルの本数・カテゴリの数・練習の記録の回数）。手で書かない。
+ * 練習の記録の回数は、ビルドした日までに開いた回だけを数える（予定の回は入れない）。
+ * 見本の図は、カテゴリごとに1本（各カテゴリの並びの先頭）を、横にスワイプできる列で並べる。カテゴリの数だけ並ぶので、練習の幅も伝わる。
+ *   図は共有の画像（public/og/<id>.png）の右のコートのタイル（1200×630 のうち x 736〜1136・y 36〜594。DrillRow.astro と同じ）だけを切り出して見せる。
+ *   画像の左（題名）まで見せると、小さくて読めない字が下の題名と重なった（2026-12-08）。
+ * 節の見た目（カード・見出しの印）は Who.astro・Join.astro と同じ。直すときはそろえる。
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { getCollection } from 'astro:content';
+import { categories } from '../../config/categories';
+import { PRACTICE_HISTORY } from '../../data/practice-history';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const manifest: Record<string, string> = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8')) : {};
+const docs = await getCollection('docs', (e) => !!e.data.drill);
+const drills = docs
+	.map((e) => ({ d: e.data.drill!, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/` }))
+	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
+const usedCategories = categories.filter((c) => drills.some((x) => x.d.category === c.code));
+const today = new Date().toISOString().slice(0, 10);
+const pastSessions = PRACTICE_HISTORY.filter((s) => s.date <= today).length;
+
+/** 見本: カテゴリごとに1本（並びの先頭） */
+const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.code))
+	.filter((x): x is (typeof drills)[number] => !!x && existsSync(`public/og/${x.d.id}.png`))
+	.map((x) => {
+		const hash = manifest[x.d.id];
+		return { ...x, thumb: `${base}/og/${x.d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}`, label: categories.find((c) => c.code === x.d.category)!.label };
+	});
+---
+
+<section class="library">
+	<h2><span class="h2-text">ドリルは、すべて<wbr />このサイトで見られます</span></h2>
+	<p class="lead">
+		練馬ピックルの練習会で使うドリルは、このサイト「ピックルボール ドリル集」に、動くコートの図と一緒にまとめています。ビジターとして来る前に、どんな練習をするのかを見ておけます。
+	</p>
+	<ul class="stats">
+		<li><b>{drills.length}</b>本のドリル</li>
+		<li><b>{usedCategories.length}</b>のカテゴリ</li>
+		<li><b>{pastSessions}</b>回分の練習の記録</li>
+	</ul>
+	<ul class="samples">
+		{
+			samples.map((x) => (
+				<li>
+					<a href={x.url}>
+						<span class="tile">
+							<img src={x.thumb} alt="" loading="lazy" decoding="async" width="1200" height="630" />
+						</span>
+						<span class="sample-cat">{x.label}</span>
+						<span class="sample-title">{x.title}</span>
+					</a>
+				</li>
+			))
+		}
+	</ul>
+	<div class="links">
+		<a href={`${base}/drills/`}>ドリル一覧を見る<span aria-hidden="true"> →</span></a>
+		<a href={`${base}/history/`}>練習の記録を見る<span aria-hidden="true"> →</span></a>
+	</div>
+</section>
+
+<style>
+	.library :where(p, ul, h2) {
+		margin: 0;
+	}
+	.library {
+		display: grid;
+		gap: var(--np-space-4);
+		padding: var(--np-space-5);
+		border-radius: 1.1rem;
+		background: var(--brand-paper);
+		color: var(--brand-ink);
+	}
+	/* ダークでは、帯と同じ深い緑に、左上から薄いライムの光を当てる（Who.astro と同じ） */
+	:global(:root[data-theme='dark']) .library {
+		background:
+			radial-gradient(90% 70% at 0% 0%, rgba(198, 223, 74, 0.12), transparent 60%),
+			var(--brand-tile);
+		color: var(--brand-paper);
+		border: 1px solid rgba(244, 241, 230, 0.08);
+	}
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.library {
+				animation: library-in linear both;
+				animation-timeline: view();
+				animation-range: entry 0% entry 60%;
+			}
+		}
+	}
+	@keyframes library-in {
+		from {
+			opacity: 0;
+			transform: translateY(24px);
+		}
+	}
+	.library h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--np-space-2);
+		font-size: var(--sl-text-2xl);
+		font-weight: 900;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+		color: inherit;
+	}
+	.h2-text {
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.library h2::before {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		align-self: stretch;
+		min-height: 1.2em;
+		border-radius: 999px;
+		background: var(--brand-lime);
+	}
+	.lead {
+		line-height: 1.75;
+	}
+	/* 数: 帯の数字と同じく、数字だけを太く大きく */
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--np-space-2) var(--np-space-4);
+		padding: 0;
+		list-style: none;
+		font-weight: 700;
+	}
+	.stats li {
+		margin: 0;
+	}
+	.stats b {
+		margin-inline: 0.1em;
+		font-size: 1.9em;
+		font-weight: 900;
+		letter-spacing: -0.02em;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+	/*
+	 * 見本の図: カテゴリごとに1本を、横にスワイプできる列で並べる。次の札が少し見えるので、横に続くことが分かる。
+	 * カードの縁（padding）を越えて、カードの端まで流す
+	 */
+	.library .samples {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 7.5rem;
+		gap: var(--np-space-3);
+		margin: var(--np-space-3) calc(-1 * var(--np-space-5)) 0;
+		padding: 0 var(--np-space-5) var(--np-space-2);
+		list-style: none;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		scroll-padding-inline: var(--np-space-5);
+		scrollbar-width: thin;
+	}
+	.samples li {
+		margin: 0;
+		scroll-snap-align: start;
+	}
+	.samples a {
+		display: grid;
+		align-content: start;
+		gap: var(--np-space-1);
+		color: inherit;
+		text-decoration: none;
+	}
+	/* 共有の画像のうち、右のコートのタイル（400×558）だけを見せる */
+	.tile {
+		display: block;
+		aspect-ratio: 400 / 558;
+		overflow: hidden;
+		border-radius: 0.6rem;
+		margin-bottom: var(--np-space-1);
+	}
+	.tile img {
+		display: block;
+		width: 300%;
+		max-width: none;
+		height: auto;
+		margin: -9% 0 0 -184%;
+	}
+	.sample-cat {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		opacity: 0.7;
+		line-height: 1.3;
+	}
+	.sample-title {
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		line-height: 1.4;
+	}
+	.samples a:hover .sample-title {
+		text-decoration: underline;
+	}
+	/* 一覧と記録へのリンク（たとえば、の節の「この日の練習メニューを見る」と同じ見た目） */
+	.library .links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--np-space-2) var(--np-space-5);
+		margin-top: var(--np-space-2);
+	}
+	.links a {
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		color: #2d5b1f;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	:global(:root[data-theme='dark']) .links a {
+		color: #e2f0a2;
+	}
+	:global(:root[data-theme='dark']) .links a:hover {
+		color: var(--brand-lime);
+	}
+
+	@media (min-width: 50rem) {
+		.library {
+			padding: var(--np-space-6);
+		}
+		.library .samples {
+			margin-inline: calc(-1 * var(--np-space-6));
+			padding-inline: var(--np-space-6);
+			scroll-padding-inline: var(--np-space-6);
+		}
+	}
+</style>

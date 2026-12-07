@@ -2,19 +2,20 @@
 /**
  * 練馬ピックルの紹介ページ（/nerima-pickle/）の共有プレビュー画像（1200×630）のもとになるページ。
  * `npm run og` で public/og/nerima-pickle.png に書き出す（scripts/og-images.mjs）。
- * デザイン: 紹介ページの帯と同じ深い緑の地に、左に紋章とサークルの名前・見出し、右に4つの段の階段（ページの階段と同じ形）。
- * いちばん上の段（勝負）をライムにし、その上にボール（サイトのアイコン）を乗せる。
+ * デザイン: 紹介ページの帯と同じ深い緑の地に、左に大きな紋章とサークルの名前・見出し、右に4つの段の階段（ページの階段と同じ形）。
+ * いちばん上の段（対戦形式）をライムにし、その上にボール（サイトのアイコン）を乗せる。
  * LINE で幅 400px ほどに縮んでも読めるよう、文字は見出しと段の名前だけにして大きく書く。
  */
 import { readFileSync } from 'node:fs';
 import { Image } from 'astro:assets';
 import { og } from '../../config/og';
 import { circle } from '../../config/circle';
+import { NP_HEADLINE_LINES, NP_STAGE_LABELS, npHeadlineLineHtml, npStageLabelHtml } from '../../config/nerima-pickle';
 import circleLogo from '../../assets/circle-logo.jpg';
 
 const ball = readFileSync('public/favicon.svg', 'utf8');
-/** 段の名前（紹介ページと同じ。書き手と決めた） */
-const STAIRS = ['基礎', '応用', '試合の一部', '勝負'];
+/** 段の名前と見出しは、紹介ページと同じもの（src/config/nerima-pickle.ts） */
+const STAIRS = NP_STAGE_LABELS;
 ---
 
 <!doctype html>
@@ -43,7 +44,7 @@ const STAIRS = ['基礎', '応用', '試合の一部', '勝負'];
 					linear-gradient(160deg, var(--tile), var(--bg));
 				padding: 56px var(--padX) 0;
 				display: grid;
-				grid-template-columns: 600px 1fr;
+				grid-template-columns: 620px 1fr;
 				gap: 40px;
 			}
 			.text {
@@ -51,23 +52,25 @@ const STAIRS = ['基礎', '応用', '試合の一部', '勝負'];
 				flex-direction: column;
 				padding-bottom: 56px;
 			}
+			/* サークルの紹介だと先に分かるよう、紋章と名前を見出しより大きく見せる（紹介ページの帯と同じ考え。書き手の指摘 2026-12-08） */
 			.brand {
 				display: flex;
 				align-items: center;
-				gap: 18px;
-				font-size: 34px;
-				font-weight: 800;
-				letter-spacing: 0.04em;
+				gap: 24px;
+				font-size: 64px;
+				font-weight: 900;
+				letter-spacing: 0.02em;
 			}
 			.brand img {
-				width: 76px;
-				height: 76px;
+				width: 120px;
+				height: 120px;
 				border-radius: 50%;
 				box-shadow: 0 0 0 3px rgba(244, 241, 230, 0.6);
 			}
+			/* いちばん長い2行目（11字）が1行に収まる大きさ */
 			h1 {
 				margin: auto 0 0;
-				font-size: 66px;
+				font-size: 54px;
 				line-height: 1.22;
 				font-weight: 800;
 				letter-spacing: 0.01em;
@@ -126,15 +129,15 @@ const STAIRS = ['基礎', '応用', '試合の一部', '勝負'];
 		<div class="og">
 			<div class="text">
 				<div class="brand">
-					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={76} height={76} densities={[1, 2]} quality={90} />
+					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={120} height={120} densities={[1, 2]} quality={90} />
 					<span>{circle.name}</span>
 				</div>
-				<h1><span>1回1テーマ。</span><span>基礎から勝負まで、</span><span><em>4段</em>で上がる。</span></h1>
+				<h1>{NP_HEADLINE_LINES.map((line) => <span set:html={npHeadlineLineHtml(line)} />)}</h1>
 			</div>
 			<div class="stairs">
-				{/* 「試合の一部」は段の幅に収まらないので、「の」の後ろで折り返す（<wbr>。keep-all でほかの所では折り返さない） */}
+				{/* 「実戦形式」「対戦形式」は段の幅に収まらないので、「実戦／形式」で折り返す（<wbr>。keep-all でほかの所では折り返さない） */}
 				{STAIRS.map((s, i) => (
-					<div class:list={['stair', { top: i === STAIRS.length - 1 }]} style={`height: ${190 + i * 90}px`} set:html={s.replace('の', 'の<wbr>')} />
+					<div class:list={['stair', { top: i === STAIRS.length - 1 }]} style={`height: ${190 + i * 90}px`} set:html={npStageLabelHtml(s)} />
 				))}
 				<div class="ball" style={`bottom: ${190 + (STAIRS.length - 1) * 90 + 8}px`} set:html={ball} />
 			</div>

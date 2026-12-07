@@ -1,6 +1,6 @@
 ---
 /**
- * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役: 1回の練習会の4つの段（基礎 → 応用 → 試合の一部 → 勝負）を、
+ * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役: 1回の練習会の4つの段（基礎 → 応用 → 実戦形式 → 対戦形式。名前は src/config/nerima-pickle.ts）を、
  * 階段の形のボタンと、このサイトの動く図で順に見せる。段とドリルは src/pages/fragments/nerima-pickle/_stages.ts。
  *
  * 見せ方（2026-12-07。Figma の「2026年のトップWebデザイントレンド」から、ページの目的に効くものだけを採った。採ったものと採らないものは src/pages/nerima-pickle.astro の先頭）:
@@ -9,7 +9,7 @@
  *   （ゲーミフィケーションのうち、進み具合を見せる所だけを採る。点数やバッジは付けない）。
  *   ボール（サイトのアイコンと同じ絵）が、今の段の上へ跳んで移る。段を押すと、その段へ移る。
  * - 下のカードに、今の段の名前とドリル名（ドリルのページへのリンク）と、そのドリルの動く図を出す。
- * - 図は、その段の見せる手の範囲（data-anim-range。court-anim.ts）を、ドリルのページより速く（_stages.ts の PLAYBACK_RATE）plays 回再生し、終わったら次の段へ送る。勝負のあとは基礎へ戻り、階段を空に戻す。
+ * - 図は、その段の見せる手の範囲（data-anim-range。court-anim.ts）を、ドリルのページより速く（_stages.ts の PLAYBACK_RATE）plays 回再生し、終わったら次の段へ送る。最後の段のあとは1段目へ戻り、階段を空に戻す。
  * - 自動で送るのを止める「一時停止」のボタンを置く（WCAG 2.2.2）。止めると図の動きも止まる。
  * - 図を押しても手は送らない（図の手の操作は、ドリルのページで使う）。
  * - 「視差効果を減らす」設定では、図を動かさず（court-anim.ts が終わりの手の止まった図を出す）、自動でも送らない。段を押して移る。
@@ -21,6 +21,7 @@
 import Court from '../Court.astro';
 import { courtPlaceholder } from '../../lib/frame-pack';
 import ball from '../../assets/logo.svg';
+import { npStageLabelHtml } from '../../config/nerima-pickle';
 import type { Stage, StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 
 interface Props {
@@ -83,8 +84,8 @@ const tail = (name: string) => {
 						<span class="stair-num" aria-hidden="true">
 							{String(i + 1).padStart(2, '0')}
 						</span>
-						{/* 「試合の一部」は狭い幅では段に収まらないので、「の」の後ろで折り返せるようにする（keep-all でほかの所では折り返さない） */}
-						<span class="stair-label" set:html={s.label.replace('の', 'の<wbr>')} />
+						{/* 「実戦形式」「対戦形式」は狭い幅では段に収まらないので、「実戦／形式」で折り返せるようにする（keep-all でほかの所では折り返さない） */}
+						<span class="stair-label" set:html={npStageLabelHtml(s.label)} />
 					</button>
 				))}
 				<img class="climber" src={ball.src} alt="" width="28" height="28" aria-hidden="true" />

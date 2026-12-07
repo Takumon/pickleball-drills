@@ -2,13 +2,13 @@
  * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）で、4つの段を順に見せる動く図。
  * 紹介ページと、2段目からの図の断片（[n].astro）の両方で使うので、ここに置く（名前が _ で始まるファイルは、ページにならない）。
  *
- * 見せるのは、練習の記録にある1回の練習会（SESSION_KEY）の4つの段から、1本ずつ選んだドリル（回と段の名前は書き手と決めた 2026-12-07。
+ * 見せるのは、練習の記録にある1回の練習会（SESSION_KEY）の4つの段から、1本ずつ選んだドリル（回は書き手と決めた 2026-12-07。段の名前は src/config/nerima-pickle.ts。
  * どのドリルを選ぶかは私が決めた。書き手の確認待ち）。選び方: 段が上がるごとに、練習役の立つ所・打つ前の流れ・人数が試合に近づくことが、図だけで分かるもの。
  * - 基礎: drp001（トランから、球出しの球をストレートに落とす。2人・2手）
  * - 応用: drp003（ベースラインの後ろから、深い球出しをクロスに落とす。立つ所が下がり、コースがクロスになる）
- * - 試合の一部: drp003 の serve（サーブ → リターン → 3rdドロップ。球出しではなく、試合と同じ3球の流れ）
- * - 勝負: gam013（3段目と同じ3球のあと、1対2で上がる途中を攻められ、リセットしてキッチンに着くまで）
- * 3段目と4段目は同じ3球で始まるので、「試合の一部」が「勝負」の頭の部分だと、続けて見て分かる。
+ * - 実戦形式: drp003 の serve（サーブ → リターン → 3rdドロップ。球出しではなく、試合と同じ3球の流れ）
+ * - 対戦形式: gam013（3段目と同じ3球のあと、1対2で上がる途中を攻められ、リセットしてキッチンに着くまで）
+ * 3段目と4段目は同じ3球で始まるので、「実戦形式」が「対戦形式」の頭の部分だと、続けて見て分かる。
  *
  * 見せる手の範囲（from・to）はトップページの帯（src/config/hero.ts）と同じ決まりで、図の手の番号（1から数える）で書く。
  * 段・ドリル・派生形が練習の記録のその回の段に入っていないとき、範囲の書き方がおかしいときは、ビルドを止める。
@@ -18,6 +18,7 @@ import { blocks, drillName, type CatalogDrill } from '../../../lib/menu';
 import { resolveVariants } from '../../../lib/drill-variants';
 import { PRACTICE_HISTORY, sessionIds, sessionMenu } from '../../../data/practice-history';
 import type { Diagram } from '../../../content.config';
+import { NP_STAGE_LABELS } from '../../../config/nerima-pickle';
 
 /** 見せる練習会の回の id（練習の記録の回の id。短い URL /m/<id>/ にも使う） */
 export const SESSION_KEY = '2026-12-12';
@@ -26,21 +27,27 @@ export const SESSION_KEY = '2026-12-12';
  * このページの図だけの再生の速さ（何倍速か）。書き手の指摘（2026-12-07）: 1手1手が遅く、じっと見ていられない。パッと見て分かるように。
  * ドリルのページの図は今までどおり（PM が決めた）。図のデータの playbackRate（court-anim.ts が図の時計をこの倍率で進める。
  * 手と手の間・範囲の終わりの止まりも同じ倍率で短くなる）に掛けて渡すので、描画の共通のファイルは変えない。
- * 2.2倍は速すぎて追えなかった（書き手の指摘 2026-12-08）ので 1.6倍にした。1段の見せる時間は 基礎 約4.0秒（2回）・応用 約4.8秒（2回）・試合の一部 約4.1秒・勝負 約6.6秒（図のデータの球と人の時間から数えた目安）
+ * 2.2倍は速すぎて追えなかった（書き手の指摘 2026-12-08）ので 1.6倍にした。1段の見せる時間は 基礎 約4.0秒（2回）・応用 約4.8秒（2回）・実戦形式 約4.1秒・対戦形式 約6.6秒（図のデータの球と人の時間から数えた目安）
  */
 const PLAYBACK_RATE = 1.6;
 
-/** 段の名前（書き手と決めた言葉。順もこのまま） */
+/**
+ * 4つの段。label は段の名前（src/config/nerima-pickle.ts。書き手が決めた 2026-12-08）。
+ * heading は、練習の記録のその回の段の見出し（の頭）で、ドリルがその段にあるかを照らし合わせるのに使う。
+ * 記録の見出しは「試合の一部」「勝負」のまま（そろえるかは書き手と決める）なので、段の名前とは別に持つ。
+ */
 const STAGES = [
-	{ label: '基礎', heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2, plays: 2 },
-	{ label: '応用', heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2, plays: 2 },
-	{ label: '試合の一部', heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3, plays: 1 },
+	{ label: NP_STAGE_LABELS[0], heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2, plays: 2 },
+	{ label: NP_STAGE_LABELS[1], heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2, plays: 2 },
+	{ label: NP_STAGE_LABELS[2], heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3, plays: 1 },
 	// 上がる途中の足元への球をリセットして、キッチンに着くまで（5手目）
-	{ label: '勝負', heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5, plays: 1 },
-] as const;
+	{ label: NP_STAGE_LABELS[3], heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5, plays: 1 },
+];
+if (STAGES.length !== NP_STAGE_LABELS.length || STAGES.some((s) => !s.label))
+	throw new Error('練馬ピックルの紹介ページ: 段の名前（src/config/nerima-pickle.ts）と段（_stages.ts の STAGES）の数が合わない');
 
 export interface Stage {
-	/** 段の名前（基礎・応用・試合の一部・勝負） */
+	/** 段の名前（基礎・応用・実戦形式・対戦形式） */
 	label: string;
 	/** ドリルの名前（練習の記録・練習メニューと同じ決まり drillName） */
 	name: string;

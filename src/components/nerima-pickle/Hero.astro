@@ -1,14 +1,22 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。紋章とサークルの名前 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
- * 見出しと数字の言葉は書き手と決めた（2026-12-07）。言い方を変えない。
- * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠し（nerima-pickle.astro）、ここで紋章と並べて見せる。読み上げは h1 だけにする。
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像 → 「ピックルボールサークル」と大きなサークルの名前 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
+ * 最初の画面で、まず「ピックルボールのサークル『練馬ピックル』の紹介」だと分かるようにする（書き手の指摘 2026-12-08: 名前と紋章が小さく、
+ * 見出しが先に目に入ると、サイトの機能の紹介に見える）。名前を見出しより大きくし、その下に見出し（練習の組み立て）を置く。
+ * 見出しの言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。数字の言葉は書き手と決めた（2026-12-07）。言い方を変えない。
+ * 名前に添える「ピックルボールサークル」は、トップページの紹介文（src/config/circle.ts）で書き手と決めた言い方。
+ *
+ * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）。周りの白い余白だけを切り落とした
+ * （色・文字・ぼかしなどの加工はしない）。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。丸い紋章（circle-logo.jpg）は、
+ * 横長の画像に同じ絵が入っているのでこの帯では使わず、トップページと共有の画像で使う。
+ * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠し（nerima-pickle.astro）、ここで大きく見せる。読み上げは h1 と「ピックルボールサークル」にする。
  */
 import { Image } from 'astro:assets';
 import Stages from './Stages.astro';
 import { circle } from '../../config/circle';
+import { NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
-import circleLogo from '../../assets/circle-logo.jpg';
+import circleBanner from '../../assets/circle-banner.jpg';
 import ball from '../../assets/logo.svg';
 
 interface Props {
@@ -19,12 +27,17 @@ const { stages } = Astro.props;
 
 <section class="band">
 	<div class="intro">
-		<p class="brand" aria-hidden="true">
-			<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={44} height={44} densities={[1, 2, 3]} quality={90} class="logo" />
-			<span>{circle.name}</span>
-		</p>
+		<div class="brand">
+			{/* 名前は下に文字で大きく出し、h1 でも読むので、画像は飾りとして扱う */}
+			<Image src={circleBanner} alt="" widths={[360, 540, 720]} sizes="min(22rem, calc(100vw - 2rem))" quality={80} class="banner" loading="eager" />
+			<p class="name">
+				<span class="kicker">ピックルボールサークル</span>
+				<span class="name-text" aria-hidden="true">{circle.name}</span>
+			</p>
+		</div>
+		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
 		<p class="headline">
-			<span class="line">1回1テーマ。</span><span class="line">基礎から勝負まで、</span><span class="line"><em>4段</em>で上がる。</span>
+			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
 		</p>
 		{/* 数字は見出しの下に小さく並べる（言い方を変えない） */}
 		<ul class="facts">
@@ -65,35 +78,59 @@ const { stages } = Astro.props;
 		color: var(--brand-paper);
 		box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.5);
 	}
+	/* 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする */
 	.intro {
 		display: grid;
 		gap: 1.25rem;
 		align-content: start;
 		min-width: 0;
+		container-type: inline-size;
 	}
 	.brand {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		font-weight: 800;
-		font-size: var(--sl-text-base);
-		letter-spacing: 0.04em;
+		display: grid;
+		gap: 0.85rem;
 	}
-	.logo {
-		width: 2.75rem;
-		height: 2.75rem;
-		border-radius: 50%;
-		flex: none;
-		box-shadow: 0 0 0 2px rgba(244, 241, 230, 0.6);
+	/* サークルの横長の画像。緑の枠の角丸（画像の幅の約2.6%・高さの約4.7%）に合わせて丸め、角の白い所を隠す */
+	.banner {
+		display: block;
+		width: 100%;
+		max-width: 22rem;
+		height: auto;
+		border-radius: 2.8% / 5%;
+		box-shadow:
+			0 0 0 1px rgba(244, 241, 230, 0.22),
+			0 10px 24px -12px rgba(0, 0, 0, 0.6);
 	}
-	/* 見出しは3行に分ける（句点・読点の後ろ）。狭い幅では、行の中も文節の切れ目で折り返す */
-	.headline {
-		font-size: clamp(1.95rem, 9.4vw, 2.7rem);
+	.name {
+		display: grid;
+		gap: 0.15rem;
+	}
+	.kicker {
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		color: var(--brand-lime);
+	}
+	/* サークルの名前は、帯の中でいちばん大きな文字にする（見出しより大きく） */
+	.name-text {
+		font-size: 2.6rem;
+		font-size: clamp(2.3rem, 100cqi / 7.2, 3.4rem);
 		font-weight: 900;
-		line-height: 1.16;
+		line-height: 1.1;
+		letter-spacing: 0.02em;
+	}
+	/*
+	 * 見出しは3行に分ける（句点・読点の後ろ）。文字の大きさは、いちばん長い2行目（11字）が1行に収まるよう帯の幅に合わせる
+	 * （400px で約2rem、320px で約1.55rem）。それでも収まらないときだけ、行の中の切れ目（<wbr>。「基礎から／対戦形式まで、」）で折り返す
+	 */
+	.headline {
+		font-size: 1.55rem;
+		font-size: clamp(1.25rem, 100cqi / 11.6, 2.3rem);
+		font-weight: 900;
+		line-height: 1.2;
 		letter-spacing: -0.01em;
-		word-break: auto-phrase;
-		text-wrap: balance;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
 	}
 	/* 行ごとに、少しぼかした所から下から浮かび上がる（モーションのタイポグラフィ） */
 	.headline .line {
@@ -106,7 +143,8 @@ const { stages } = Astro.props;
 	.headline .line:nth-child(3) {
 		animation-delay: 0.24s;
 	}
-	.headline em {
+	/* em は set:html で入れるので、スコープの印が付かない（:global で当てる） */
+	.headline :global(em) {
 		font-style: normal;
 		color: var(--brand-lime);
 	}
@@ -199,9 +237,6 @@ const { stages } = Astro.props;
 			align-items: center;
 			gap: 2.5rem;
 			padding: 2.5rem 2.5rem 2.5rem 3rem;
-		}
-		.headline {
-			font-size: clamp(2.3rem, 3.7vw, 2.9rem);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

@@ -44,7 +44,7 @@ export const npHeadlineLineHtml = (line: readonly string[]) =>
  */
 export const NP_FACTS = {
 	court: { pre: '1面', num: '5', post: '人以下' },
-	balls: { pre: '', num: '120', post: '球' },
+	balls: { pre: '練習球', num: '120', post: '球' }, // 「練習球」は、何の数か分かるように足した（書き手が選んだ 2026-12-08。レビューの指摘: 120球が何の数か分からない）
 	time: { pre: '4時間のうち', num: '3時間20分', post: 'がドリル練習' },
 } as const;
 /** 4時間（240分）のうちドリル練習の時間（200分）の割合。「4時間のうち3時間20分がドリル練習」を塗った帯で見せる */

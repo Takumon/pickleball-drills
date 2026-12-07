@@ -130,6 +130,11 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 				font-variant-numeric: tabular-nums;
 				color: var(--paper);
 			}
+			/* 「練習球」は数字の上の行に置く（1行だと札からはみ出す 2026-12-08） */
+			.pre-block {
+				display: block;
+				margin-bottom: 6px;
+			}
 			.time {
 				justify-content: flex-end;
 				gap: 10px;
@@ -178,7 +183,7 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 				</div>
 				<div class="fact">
 					<span class="icon" set:html={ball} />
-					<span class="line">{NP_FACTS.balls.pre}<b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+					<span class="line"><span class="pre-block">{NP_FACTS.balls.pre}</span><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
 				</div>
 				<div class="fact time">
 					<span class="line">{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>

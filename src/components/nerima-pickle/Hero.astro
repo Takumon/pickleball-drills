@@ -1,19 +1,21 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像 → 「ピックルボールサークル」と大きなサークルの名前 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
- * 最初の画面で、まず「ピックルボールのサークル『練馬ピックル』の紹介」だと分かるようにする（書き手の指摘 2026-12-08: 名前と紋章が小さく、
- * 見出しが先に目に入ると、サイトの機能の紹介に見える）。名前を見出しより大きくし、その下に見出し（練習の組み立て）を置く。
- * 見出しの言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。数字の言葉は書き手と決めた（2026-12-07）。言い方を変えない。
- * 名前に添える「ピックルボールサークル」は、トップページの紹介文（src/config/circle.ts）で書き手と決めた言い方。
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り）と「ピックルボールサークル」 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
+ * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）→ 次の行動（下の固定のボタン）」と
+ * 一目で読めるようにする（書き手の指摘 2026-12-08: 名前の文字と画像が同じことを言っていて、最初の画面の意図が見えない。名前は画像だけで示す）。
+ * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・添え書き・見出し・数字3つが、下の固定のボタンより上に収まる。
+ * iPhone SE（375×667。見える高さ約560px）では、数字の途中まで。そのため、帯はヘッダーのすぐ下から始め、余白を詰める。
+ * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
+ * 「ピックルボールサークル」は、トップページの紹介文（src/config/circle.ts）で書き手と決めた言い方。
  *
- * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）。周りの白い余白だけを切り落とした
- * （色・文字・ぼかしなどの加工はしない）。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。丸い紋章（circle-logo.jpg）は、
- * 横長の画像に同じ絵が入っているのでこの帯では使わず、トップページと共有の画像で使う。
- * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠し（nerima-pickle.astro）、ここで大きく見せる。読み上げは h1 と「ピックルボールサークル」にする。
+ * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）をもとに、次の手直しをしたもの（書き手が任せた 2026-12-08）:
+ * 周りの白い余白を切り落とし、崩れていた地の青海波を描き直し、英字の名前を「練馬ピックル」（白い太字に深い緑の縁取り）に描き替えた。
+ * 絵（パドル・ボール・月桂樹・桜・大根・緑の枠）と色は元のまま。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。
+ * 画像は帯の中の幅いっぱいに広げ、左右の余白をそろえる（書き手の指摘 2026-12-08: 右の余白が左より広かった）。
+ * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 と「ピックルボールサークル」にする。
  */
 import { Image } from 'astro:assets';
 import Stages from './Stages.astro';
-import { circle } from '../../config/circle';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 import circleBanner from '../../assets/circle-banner.jpg';
@@ -28,12 +30,9 @@ const { stages } = Astro.props;
 <section class="band">
 	<div class="intro">
 		<div class="brand">
-			{/* 名前は下に文字で大きく出し、h1 でも読むので、画像は飾りとして扱う */}
-			<Image src={circleBanner} alt="" widths={[360, 540, 720]} sizes="min(22rem, calc(100vw - 2rem))" quality={80} class="banner" loading="eager" />
-			<p class="name">
-				<span class="kicker">ピックルボールサークル</span>
-				<span class="name-text" aria-hidden="true">{circle.name}</span>
-			</p>
+			{/* 名前は h1 で読むので、画像は飾りとして扱う */}
+			<Image src={circleBanner} alt="" widths={[360, 540, 720, 873]} sizes="min(28rem, calc(100vw - 2rem))" quality={80} class="banner" loading="eager" fetchpriority="high" />
+			<p class="kicker">ピックルボールサークル</p>
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
 		<p class="headline">
@@ -70,7 +69,7 @@ const { stages } = Astro.props;
 	.band {
 		display: grid;
 		gap: 1.75rem;
-		padding: 1.75rem 1rem 1.75rem;
+		padding: 1rem 1rem 1.75rem;
 		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
@@ -81,46 +80,39 @@ const { stages } = Astro.props;
 	/* 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする */
 	.intro {
 		display: grid;
-		gap: 1.25rem;
+		gap: 1rem;
 		align-content: start;
 		min-width: 0;
 		container-type: inline-size;
 	}
 	.brand {
 		display: grid;
-		gap: 0.85rem;
+		gap: 0.5rem;
 	}
-	/* サークルの横長の画像。緑の枠の角丸（画像の幅の約2.6%・高さの約4.7%）に合わせて丸め、角の白い所を隠す */
+	/*
+	 * サークルの横長の画像。帯の中の幅いっぱいに広げる（左右の余白が帯の余白とそろう）。広い幅では大きくなりすぎないよう 28rem まで。
+	 * 緑の枠の角丸（画像の幅の約2.6%・高さの約4.7%）に合わせて丸め、角の白い所を隠す
+	 */
 	.banner {
 		display: block;
 		width: 100%;
-		max-width: 22rem;
+		max-width: 28rem;
 		height: auto;
 		border-radius: 2.8% / 5%;
 		box-shadow:
 			0 0 0 1px rgba(244, 241, 230, 0.22),
 			0 10px 24px -12px rgba(0, 0, 0, 0.6);
 	}
-	.name {
-		display: grid;
-		gap: 0.15rem;
-	}
+	/* 画像のすぐ下の添え書き。名前の文字を外した代わりに、少し大きく太くする */
 	.kicker {
-		font-size: var(--sl-text-sm);
-		font-weight: 700;
-		letter-spacing: 0.08em;
+		font-size: var(--sl-text-base);
+		font-weight: 800;
+		line-height: 1.25;
+		letter-spacing: 0.1em;
 		color: var(--brand-lime);
 	}
-	/* サークルの名前は、帯の中でいちばん大きな文字にする（見出しより大きく） */
-	.name-text {
-		font-size: 2.6rem;
-		font-size: clamp(2.3rem, 100cqi / 7.2, 3.4rem);
-		font-weight: 900;
-		line-height: 1.1;
-		letter-spacing: 0.02em;
-	}
 	/*
-	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、サークルの名前より小さく、太さも一段落とす。
+	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、太さを一段落とす。
 	 * 文字の大きさは、いちばん長い2行目（13字）が1行に収まるよう帯の幅に合わせる（帯の中の幅 ÷ 13.6。400px で約27px、320px で約21px）。
 	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「毎回テーマを／1つ決めて、」「基礎練習から／試合形式まで、」）で折り返す
 	 */

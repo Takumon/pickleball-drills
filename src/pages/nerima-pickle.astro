@@ -133,11 +133,10 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	}
 	/*
 	 * スマホでは、帯（の画像）をヘッダーのすぐ下から始める。本文の入れ物の上の余白（src/styles/custom.css の .content-panel の padding-block 0.75rem）が、
-	 * ヘッダーの下に暗い細い帯として見えていたので、このページだけ 0 にする（書き手の指摘 2026-12-08）。パソコンの幅は Starlight のまま
+	 * ヘッダーの下に暗い細い帯として見えていたので、このページだけ 0 にする（書き手の指摘 2026-12-08）。
+	 * 共通のヘッダーを外したあとは、どの幅でも帯を画面のいちばん上から始める（帯を画面の左右いっぱいに広げたため。Hero.astro）
 	 */
-	@media (max-width: 49.99rem) {
-		:global(main:has(.np) > .content-panel:first-child + .content-panel) {
-			padding-top: 0;
-		}
+	:global(main:has(.np) > .content-panel:first-child + .content-panel) {
+		padding-top: 0;
 	}
 </style>

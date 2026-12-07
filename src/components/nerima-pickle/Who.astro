@@ -2,7 +2,8 @@
 /**
  * 練馬ピックルの紹介ページの節: こんな人と練習しています。
  * 見出し・箇条書き・本文・リンクの言葉は書き手と決めた（2026-12-07）。言い方を変えない。
- * id="join" は、画面の下の行動のボタン（Cta.astro）の仮の行き先（ボタンの動きが決まったら見直す）。
+ * 本文とリンクの言葉は、画面の下の行動のボタン（Cta.astro）の2つの道に合わせて書き手と決めた（2026-12-07）。
+ * id="join" は、画面の下の小さいボタン「知り合いがいない方」の行き先。
  */
 import { circle } from '../../config/circle';
 ---
@@ -16,10 +17,11 @@ import { circle } from '../../config/circle';
 	</ul>
 	<div class="join">
 		<p>参加は、メンバーからの紹介で受け付けています。</p>
+		<p>メンバーに知り合いがいれば、その人に「行ってみたい」と伝えてください。</p>
+		<p>知り合いがいない方は、上の条件を読んだうえで、テニスベアのチャットから運営にご相談ください。</p>
 		<p>何度かビジターとして来てもらったあと、こちらから入会のお声がけをしています。</p>
-		<p>行きたい回は、紹介してくれた人に聞いてください。</p>
 	</div>
-	<a class="more" href={circle.url} target="_blank" rel="noopener">くわしい条件 → テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
+	<a class="more" href={circle.url} target="_blank" rel="noopener">くわしい条件と相談 → テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
 </section>
 
 <style>

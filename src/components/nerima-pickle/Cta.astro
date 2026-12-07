@@ -3,33 +3,139 @@
  * 練馬ピックルの紹介ページの、画面の下にいつも見えている行動のボタン（書き手の注文 2026-12-07: 上だけ見て、
  * 行動のボタンが見えずに離れてしまうことがないように）。最初の画面から見えるよう、画面の下に固定する。
  *
- * - 言葉（label）と行き先（href）は、ページ（nerima-pickle.astro の CTA）から渡す。どちらも書き手に確かめている途中の仮のもの。
- *   押したときの動きを変えるときは、ここではなく、ページの CTA を書き換える（外のページへ行くときは external を true にする）。
- * - 本文の最後とページの足もとを隠さないよう、ボタンの高さの分だけページの下に余白を取る（--np-cta-space。body の下の余白）。
+ * 道は2つ（書き手と決めた 2026-12-07。書き手がスマホで触って直す前提の試作）:
+ * - 大きいボタン（share）: メンバーに知り合いがいる人が、紹介してくれた人に「行ってみたい」を送る。
+ *   押したら、スマホの共有の画面（navigator.share）に、送る文とこのページの正式な URL を渡す。途中でやめた（AbortError）ときは何も出さない。
+ *   共有の画面がないとき（PC と、http で開いた画面）と、共有に失敗したときは、ボタンの上に小さな選び方（LINE で送る・文をコピー）を出す。
+ * - 小さいボタン（other）: 知り合いがいない人を、条件と相談の仕方が書いてある節へ移す。
+ * 言葉と行き先は、ページ（nerima-pickle.astro の CTA）から渡す。ここには書かない。
+ *
+ * - 本文の最後とページの足もとを隠さないよう、帯の高さの分だけページの下に余白を取る（--np-cta-space。body の下の余白）。
  * - iPhone の下の端（ホームバーの所。safe-area）に重ならないよう、その分だけ下を空ける。
- * - 帯は半透明の暗い面にし、後ろの文字がうっすら透ける（ぼかす）。ボタンはライム（押してほしいもの。docs/principles.md の色の決まり）。
+ * - 2つのボタンは 320px の幅でも1行に並べる。大きいほうは1行のまま（文字を縮める）、小さいほうは2行に折り返してよい。
+ * - 大きいボタンはライム（押してほしいもの。docs/principles.md の色の決まり）、小さいほうは縁だけ。
  * - 「視差効果を減らす」設定では、下から出てくる動きを付けない。
  */
-interface Props {
-	label: string;
-	href: string;
-	/** 外のページへ行くか（別のタブで開き、↗ を付ける） */
-	external?: boolean;
+export interface CtaWords {
+	share: {
+		/** ボタンの言葉 */
+		label: string;
+		/** ボタンの上の小さな説明 */
+		note: string;
+		/** 送る文 */
+		text: string;
+		/** 送る URL（このページの正式な URL） */
+		url: string;
+		/** 共有の画面がないときの選び方の言葉 */
+		line: string;
+		copy: string;
+		copied: string;
+	};
+	other: { label: string; href: string };
 }
-const { label, href, external = false } = Astro.props;
+interface Props {
+	words: CtaWords;
+}
+const { words } = Astro.props;
+const { share, other } = words;
+const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text}\n${share.url}`)}`;
 ---
 
-<div class="np-cta">
-	<a class="np-cta-btn" href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined}>
-		<span>{label}</span>
-		<span class="np-cta-arrow" aria-hidden="true">{external ? '↗' : '→'}</span>
-	</a>
+<div class="np-cta" data-np-cta data-text={share.text} data-url={share.url}>
+	<div class="np-cta-in">
+		{/* 共有の画面がないときに出す、小さな選び方 */}
+		<div class="np-cta-alt" data-np-cta-alt hidden>
+			<a class="np-cta-alt-btn" href={lineUrl} target="_blank" rel="noopener">{share.line}</a>
+			<button type="button" class="np-cta-alt-btn" data-np-cta-copy>{share.copy}</button>
+			<span class="np-cta-done" data-np-cta-done role="status" aria-live="polite" data-copied={share.copied}></span>
+		</div>
+		<p class="np-cta-note">{share.note}</p>
+		<div class="np-cta-row">
+			<button type="button" class="np-cta-main" data-np-cta-share aria-expanded="false">
+				{share.label}
+			</button>
+			<a class="np-cta-sub" href={other.href}>{other.label}</a>
+		</div>
+	</div>
 </div>
 
+<script>
+	document.querySelectorAll<HTMLElement>('[data-np-cta]').forEach((root) => {
+		const text = root.dataset.text ?? '';
+		const url = root.dataset.url ?? '';
+		const main = root.querySelector<HTMLButtonElement>('[data-np-cta-share]')!;
+		const alt = root.querySelector<HTMLElement>('[data-np-cta-alt]')!;
+		const copyBtn = root.querySelector<HTMLButtonElement>('[data-np-cta-copy]')!;
+		const done = root.querySelector<HTMLElement>('[data-np-cta-done]')!;
+
+		const showAlt = (on: boolean) => {
+			alt.hidden = !on;
+			main.setAttribute('aria-expanded', on ? 'true' : 'false');
+			if (!on) done.textContent = '';
+		};
+
+		main.addEventListener('click', async () => {
+			// 共有の画面があれば、それを開く（https のスマホ）。途中でやめたときは何も出さない
+			if (typeof navigator.share === 'function') {
+				try {
+					await navigator.share({ text, url });
+					return;
+				} catch (e) {
+					if (e instanceof DOMException && e.name === 'AbortError') return;
+				}
+			}
+			// 共有の画面がない・失敗したときは、選び方を出す（もう一度押すと閉じる）
+			showAlt(!!alt.hidden);
+		});
+
+		/** 文と URL をコピーする。http の画面では clipboard が使えないので、選んでコピーする古いやり方に切り替える */
+		const copy = async (s: string) => {
+			try {
+				await navigator.clipboard.writeText(s);
+				return true;
+			} catch {
+				const ta = document.createElement('textarea');
+				ta.value = s;
+				ta.setAttribute('readonly', '');
+				ta.style.position = 'fixed';
+				ta.style.opacity = '0';
+				document.body.append(ta);
+				ta.select();
+				let ok = false;
+				try {
+					ok = document.execCommand('copy');
+				} catch {
+					ok = false;
+				}
+				ta.remove();
+				return ok;
+			}
+		};
+		let doneTimer = 0;
+		copyBtn.addEventListener('click', async () => {
+			if (!(await copy(`${text}\n${url}`))) return;
+			done.textContent = done.dataset.copied ?? '';
+			clearTimeout(doneTimer);
+			doneTimer = window.setTimeout(() => (done.textContent = ''), 2000);
+		});
+
+		// 選び方の外を押すか、Esc で閉じる
+		document.addEventListener('click', (e) => {
+			if (!alt.hidden && !root.contains(e.target as Node)) showAlt(false);
+		});
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && !alt.hidden) {
+				showAlt(false);
+				main.focus();
+			}
+		});
+	});
+</script>
+
 <style>
-	/* ボタンの帯の高さ（ボタン 3rem と上下の余白）。ページの下の余白にも使う */
+	/* 帯の高さ（説明の行・ボタン 3rem・上下の余白）。ページの下の余白にも使う */
 	:global(html:has(.np-cta)) {
-		--np-cta-space: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+		--np-cta-space: calc(6rem + env(safe-area-inset-bottom, 0px));
 	}
 	:global(html:has(.np-cta) body) {
 		padding-bottom: var(--np-cta-space);
@@ -40,13 +146,12 @@ const { label, href, external = false } = Astro.props;
 		bottom: 0;
 		/* Starlight のヘッダー（--sl-z-index-navbar）とメニューより下、本文より上 */
 		z-index: 9;
-		display: flex;
-		justify-content: center;
-		padding: 0.6rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-		background: linear-gradient(180deg, rgba(10, 26, 17, 0.55), rgba(10, 26, 17, 0.9));
+		padding: 0.5rem 0.75rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+		background: linear-gradient(180deg, rgba(10, 26, 17, 0.6), rgba(10, 26, 17, 0.92));
 		-webkit-backdrop-filter: blur(10px);
 		backdrop-filter: blur(10px);
 		border-top: 1px solid rgba(244, 241, 230, 0.1);
+		color: #f4f1e6;
 		animation: np-cta-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) 0.4s both;
 	}
 	@keyframes np-cta-in {
@@ -54,49 +159,138 @@ const { label, href, external = false } = Astro.props;
 			transform: translateY(100%);
 		}
 	}
-	.np-cta-btn {
+	.np-cta-in {
+		position: relative;
+		max-width: 30rem;
+		margin-inline: auto;
+	}
+	.np-cta-note {
+		margin: 0 0 0.35rem;
+		padding-left: 0.4rem;
+		font-size: 0.72rem;
+		font-weight: 700;
+		line-height: 1.3;
+		color: #e2f0a2;
+	}
+	.np-cta-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: stretch;
+		gap: 0.45rem;
+	}
+	/* 大きいボタン: 1行のまま。狭い幅では文字を少し縮める */
+	.np-cta-main {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5rem;
-		width: 100%;
-		max-width: 24rem;
 		min-height: 3rem;
-		padding: 0 1.25rem;
+		margin: 0;
+		padding: 0 0.6rem;
+		border: none;
 		border-radius: 999px;
 		background: linear-gradient(180deg, #d6ea6a, #c6df4a);
 		color: #10241a;
-		font-size: var(--sl-text-base);
+		font: inherit;
+		font-size: clamp(0.8rem, 3.8vw, 1rem);
 		font-weight: 900;
-		letter-spacing: 0.02em;
-		text-decoration: none;
+		letter-spacing: 0.01em;
+		white-space: nowrap;
+		cursor: pointer;
 		box-shadow:
 			0 0 0 1px rgba(198, 223, 74, 0.4),
 			0 6px 20px -6px rgba(198, 223, 74, 0.55);
 		transition: transform 0.15s ease;
 	}
-	.np-cta-btn:hover {
+	.np-cta-main:hover {
 		transform: translateY(-1px);
 	}
-	.np-cta-btn:active {
+	.np-cta-main:active {
 		transform: translateY(1px);
 	}
-	.np-cta-btn:focus-visible {
+	/* 小さいボタン: 縁だけ。狭い幅では2行に折り返す */
+	.np-cta-sub {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		max-width: 8.5rem;
+		min-height: 3rem;
+		padding: 0.2rem 0.75rem;
+		border: 1px solid rgba(244, 241, 230, 0.35);
+		border-radius: 999px;
+		color: #f4f1e6;
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1.25;
+		text-align: center;
+		text-decoration: none;
+		word-break: auto-phrase;
+	}
+	/* 360px より狭い幅では、小さいボタンを細くして2行に折り返し、大きいボタンの1行の幅を空ける */
+	@media (max-width: 22.5rem) {
+		.np-cta-sub {
+			max-width: 5.6rem;
+			padding-inline: 0.55rem;
+		}
+	}
+	.np-cta-sub:hover {
+		border-color: #c6df4a;
+	}
+	.np-cta-main:focus-visible,
+	.np-cta-sub:focus-visible,
+	.np-cta-alt-btn:focus-visible {
 		outline: 2px solid #f4f1e6;
 		outline-offset: 3px;
 	}
-	.np-cta-arrow {
-		transition: transform 0.15s ease;
+	/* 共有の画面がないときの選び方。ボタンの帯のすぐ上に浮かべる */
+	.np-cta-alt {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 0.75rem);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.6rem;
+		border-radius: 1rem;
+		background: #1b4a2f;
+		border: 1px solid rgba(244, 241, 230, 0.16);
+		box-shadow: 0 12px 28px -10px rgba(2, 18, 10, 0.7);
 	}
-	.np-cta-btn:hover .np-cta-arrow {
-		transform: translateX(3px);
+	.np-cta-alt[hidden] {
+		display: none;
+	}
+	.np-cta-alt-btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		margin: 0;
+		padding: 0 1rem;
+		border: 1px solid rgba(244, 241, 230, 0.3);
+		border-radius: 999px;
+		background: rgba(244, 241, 230, 0.08);
+		color: #f4f1e6;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.np-cta-alt-btn:hover {
+		border-color: #c6df4a;
+	}
+	.np-cta-done {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		color: #e2f0a2;
+	}
+	.np-cta-done:empty {
+		display: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.np-cta {
 			animation: none;
 		}
-		.np-cta-btn,
-		.np-cta-arrow {
+		.np-cta-main {
 			transition: none;
 		}
 	}

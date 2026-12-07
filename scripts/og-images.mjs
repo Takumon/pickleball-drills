@@ -71,6 +71,20 @@ const usedCategories = [...new Set(drills.map((d) => d.category))].sort().join('
 const SITE_DRILL = join(DRILLS, 'dnk', 'dnk003.md');
 const siteDiagram = JSON.stringify(parse(readFileSync(SITE_DRILL, 'utf8').split('---')[1]).drill.diagram);
 drills.push({ id: 'site', hash: sha([rendererHash, readFileSync('src/pages/og/site.astro', 'utf8'), siteDiagram, usedCategories].join('\n')), path: '/og/site/' });
+// 練馬ピックルの紹介ページ（/nerima-pickle/）の画像。コートの図は描かないので、材料はそのページと、配色・サークルの名前・紋章・ボールの絵
+drills.push({
+	id: 'nerima-pickle',
+	hash: sha(
+		[
+			readFileSync('src/pages/og/nerima-pickle.astro', 'utf8'),
+			readFileSync('src/config/og.ts', 'utf8'),
+			readFileSync('src/config/circle.ts', 'utf8'),
+			readFileSync('public/favicon.svg', 'utf8'),
+			createHash('sha256').update(readFileSync('src/assets/circle-logo.jpg')).digest('hex'),
+		].join('\n'),
+	),
+	path: '/og/nerima-pickle/',
+});
 
 const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : {};
 const stale = drills.filter((d) => args.has('--all') || manifest[d.id] !== d.hash || !existsSync(join(OUT, `${d.id}.png`)));

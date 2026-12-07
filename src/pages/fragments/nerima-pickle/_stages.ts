@@ -1,0 +1,114 @@
+/**
+ * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）で、4つの段を順に見せる動く図。
+ * 紹介ページと、2段目からの図の断片（[n].astro）の両方で使うので、ここに置く（名前が _ で始まるファイルは、ページにならない）。
+ *
+ * 見せるのは、練習の記録にある1回の練習会（SESSION_KEY）の4つの段から、1本ずつ選んだドリル（回と段の名前は書き手と決めた 2026-12-07。
+ * どのドリルを選ぶかは私が決めた。書き手の確認待ち）。選び方: 段が上がるごとに、練習役の立つ所・打つ前の流れ・人数が試合に近づくことが、図だけで分かるもの。
+ * - 基礎: drp001（トランから、球出しの球をストレートに落とす。2人・2手）
+ * - 応用: drp003（ベースラインの後ろから、深い球出しをクロスに落とす。立つ所が下がり、コースがクロスになる）
+ * - 試合の一部: drp003 の serve（サーブ → リターン → 3rdドロップ。球出しではなく、試合と同じ3球の流れ）
+ * - 勝負: gam013（3段目と同じ3球のあと、1対2で上がる途中を攻められ、リセットしてキッチンに着くまで）
+ * 3段目と4段目は同じ3球で始まるので、「試合の一部」が「勝負」の頭の部分だと、続けて見て分かる。
+ *
+ * 見せる手の範囲（from・to）はトップページの帯（src/config/hero.ts）と同じ決まりで、図の手の番号（1から数える）で書く。
+ * 段・ドリル・派生形が練習の記録のその回の段に入っていないとき、範囲の書き方がおかしいときは、ビルドを止める。
+ */
+import { getCollection } from 'astro:content';
+import { blocks, drillName, type CatalogDrill } from '../../../lib/menu';
+import { resolveVariants } from '../../../lib/drill-variants';
+import { PRACTICE_HISTORY, sessionIds, sessionMenu } from '../../../data/practice-history';
+import type { Diagram } from '../../../content.config';
+
+/** 見せる練習会の回の id（練習の記録の回の id。短い URL /m/<id>/ にも使う） */
+export const SESSION_KEY = '2026-12-12';
+
+/** 段の名前（書き手と決めた言葉。順もこのまま） */
+const STAGES = [
+	{ label: '基礎', heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2 },
+	{ label: '応用', heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2 },
+	{ label: '試合の一部', heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3 },
+	// 上がる途中の足元への球をリセットして、キッチンに着くまで（5手目）
+	{ label: '勝負', heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5 },
+] as const;
+
+export interface Stage {
+	/** 段の名前（基礎・応用・試合の一部・勝負） */
+	label: string;
+	/** ドリルの名前（練習の記録・練習メニューと同じ決まり drillName） */
+	name: string;
+	/** ドリルのページ（派生形を決めたときは ?variant= 付き） */
+	url: string;
+	diagram: Diagram;
+	from: number;
+	to: number;
+}
+
+export interface StagesData {
+	theme: string;
+	/** その回の練習メニュー（短い URL） */
+	menuUrl: string;
+	stages: Stage[];
+}
+
+export async function nerimaStages(): Promise<StagesData> {
+	const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+	const where = '練馬ピックルの紹介ページ（src/pages/fragments/nerima-pickle/_stages.ts）';
+	const i = sessionIds(PRACTICE_HISTORY).indexOf(SESSION_KEY);
+	if (i < 0) throw new Error(`${where}: 練習の記録に回 ${SESSION_KEY} がない`);
+	const menu = sessionMenu(PRACTICE_HISTORY[i]);
+	if (!menu.theme) throw new Error(`${where}: 回 ${SESSION_KEY} にテーマがない`);
+	const menuBlocks = blocks(menu);
+
+	const docs = await getCollection('docs', (e) => !!e.data.drill);
+	const byId = new Map<string, CatalogDrill>(
+		docs.map((e) => {
+			const d = e.data.drill!;
+			return [
+				d.id,
+				{
+					id: d.id,
+					title: e.data.title,
+					category: d.category,
+					categoryLabel: d.category,
+					order: 0,
+					url: `${base}/${e.id}/`,
+					fragment: '',
+					variants: d.variants.map((v) => ({ key: v.key, name: v.name, default: v.default })),
+				},
+			];
+		}),
+	);
+
+	const stages = STAGES.map(({ label, heading, item, from, to }) => {
+		const [id, variant] = item.split('.');
+		// その回の、見出しが heading で始まる段（同じ段が「勝負（1対1）」「勝負（1対2・4人）」のように分かれていてもよい）に、このドリルと派生形があるか
+		const inBlock = menuBlocks.some(
+			(b) =>
+				b.heading?.startsWith(heading) &&
+				b.items.some((it) => it.kind === 'drill' && it.id === id && (it.variant ?? undefined) === (variant ?? undefined)),
+		);
+		if (!inBlock) throw new Error(`${where}: 回 ${SESSION_KEY} の「${heading}」に ${item} がない`);
+		const e = docs.find((x) => x.data.drill!.id === id);
+		const d = e?.data.drill;
+		if (!e || !d) throw new Error(`${where}: ${id} のドリルがない`);
+		let diagram = d.diagram;
+		let query = '';
+		if (variant) {
+			const v = resolveVariants(d).find((x) => x.key === variant);
+			if (!v) throw new Error(`${where}: ${id} に派生形 ${variant} がない`);
+			diagram = v.diagram;
+			if (!v.isDefault) query = `?variant=${variant}`;
+		}
+		if (!diagram) throw new Error(`${where}: ${item} の図がない`);
+		// 手の範囲の決まりは、トップページの帯（pages/fragments/hero/_slides.ts）と同じ
+		const steps = [...new Set(diagram.shots.flatMap((s) => (s.n === undefined ? [] : [s.n])))].sort((a, b) => a - b);
+		if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to > steps.length)
+			throw new Error(`${where}: ${item} の手の範囲（from: ${from}, to: ${to}）は、1 ≦ from ≦ to ≦ 手の数（${steps.length}）の整数で書く`);
+		const startsMid = (hand: number) => diagram.shots.some((s) => s.n === steps[hand - 1] && s.startAt !== undefined);
+		if (startsMid(to + 1)) throw new Error(`${where}: ${item} の終わりの手 ${to} は、次の手（startAt）へ球を渡す手なので、終わりにできない`);
+		if (startsMid(from)) throw new Error(`${where}: ${item} の始まりの手 ${from} は、前の手の球の途中から始まる手（startAt）なので、始まりにできない`);
+		const name = drillName({ kind: 'drill', id, variant, min: 0, sets: 0 }, byId);
+		return { label, name, url: `${base}/${e.id}/${query}`, diagram, from, to };
+	});
+	return { theme: menu.theme, menuUrl: `${base}/m/${SESSION_KEY}/`, stages };
+}

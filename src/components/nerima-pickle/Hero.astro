@@ -120,15 +120,16 @@ const { stages } = Astro.props;
 		letter-spacing: 0.02em;
 	}
 	/*
-	 * 見出しは3行に分ける（句点・読点の後ろ）。文字の大きさは、いちばん長い2行目（11字）が1行に収まるよう帯の幅に合わせる
-	 * （400px で約2rem、320px で約1.55rem）。それでも収まらないときだけ、行の中の切れ目（<wbr>。「基礎から／対戦形式まで、」）で折り返す
+	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、サークルの名前より小さく、太さも一段落とす。
+	 * 文字の大きさは、いちばん長い2行目（13字）が1行に収まるよう帯の幅に合わせる（帯の中の幅 ÷ 13.6。400px で約27px、320px で約21px）。
+	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「毎回テーマを／1つ決めて、」「基礎練習から／試合形式まで、」）で折り返す
 	 */
 	.headline {
-		font-size: 1.55rem;
-		font-size: clamp(1.25rem, 100cqi / 11.6, 2.3rem);
-		font-weight: 900;
-		line-height: 1.2;
-		letter-spacing: -0.01em;
+		font-size: 1.3rem;
+		font-size: clamp(1.1rem, 100cqi / 13.6, 2rem);
+		font-weight: 800;
+		line-height: 1.35;
+		letter-spacing: 0;
 		word-break: keep-all;
 		overflow-wrap: anywhere;
 	}

@@ -4,12 +4,17 @@
  */
 
 /**
- * 見出し（書き手が決めた 2026-12-08）。外の配列が行、中の配列が行の中で折り返してよい所の切れ目。
- * 行の中は、この切れ目のほかでは折り返さない（2行目は狭い幅でも「基礎から／対戦形式まで、」でだけ切れる）。
+ * 見出し（書き手が候補から選んだ 2026-12-08）。外の配列が行、中の配列が行の中で折り返してよい所の切れ目。
+ * 行の中は、この切れ目のほかでは折り返さない（狭い幅でも「毎回テーマを／1つ決めて、」「基礎練習から／試合形式まで、」でだけ切れる）。
+ * 「試合形式」は、段の名前（実戦形式・対戦形式）をまとめたふだんの言い方。
  */
-export const NP_HEADLINE_LINES: readonly (readonly string[])[] = [['1回1テーマ。'], ['基礎から', '対戦形式まで、'], ['4段で上がる。']];
-/** 見出しの中で、ライムにする言葉 */
-export const NP_HEADLINE_EM = '4段';
+export const NP_HEADLINE_LINES: readonly (readonly string[])[] = [
+	['毎回テーマを', '1つ決めて、'],
+	['基礎練習から', '試合形式まで、'],
+	['順に練習します。'],
+];
+/** 見出しの中で、ライムにする言葉（空なら何も包まない。今の見出しでは置かない） */
+export const NP_HEADLINE_EM: string = '';
 /** 見出しの1つの文（ページの説明・共有のプレビューの説明） */
 export const NP_HEADLINE = NP_HEADLINE_LINES.map((l) => l.join('')).join('');
 
@@ -23,4 +28,5 @@ export const wbrHtml = (parts: readonly string[]) => parts.join('<wbr>');
 export const npStageLabelHtml = (label: string) => wbrHtml(STAGE_PARTS.find((p) => p.join('') === label) ?? [label]);
 
 /** 見出しの1行を、切れ目に <wbr> を入れ、ライムにする言葉（NP_HEADLINE_EM）を <em> で包んだ HTML にする */
-export const npHeadlineLineHtml = (line: readonly string[]) => wbrHtml(line.map((p) => p.replace(NP_HEADLINE_EM, `<em>${NP_HEADLINE_EM}</em>`)));
+export const npHeadlineLineHtml = (line: readonly string[]) =>
+	wbrHtml(NP_HEADLINE_EM ? line.map((p) => p.replace(NP_HEADLINE_EM, `<em>${NP_HEADLINE_EM}</em>`)) : line);

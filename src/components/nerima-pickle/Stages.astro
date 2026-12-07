@@ -845,6 +845,10 @@ const tail = (name: string) => {
 		.intro {
 			grid-column: 1;
 			grid-row: 1 / span 3;
+			/* 左の列は短いので、図の横でスクロールしても止まって見えるようにし、下が大きく空いて見えないようにする（レビューの指摘 2026-12-08） */
+			align-self: start;
+			position: sticky;
+			top: calc(var(--sl-nav-height, 4rem) + var(--np-space-5));
 		}
 		.stairs,
 		.card,

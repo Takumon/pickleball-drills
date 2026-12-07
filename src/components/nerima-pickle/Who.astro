@@ -12,8 +12,8 @@
 	<h2><span class="h2-text">こんなメンバーと<wbr />練習しています</span></h2>
 	<ul class="traits">
 		<li>ベアレベル4以上</li>
-		<li>自分で考えて、練習して、上達できる</li>
-		<li>ピックルボールの原理原則を、自分の言葉で説明できる</li>
+		<li>自分で考えて、<wbr />練習して、<wbr />上達できる</li>
+		<li>ピックルボールの原理原則を、<wbr />自分の言葉で説明できる</li>
 	</ul>
 </section>
 
@@ -90,6 +90,9 @@
 		font-size: var(--sl-text-lg);
 		font-weight: 800;
 		line-height: 1.45;
+		/* 語の途中（「上達でき／る」など）で折り返さず、読点の後ろ（<wbr>）で折り返す（レビューの指摘 2026-12-08） */
+		word-break: keep-all;
+		overflow-wrap: anywhere;
 	}
 	/* 頭の印: ライムの丸にチェック */
 	.traits li::before {

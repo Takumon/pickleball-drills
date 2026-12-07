@@ -22,6 +22,14 @@ import type { Diagram } from '../../../content.config';
 /** 見せる練習会の回の id（練習の記録の回の id。短い URL /m/<id>/ にも使う） */
 export const SESSION_KEY = '2026-12-12';
 
+/**
+ * このページの図だけの再生の速さ（何倍速か）。書き手の指摘（2026-12-07）: 1手1手が遅く、じっと見ていられない。パッと見て分かるように。
+ * ドリルのページの図は今までどおり（PM が決めた）。図のデータの playbackRate（court-anim.ts が図の時計をこの倍率で進める。
+ * 手と手の間・範囲の終わりの止まりも同じ倍率で短くなる）に掛けて渡すので、描画の共通のファイルは変えない。
+ * 2.2倍で、1段の見せる時間は 基礎 約2.9秒（2回）・応用 約3.5秒（2回）・試合の一部 約3.0秒・勝負 約4.8秒（図のデータの球と人の時間から数えた目安）
+ */
+const PLAYBACK_RATE = 2.2;
+
 /** 段の名前（書き手と決めた言葉。順もこのまま） */
 const STAGES = [
 	{ label: '基礎', heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2, plays: 2 },
@@ -110,7 +118,9 @@ export async function nerimaStages(): Promise<StagesData> {
 		if (startsMid(to + 1)) throw new Error(`${where}: ${item} の終わりの手 ${to} は、次の手（startAt）へ球を渡す手なので、終わりにできない`);
 		if (startsMid(from)) throw new Error(`${where}: ${item} の始まりの手 ${from} は、前の手の球の途中から始まる手（startAt）なので、始まりにできない`);
 		const name = drillName({ kind: 'drill', id, variant, min: 0, sets: 0 }, byId);
-		return { label, name, url: `${base}/${e.id}/${query}`, diagram, from, to, plays };
+		// 再生の速さは court-anim.ts の上限（3倍）を超えないようにする
+		const fast = { ...diagram, playbackRate: Math.min(3, PLAYBACK_RATE * (diagram.playbackRate ?? 1)) };
+		return { label, name, url: `${base}/${e.id}/${query}`, diagram: fast, from, to, plays };
 	});
 	return { theme: menu.theme, menuUrl: `${base}/m/${SESSION_KEY}/`, stages };
 }

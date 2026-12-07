@@ -9,7 +9,7 @@
  *   （ゲーミフィケーションのうち、進み具合を見せる所だけを採る。点数やバッジは付けない）。
  *   ボール（サイトのアイコンと同じ絵）が、今の段の上へ跳んで移る。段を押すと、その段へ移る。
  * - 下のカードに、今の段の名前とドリル名（ドリルのページへのリンク）と、そのドリルの動く図を出す。
- * - 図は、その段の見せる手の範囲（data-anim-range。court-anim.ts）を plays 回再生し、終わったら次の段へ送る。勝負のあとは基礎へ戻り、階段を空に戻す。
+ * - 図は、その段の見せる手の範囲（data-anim-range。court-anim.ts）を、ドリルのページより速く（_stages.ts の PLAYBACK_RATE）plays 回再生し、終わったら次の段へ送る。勝負のあとは基礎へ戻り、階段を空に戻す。
  * - 自動で送るのを止める「一時停止」のボタンを置く（WCAG 2.2.2）。止めると図の動きも止まる。
  * - 図を押しても手は送らない（図の手の操作は、ドリルのページで使う）。
  * - 「視差効果を減らす」設定では、図を動かさず（court-anim.ts が終わりの手の止まった図を出す）、自動でも送らない。段を押して移る。
@@ -533,7 +533,7 @@ const tail = (name: string) => {
 		background: var(--ink)
 			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.4l3 3 6-6.4' fill='none' stroke='%23c6df4a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 			center / 80% no-repeat;
-		animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+		animation: pop 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both;
 	}
 	@keyframes pop {
 		from {
@@ -554,10 +554,11 @@ const tail = (name: string) => {
 		pointer-events: none;
 		animation: climber-in 0.5s ease-out 0.75s both;
 	}
+	/* 図を速く再生する（_stages.ts の PLAYBACK_RATE）のに合わせて、跳ぶ動きも短くする */
 	.moved .climber {
 		transition:
-			left 0.5s ease-in-out,
-			bottom 0.5s cubic-bezier(0.3, 1.7, 0.55, 1);
+			left 0.3s ease-in-out,
+			bottom 0.3s cubic-bezier(0.3, 1.7, 0.55, 1);
 	}
 	@keyframes climber-in {
 		from {
@@ -653,7 +654,7 @@ const tail = (name: string) => {
 		border-radius: 0.25rem;
 	}
 	.moved .now-link.is-on {
-		animation: now-in 0.35s ease-out;
+		animation: now-in 0.25s ease-out;
 	}
 	@keyframes now-in {
 		from {
@@ -722,17 +723,17 @@ const tail = (name: string) => {
 		visibility: hidden;
 		transform: translateX(12px);
 		transition:
-			opacity 0.45s ease,
-			transform 0.45s ease,
-			visibility 0s linear 0.45s;
+			opacity 0.25s ease,
+			transform 0.25s ease,
+			visibility 0s linear 0.25s;
 	}
 	.slide.is-active {
 		opacity: 1;
 		visibility: visible;
 		transform: none;
 		transition:
-			opacity 0.45s ease,
-			transform 0.45s ease,
+			opacity 0.25s ease,
+			transform 0.25s ease,
 			visibility 0s;
 	}
 	/* 図を押しても手は送らない（図の手の操作は、ドリルのページで使う） */

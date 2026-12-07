@@ -38,7 +38,7 @@ export const npHeadlineLineHtml = (line: readonly string[]) =>
 export const NP_FACTS = {
 	court: { pre: '1面', num: '5', post: '人以下' },
 	balls: { pre: '', num: '120', post: '球' },
-	time: { pre: '4時間なら', num: '3時間20分', post: 'が基礎練習' },
+	time: { pre: '4時間のうち', num: '3時間20分', post: 'が基礎練習' },
 } as const;
-/** 4時間（240分）のうち基礎練習の時間（200分）の割合。「4時間なら3時間20分が基礎練習」を塗った帯で見せる */
+/** 4時間（240分）のうち基礎練習の時間（200分）の割合。「4時間のうち3時間20分が基礎練習」を塗った帯で見せる */
 export const NP_BASIC_SHARE = 200 / 240;

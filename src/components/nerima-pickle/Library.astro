@@ -6,8 +6,8 @@
  * 動く図と一緒に見られることを伝える（書き手の指示 2026-12-08: 練習メニューがいっぱいあって、このサイトで見られることをアピールしたい）。
  * 見る人（メンバーから URL を受け取った経験者）にとっての得は、来る前にどんな練習をするかを見ておけること。サークルにとっては、しっかり練習している裏付けになる。
  *
- * 数はビルドのときに数える（ドリルの本数・カテゴリの数・練習の記録の回数）。手で書かない。
- * 練習の記録の回数は、ビルドした日までに開いた回だけを数える（予定の回は入れない）。
+ * 数はビルドのときに数える（ドリルの本数・カテゴリの数）。手で書かない。
+ * 練習の記録の回数は書かない（書き手の指摘 2026-12-08: 直近の1〜2か月で大きく変わる数なので載せたくない）。練習の記録へのリンクだけ置く。
  * 見本の図は、カテゴリごとに1本（各カテゴリの並びの先頭）を、横にスワイプできる列で並べる。カテゴリの数だけ並ぶので、練習の幅も伝わる。
  *   図は共有の画像（public/og/<id>.png）の右のコートのタイル（1200×630 のうち x 736〜1136・y 36〜594。DrillRow.astro と同じ）だけを切り出して見せる。
  *   画像の左（題名）まで見せると、小さくて読めない字が下の題名と重なった（2026-12-08）。
@@ -16,7 +16,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import { categories } from '../../config/categories';
-import { PRACTICE_HISTORY } from '../../data/practice-history';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const manifest: Record<string, string> = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8')) : {};
@@ -25,8 +24,6 @@ const drills = docs
 	.map((e) => ({ d: e.data.drill!, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/` }))
 	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
 const usedCategories = categories.filter((c) => drills.some((x) => x.d.category === c.code));
-const today = new Date().toISOString().slice(0, 10);
-const pastSessions = PRACTICE_HISTORY.filter((s) => s.date <= today).length;
 
 /** 見本: カテゴリごとに1本（並びの先頭） */
 const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.code))
@@ -45,7 +42,6 @@ const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.
 	<ul class="stats">
 		<li><b>{drills.length}</b>本のドリル</li>
 		<li><b>{usedCategories.length}</b>のカテゴリ</li>
-		<li><b>{pastSessions}</b>回分の練習の記録</li>
 	</ul>
 	<ul class="samples">
 		{
@@ -177,13 +173,27 @@ const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.
 		color: inherit;
 		text-decoration: none;
 	}
-	/* 共有の画像のうち、右のコートのタイル（400×558）だけを見せる */
+	/*
+	 * 共有の画像のうち、右のコートのタイル（400×558）だけを見せる。
+	 * コートの大きさはドリルごとに違う（半面・全面など）ので、タイルの枠を線で見せ、同じ大きさの札が並んで見えるようにする
+	 * （書き手の指摘 2026-12-08: ダークではタイルの地がカードの地と同じ色で、コートの縁だけが見えて上下がガタガタに見えた）
+	 */
 	.tile {
 		display: block;
 		aspect-ratio: 400 / 558;
 		overflow: hidden;
-		border-radius: 0.6rem;
+		border-radius: 0.75rem;
 		margin-bottom: var(--np-space-1);
+		background: #1c4a2f;
+		position: relative;
+	}
+	.tile::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px rgba(244, 241, 230, 0.22);
+		pointer-events: none;
 	}
 	.tile img {
 		display: block;

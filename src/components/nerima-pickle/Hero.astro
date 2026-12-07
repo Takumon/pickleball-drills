@@ -9,11 +9,12 @@
  * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
  *
  * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）をもとに、次の手直しをしたもの（書き手が任せた 2026-12-08）:
- * 周りの白い余白を切り落とし、崩れていた地の青海波を描き直し、英字の名前を「練馬ピックル」（白い太字に深い緑の縁取り）に描き替えた。
- * 絵（パドル・ボール・月桂樹・桜・大根・緑の枠）と色は元のまま。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。
- * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-08）。焼き込まれた深い緑の枠と角丸は、
- * 端まで出すと額縁に見えるので、枠の内側（水色の模様の部分）だけを CSS で切り出して見せる（画像は共有の画像と同じ1枚のまま。枠の位置は下の BANNER_INNER）。
- * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る。内側の角丸が端に出ないよう、枠の内側からさらに約10px 内を切り出す。パソコンの幅では、左の列に角丸のカードとして置く。
+ * 崩れていた地の青海波を描き直し、深い緑の枠と外の白い所も同じ青海波で埋めて枠をなくし（端まで出すと額縁に見えるため）、
+ * 英字の名前を「練馬ピックル」（白い文字に深い緑の縁取り 3.5px）に描き替え、文字の上と月桂樹の下の余白がそろう範囲（800×439）に切った。
+ * 絵（パドル・ボール・月桂樹・桜・大根）と色は元のまま。
+ * 画像の文字は Noto Sans JP Bold（SIL OFL 1.1）で描いた（書き手が見本から選んだ 2026-12-08。前のヒラギノ角ゴ Heavy は太くて読みにくかった）。書体ファイルはリポジトリに入れない。
+ * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-08）。
+ * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る。パソコンの幅では、左の列に角丸のカードとして置く。
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
@@ -27,21 +28,13 @@ interface Props {
 	stages: StagesData;
 }
 const { stages } = Astro.props;
-/**
- * circle-banner.jpg（873×482）の、深い緑の枠の内側（水色の模様の部分）の位置と大きさ（px）。枠の内側の端（x 24〜847・y 24〜457）から、
- * 内側の角丸が見えないよう、さらに約10px 内へ入れた（4px では下の角に角丸が少し見えた）。画像を作り直したら測り直す。
- */
-const BANNER_INNER = { x: 36, y: 34, w: 800, h: 414 };
 ---
 
 <section class="band">
 	<div class="intro">
-		{/* 名前は h1 で読むので、画像は飾りとして扱う。枠の内側だけを見せる（--in-*） */}
-		<div
-			class="brand"
-			style={`--img-w: ${circleBanner.width}; --in-x: ${BANNER_INNER.x}; --in-y: ${BANNER_INNER.y}; --in-w: ${BANNER_INNER.w}; --in-h: ${BANNER_INNER.h}`}
-		>
-			<Image src={circleBanner} alt="" widths={[360, 540, 720, 873]} sizes="(min-width: 50rem) 30rem, 108vw" quality={80} class="banner" loading="eager" fetchpriority="high" />
+		{/* 名前は h1 で読むので、画像は飾りとして扱う */}
+		<div class="brand">
+			<Image src={circleBanner} alt="" widths={[390, 600, 800]} sizes="(min-width: 50rem) 28rem, 100vw" quality={80} class="banner" loading="eager" fetchpriority="high" />
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
 		<p class="headline">
@@ -99,17 +92,12 @@ const BANNER_INNER = { x: 36, y: 34, w: 800, h: 414 };
 	 * 枠の分だけ左上へずらす（margin の % は入れ物の幅に対する割合）
 	 */
 	.brand {
-		position: relative;
 		overflow: hidden;
-		aspect-ratio: var(--in-w) / var(--in-h);
 	}
 	.banner {
 		display: block;
-		width: calc(var(--img-w) / var(--in-w) * 100%);
-		max-width: none;
+		width: 100%;
 		height: auto;
-		margin-left: calc(var(--in-x) / var(--in-w) * -100%);
-		margin-top: calc(var(--in-y) / var(--in-w) * -100%);
 	}
 	/* 画像の下は、グラデーションを敷かず、帯の緑とくっきり区切る（書き手の指摘 2026-12-08: グラデーションは汚く見える） */
 	/*

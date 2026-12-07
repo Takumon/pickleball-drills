@@ -128,12 +128,12 @@ const tiles = categories
 					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={64} height={64} densities={[1, 2, 3]} quality={90} class="avatar" />
 					<p class="circle-name">{circle.name}</p>
 				</div>
-				{/* 練習会のメニュー（/history/）へは、紹介文の後ろの文字のリンクで行けるようにし、ボタンはテニスベアの1つだけにする。
-				    同じ形のボタンが2つ並ぶと、どちらを押せばよいかがぼんやりするため。参加につながるテニスベアを主役にする（書き手と決めた 2026-12-03） */}
+				{/* 練習会のメニュー（/history/）へは、紹介文の後ろの文字のリンクで行けるようにし、ボタンは1つだけにする。
+				    同じ形のボタンが2つ並ぶと、どちらを押せばよいかがぼんやりするため。ボタンの行き先は練馬ピックルの紹介ページ（/nerima-pickle/）。テニスベアへは紹介ページの参加の節から行く（書き手の指示 2026-12-08。前はテニスベアのサークルのページへ直接つないでいた） */}
 				<p>{circle.intro}</p>
 				<p class="circle-more"><a href={`${base}/history/`}>これまでの練習会のメニュー<span aria-hidden="true"> →</span></a></p>
 				<div class="circle-links">
-					<a class="circle-link" href={circle.url} target="_blank" rel="noopener">テニスベアの{circle.name}のページ ↗</a>
+					<a class="circle-link" href={`${base}/nerima-pickle/`}>{circle.name}の紹介ページを見る<span aria-hidden="true"> →</span></a>
 				</div>
 			</div>
 		</section>

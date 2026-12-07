@@ -1,18 +1,20 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り）と「ピックルボールサークル」 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
  * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）→ 次の行動（下の固定のボタン）」と
  * 一目で読めるようにする（書き手の指摘 2026-12-08: 名前の文字と画像が同じことを言っていて、最初の画面の意図が見えない。名前は画像だけで示す）。
- * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・添え書き・見出し・数字3つが、下の固定のボタンより上に収まる。
- * iPhone SE（375×667。見える高さ約560px）では、数字の途中まで。そのため、帯はヘッダーのすぐ下から始め、余白を詰める。
+ * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字3つが、下の固定のボタンより上に収まる。
+ * iPhone SE（375×667。見える高さ約560px）でも、なるべく数字まで。そのため、帯はヘッダーのすぐ下から始め（隙間をなくす。nerima-pickle.astro）、余白を詰める。
+ * 「ピックルボールサークル」の添え書きは外した（書き手の指摘 2026-12-08: 画像のパドルとボールで分かる）。共有の画像には残す。
  * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
- * 「ピックルボールサークル」は、トップページの紹介文（src/config/circle.ts）で書き手と決めた言い方。
  *
  * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）をもとに、次の手直しをしたもの（書き手が任せた 2026-12-08）:
  * 周りの白い余白を切り落とし、崩れていた地の青海波を描き直し、英字の名前を「練馬ピックル」（白い太字に深い緑の縁取り）に描き替えた。
  * 絵（パドル・ボール・月桂樹・桜・大根・緑の枠）と色は元のまま。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。
- * 画像は帯の中の幅いっぱいに広げ、左右の余白をそろえる（書き手の指摘 2026-12-08: 右の余白が左より広かった）。
- * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 と「ピックルボールサークル」にする。
+ * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-08）。焼き込まれた深い緑の枠と角丸は、
+ * 端まで出すと額縁に見えるので、枠の内側（水色の模様の部分）だけを CSS で切り出して見せる（画像は共有の画像と同じ1枚のまま。枠の位置は下の BANNER_INNER）。
+ * 画像の下は、帯の深い緑へ細いグラデーションでつなぐ。パソコンの幅では、左の列に角丸のカードとして置く。
+ * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
 import Stages from './Stages.astro';
@@ -25,14 +27,21 @@ interface Props {
 	stages: StagesData;
 }
 const { stages } = Astro.props;
+/**
+ * circle-banner.jpg（873×482）の、深い緑の枠の内側（水色の模様の部分）の位置と大きさ（px）。枠の内側の端（x 24〜847・y 24〜457）から、
+ * 内側の角丸が見えないよう、さらに 4px 内へ入れた。画像を作り直したら測り直す。
+ */
+const BANNER_INNER = { x: 28, y: 28, w: 816, h: 426 };
 ---
 
 <section class="band">
 	<div class="intro">
-		<div class="brand">
-			{/* 名前は h1 で読むので、画像は飾りとして扱う */}
-			<Image src={circleBanner} alt="" widths={[360, 540, 720, 873]} sizes="min(28rem, calc(100vw - 2rem))" quality={80} class="banner" loading="eager" fetchpriority="high" />
-			<p class="kicker">ピックルボールサークル</p>
+		{/* 名前は h1 で読むので、画像は飾りとして扱う。枠の内側だけを見せる（--in-*） */}
+		<div
+			class="brand"
+			style={`--img-w: ${circleBanner.width}; --in-x: ${BANNER_INNER.x}; --in-y: ${BANNER_INNER.y}; --in-w: ${BANNER_INNER.w}; --in-h: ${BANNER_INNER.h}`}
+		>
+			<Image src={circleBanner} alt="" widths={[360, 540, 720, 873]} sizes="(min-width: 50rem) 30rem, 108vw" quality={80} class="banner" loading="eager" fetchpriority="high" />
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
 		<p class="headline">
@@ -85,31 +94,31 @@ const { stages } = Astro.props;
 		min-width: 0;
 		container-type: inline-size;
 	}
-	.brand {
-		display: grid;
-		gap: 0.5rem;
-	}
 	/*
-	 * サークルの横長の画像。帯の中の幅いっぱいに広げる（左右の余白が帯の余白とそろう）。広い幅では大きくなりすぎないよう 28rem まで。
-	 * 緑の枠の角丸（画像の幅の約2.6%・高さの約4.7%）に合わせて丸め、角の白い所を隠す
+	 * 画像の入れ物。枠の内側の縦横の比にして、はみ出した枠を隠す。画像は入れ物の幅の「画像の幅 ÷ 内側の幅」倍に広げ、
+	 * 枠の分だけ左上へずらす（margin の % は入れ物の幅に対する割合）
 	 */
+	.brand {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: var(--in-w) / var(--in-h);
+	}
 	.banner {
 		display: block;
-		width: 100%;
-		max-width: 28rem;
+		width: calc(var(--img-w) / var(--in-w) * 100%);
+		max-width: none;
 		height: auto;
-		border-radius: 2.8% / 5%;
-		box-shadow:
-			0 0 0 1px rgba(244, 241, 230, 0.22),
-			0 10px 24px -12px rgba(0, 0, 0, 0.6);
+		margin-left: calc(var(--in-x) / var(--in-w) * -100%);
+		margin-top: calc(var(--in-y) / var(--in-w) * -100%);
 	}
-	/* 画像のすぐ下の添え書き。名前の文字を外した代わりに、少し大きく太くする */
-	.kicker {
-		font-size: var(--sl-text-base);
-		font-weight: 800;
-		line-height: 1.25;
-		letter-spacing: 0.1em;
-		color: var(--brand-lime);
+	/* 画像の下を、帯の深い緑へ細いグラデーションでつなぐ */
+	.brand::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: 9%;
+		background: linear-gradient(to bottom, rgba(27, 74, 47, 0), var(--brand-tile));
+		pointer-events: none;
 	}
 	/*
 	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、太さを一段落とす。
@@ -219,8 +228,13 @@ const { stages } = Astro.props;
 	@media (max-width: 49.99rem) {
 		.band {
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			padding-top: 0;
 			border-radius: 0;
 			box-shadow: none;
+		}
+		/* 画像は帯の左右の余白（1rem）を打ち消して、画面の端から端まで出す */
+		.brand {
+			margin-inline: -1rem;
 		}
 	}
 	/* パソコンの幅では、左に名前・見出し・数字、右に階段と動く図 */
@@ -230,6 +244,14 @@ const { stages } = Astro.props;
 			align-items: center;
 			gap: 2.5rem;
 			padding: 2.5rem 2.5rem 2.5rem 3rem;
+		}
+		/* パソコンの幅では、左の列に角丸のカードとして置く（大きくなりすぎないよう 28rem まで）。下のグラデーションは要らない */
+		.brand {
+			max-width: 28rem;
+			border-radius: 0.9rem;
+		}
+		.brand::after {
+			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

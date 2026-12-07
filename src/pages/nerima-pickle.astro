@@ -88,18 +88,7 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 		max-width: 64rem;
 		margin-inline: auto;
 	}
-	/*
-	 * スマホでは、帯をヘッダーのすぐ下から始める（本文の上の余白 0.75rem を打ち消す。最初の画面に見出しと数字まで入れるため。Hero.astro）。
-	 * パソコンの幅では、上に少しだけ空ける
-	 */
-	.np > :first-child {
-		margin-top: -0.75rem;
-	}
-	@media (min-width: 50rem) {
-		.np > :first-child {
-			margin-top: 0.5rem;
-		}
-	}
+
 	/* ボタンで節へ移ったとき、節の頭が画面の端に張り付かないように */
 	.np > :global(section) {
 		scroll-margin-top: 1rem;
@@ -115,5 +104,14 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	}
 	:global(main:has(.np) > .content-panel:first-child + .content-panel) {
 		border-top: none;
+	}
+	/*
+	 * スマホでは、帯（の画像）をヘッダーのすぐ下から始める。本文の入れ物の上の余白（src/styles/custom.css の .content-panel の padding-block 0.75rem）が、
+	 * ヘッダーの下に暗い細い帯として見えていたので、このページだけ 0 にする（書き手の指摘 2026-12-08）。パソコンの幅は Starlight のまま
+	 */
+	@media (max-width: 49.99rem) {
+		:global(main:has(.np) > .content-panel:first-child + .content-panel) {
+			padding-top: 0;
+		}
 	}
 </style>

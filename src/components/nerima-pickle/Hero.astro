@@ -32,7 +32,7 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	<div class="intro">
 		{/* 名前は h1 で読むので、画像は飾りとして扱う */}
 		<div class="brand">
-			<Image src={circleBanner} alt="" widths={[390, 600, 800]} sizes="(min-width: 50rem) 28rem, 100vw" quality={80} class="banner" loading="eager" fetchpriority="high" />
+			<Image src={circleBanner} alt="" widths={[390, 600, 800]} sizes="(min-width: 50rem) 32rem, 100vw" quality={90} class="banner" loading="eager" fetchpriority="high" />
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
 		<p class="headline">
@@ -254,7 +254,8 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 			gap: var(--np-space-5);
 		}
 		.brand {
-			width: min(100%, 48rem, 50svh * 800 / 439);
+			/* 画像の元は 800px の幅しかなく、線もがたついているので、大きく引き伸ばすと粗さが目立つ（書き手の指摘 2026-12-08: 1200px くらいの幅で粗い）。32rem で止める */
+			width: min(100%, 32rem, 50svh * 800 / 439);
 			border-radius: 1rem;
 			box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
 		}

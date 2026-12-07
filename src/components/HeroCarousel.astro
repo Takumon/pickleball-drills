@@ -16,11 +16,17 @@
  *   止めている間に前後へ動かしたときは、その図の始まりの形で止めておく。
  * - 題名（カテゴリと題名）はドリルのページへのリンク。スマホの幅では図の上（図と同じカードの中）に、パソコンの幅では帯の左（見出しの下）に出す。
  *   同じリンクを2つ並べないよう、幅ごとに片方だけを出す（もう片方は display: none で、読み上げにも出ない）。
+ * - カードの一番上の行に、進み具合の線と ‹ ⏸ › のボタンを並べる（どの幅でも同じ）。題名は、スマホの幅でも、ボタンの行の次の行にカードの幅いっぱいで出す。
+ *   前はスマホの幅で題名とボタンを同じ行に並べていて、題名の欄が狭く、長い題名に合わせて欄の高さ（約92px）を取り、題名の下から図まで約50px 空いていた
+ *   （UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）。カードの中の余白は 16px 以下にする（余白の段階は src/styles/custom.css）。
+ * - ボタンは押しやすい大きさ（44px）にする（同じ指摘。前は 36px）。
  * - 「視差効果を減らす」設定では、図を動かさず（court-anim.ts が見どころの手の止まった図を出す）、自動でも送らない。前後へは押して移り、切り替えはフェードしない。
  *
  * 帯の組み方（書き手と決めた 2026-12-03）: 中身の幅はほかの区画と同じ（#top-page の 64rem）。パソコンの幅（50rem 以上）では、
  * MenuShowcase と同じく、左に見出しと今の図の題名、右に図。スマホの幅では縦に積む。角・影・縁・余白・色は MenuShowcase の帯にそろえる（index.astro の .hero）。
- * スマホの枠の絵は使わない（すぐ下の帯と同じ絵が続くため）。図のカードは図の形（横長・縦長）によらず同じ大きさ（縦横比 6:5）にし、図はその中に収めて真ん中に置く。
+ * スマホの枠の絵は使わない（すぐ下の帯と同じ絵が続くため）。図のカードは図の形（横長・縦長）によらず同じ大きさ（縦横比 4:3）にし、図はその中に収めて真ん中に置く。
+ * 縦横比は前は 6:5 だった。横長の図（コートを横から見た形。縦横比 約1.38）の上下に各18px の空きができ、カードの中の余白が 16px を超えたので、4:3 にした
+ * （横長の図の上下の空きは各4px ほど。縦長の図は1割ほど小さくなる。UI レビューの指摘 2026-12-07）。
  *
  * 重さの決まり（docs/decisions.md 2026-12-03「トップページに図を足すときは、最初に見える1枚のほかは HTML に入れず、あとから読み込む」）:
  * - ページに書き出す図は1枚目だけ。2枚目からは同じ大きさの図の枠（コートの地だけ。frame-pack.ts の courtPlaceholder）を置き、
@@ -29,6 +35,14 @@
  *   差し替えて図を準備するのは、今の図と次の図だけ（手の空いた時間が長く取れるとき。下の pump）。前後へ飛んだ先がまだなら、すぐ読み込む（need）。
  * - 見えていない図（今の図のほか）は止めておく（court-anim:pause）。帯が画面の外に出たら、図は court-anim.ts の決まりで止まる。
  * - データセーバーの端末では、前もって読み込まない（見せる図だけを、見せるときに読み込む）。練習メニュー（html.menu-mode）では何も読み込まない。
+ * - 1枚目の図も、動かし始める（図を準備する）のは、ページの読み込み（load）が終わったあと、ブラウザの手が空いたとき（requestIdleCallback。ない端末では少し待つ）にする。
+ *   それまでは、HTML に書き出した止まった図（court.css の決まりで最初の手だけ）を見せる。図には data-court-wait を付けて書き出し、
+ *   court-anim.ts（Court.astro のスクリプト）がページを開いてすぐに準備しないようにする。
+ *   なぜ（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）: 読み込み直後に図の準備がメインスレッドを長くふさぎ、
+ *   開いてすぐ押した一時停止などの操作が遅れて処理されていた（CPU 4倍遅く・遅い4G で TBT 約1,170ms）。
+ *   準備のあとも、進み具合の線を伸ばし始める・2枚目からを読み込むのは、もう一度手が空いてから（重い処理を続けて行わない）。
+ *   6枚を1周したら止める案もレビューに出たが、採らない。帯は「動く図で分かりやすそう」と感じてもらうためのものなので、動き続ける（書き手が決めた 2026-12-07）。
+ *   止めたい人は一時停止のボタンで止められる。
  */
 import Court from './Court.astro';
 import { courtPlaceholder } from '../lib/frame-pack';
@@ -57,7 +71,9 @@ if (slide) {
 	if (slide.to > tags.length) throw new Error(`トップページの帯: ${slide.id} の終わりの手 ${slide.to} が、図の手の数 ${tags.length} を超えている（src/config/hero.ts）`);
 	const vb = tags[0]?.match(/\bviewBox="([^"]+)"/)?.[1]?.split(/\s+/).map(Number);
 	if (vb && vb[3] > 0) ar = +(vb[2] / vb[3]).toFixed(4);
-	figure = index === 0 ? html : courtPlaceholder(html);
+	// 1枚目の図には data-court-wait を付け、ページを開いてすぐには準備させない（上の「重さの決まり」。スクリプトの wakeFirst が外して準備する）
+	figure = index === 0 ? html.replace(/(<[^>]*\sdata-court-anim)(?=[\s>])/, '$1 data-court-wait') : courtPlaceholder(html);
+	if (index === 0 && !figure.includes('data-court-wait')) throw new Error(`トップページの帯: ${slide.id} の図に data-court-anim が見つからない`);
 }
 ---
 
@@ -97,23 +113,13 @@ if (slide) {
 				</div>
 			</div>
 			<div class="player" data-story-player tabindex="0" role="region" aria-roledescription="スライドショー" aria-label="動く図の見本。左右の矢印キーで前後の図へ移れます">
-				<div class="bars" aria-hidden="true">
-					{slides.map((_, i) => (
-						<span class="bar">
-							<span class="fill" data-story-fill style={i === 0 ? undefined : 'transform: scaleX(0)'} />
-						</span>
-					))}
-				</div>
 				<div class="head">
-					<div class="now now-over" data-story-live aria-live="off">
-						{slides.map((s, i) => (
-							<a class:list={['now-link', { 'is-on': i === 0 }]} href={s.url} data-story-title={i}>
-								<span class="cat">{s.category}</span>
-								<span class="name">
-									{s.title}
-									<span class="arrow" aria-hidden="true">→</span>
-								</span>
-							</a>
+					{/* 進み具合の線は、どの図も空（scaleX(0)）で書き出す。前は1本目だけ満杯で書き出していて、スクリプトが動くまで満ちて見えた（UI レビューの指摘 2026-12-07） */}
+					<div class="bars" aria-hidden="true">
+						{slides.map(() => (
+							<span class="bar">
+								<span class="fill" data-story-fill style="transform: scaleX(0)" />
+							</span>
 						))}
 					</div>
 					<div class="ctrl">
@@ -122,12 +128,23 @@ if (slide) {
 						</button>
 						<button type="button" class="btn pause" data-story-pause aria-label="一時停止">
 							<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
-							<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+							<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L4.95 2.1a.8.8 0 0 0-1.2.7z" /></svg>
 						</button>
 						<button type="button" class="btn" data-story-next aria-label="次の図へ">
 							<span aria-hidden="true">›</span>
 						</button>
 					</div>
+				</div>
+				<div class="now now-over" data-story-live aria-live="off">
+					{slides.map((s, i) => (
+						<a class:list={['now-link', { 'is-on': i === 0 }]} href={s.url} data-story-title={i}>
+							<span class="cat">{s.category}</span>
+							<span class="name">
+								{s.title}
+								<span class="arrow" aria-hidden="true">→</span>
+							</span>
+						</a>
+					))}
 				</div>
 				<div class="stage" data-story-stage>
 					{slides.map((s, i) => (
@@ -162,9 +179,8 @@ if (slide) {
 		const pauseBtn = root.querySelector<HTMLButtonElement>('[data-story-pause]')!;
 		const tap = root.querySelector<HTMLElement>('[data-story-tap]')!;
 		const mark = root.querySelector<HTMLElement>('[data-story-mark]')!;
-		// 図を先に動かせる状態にしておく（Court.astro のスクリプトより先に動いても、同じ図を2回は準備しない）。
-		// ページにある図は1枚目だけ。2枚目からは図の枠で、読み込んでから準備する（下の place）
-		setupCourtAnimations(stage);
+		// ページにある図は1枚目だけ。1枚目は、読み込みが終わって手が空いてから準備する（下の wakeFirst）。
+		// 2枚目からは図の枠で、読み込んでから準備する（下の place）
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		/** 図。まだ読み込んでいない図（図の枠）は null */
 		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
@@ -217,7 +233,7 @@ if (slide) {
 			setFill(active, progressOf(active));
 			if (!paused && inView && !document.hidden) barRaf = requestAnimationFrame(tickBar);
 		};
-		/** 線を伸ばし始めたか（ページを開いたあと、最初に手が空いたときから。1枚目が動き出すのを遅らせない） */
+		/** 線を伸ばし始めたか（load の後に手が空き、1枚目を準備したときから線を伸ばす） */
 		let barOn = false;
 		const runBar = () => {
 			if (barOn && !barRaf) barRaf = requestAnimationFrame(tickBar);
@@ -469,14 +485,41 @@ if (slide) {
 			}
 		}
 		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-		// 進み具合の線を伸ばし始めるのと、2枚目からの読み込みを始めるのは、1枚目の準備のあと、最初に手が空いたとき（1枚目が動き出すのを遅らせない）
-		idleFor(0, 2000).then(() => {
-			barOn = true;
-			runBar();
-			if (saveData || menuMode) return;
-			started = true;
-			pump();
-		});
+
+		/*
+		 * 1枚目の図を準備して動かす（上のコメントの「重さの決まり」: 読み込みが終わって手が空いてから）。
+		 * 書き出した図に付けた data-court-wait を外してから準備する。準備を待つあいだに、止められた・ほかの図へ移ったときは、準備のあとで止めておく
+		 */
+		function wakeFirst() {
+			const a = anims[0];
+			if (!a) return;
+			delete a.dataset.courtWait;
+			setupCourtAnimations(slides[0]);
+			// 図の手を送る面の、フォーカスと読み上げの案内を外す（準備で付け直されても外れるよう、準備のあとにもう一度）
+			quietStage(slides[0]);
+			if (reduce) return;
+			if (active !== 0 || paused) a.dispatchEvent(new Event('court-anim:pause'));
+		}
+		/** ページの読み込み（load）が終わるまで待つ */
+		const loaded = () => new Promise<void>((resolve) => (document.readyState === 'complete' ? resolve() : addEventListener('load', () => resolve(), { once: true })));
+		// 練習メニュー（html.menu-mode）では、帯は隠れていて見えないので、1枚目の図も準備しない
+		if (!menuMode) {
+			void loaded()
+				.then(() => idleFor(0, 2000))
+				.then(() => {
+					wakeFirst();
+					// 進み具合の線は、図が動き出すのと一緒に伸ばし始める（線を描くのは軽い）
+					barOn = true;
+					runBar();
+					// 2枚目からの読み込みは、もう一度手が空いてから始める（1枚目の準備と続けて重い処理をしない）
+					return idleFor(0, 2000);
+				})
+				.then(() => {
+					if (saveData) return;
+					started = true;
+					pump();
+				});
+		}
 	}
 </script>
 
@@ -493,7 +536,7 @@ if (slide) {
 		--sl-color-gray-6: #24302a;
 		--sl-color-text-accent: #c6df4a;
 		display: grid;
-		gap: 1.25rem;
+		gap: var(--space-5);
 		min-width: 0;
 		color: #f4f1e6;
 	}
@@ -515,9 +558,13 @@ if (slide) {
 		display: grid;
 		min-width: 0;
 	}
+	/*
+	 * 題名は欄の下にそろえる（end）。欄の高さはいちばん長い題名で決まるので、短い題名の空きは題名の上に寄せ、題名と図の間をいつも狭く保つ
+	 * （UI レビューの指摘 2026-12-07: 題名の下から図まで約50px 空いていた）
+	 */
 	.now-link {
 		grid-area: 1 / 1;
-		align-self: center;
+		align-self: end;
 		display: block;
 		color: #f4f1e6;
 		text-decoration: none;
@@ -526,16 +573,22 @@ if (slide) {
 	.now-link.is-on {
 		visibility: visible;
 	}
+	/*
+	 * カテゴリの名前は文節の切れ目で折り返し、行の長さをそろえる（「スピードアップ・ファイヤーファイ／ト」のように1字だけ次の行に落ちないように。
+	 * UI レビューの指摘 2026-12-07）。word-break: auto-phrase・text-wrap: balance が効かないブラウザでは、ふつうの折り返しになるだけで崩れない
+	 */
 	.now-link .cat {
 		display: block;
 		font-size: var(--sl-text-xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		color: #c6df4a;
+		word-break: auto-phrase;
+		text-wrap: balance;
 	}
 	.now-link .name {
 		display: block;
-		margin-top: 0.1rem;
+		margin-top: var(--space-1);
 		font-weight: 700;
 		line-height: 1.4;
 		word-break: auto-phrase;
@@ -576,13 +629,14 @@ if (slide) {
 	/*
 	 * 図のカード。帯の上で浮いて見えるよう、少し暗い面に細い縁と数段の柔らかい影を付ける（MenuShowcase のスマホの見本の影に合わせる）
 	 */
+	/* カードの中の余白は 16px 以下（余白の段階の 3。カードの縁から中身まで・行どうし。UI レビューの指摘 2026-12-07） */
 	.player {
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: var(--space-3);
 		min-width: 0;
-		padding: 0.7rem 0.7rem 0.75rem;
+		padding: var(--space-3);
 		border-radius: 1rem;
 		background: rgba(4, 18, 10, 0.32);
 		border: 1px solid rgba(244, 241, 230, 0.12);
@@ -602,7 +656,9 @@ if (slide) {
 	/* 進み具合の線（枚数分）。今の図の線は、図の進みに合わせて左から満ちる（スクリプトが transform を書く） */
 	.bars {
 		display: flex;
-		gap: 4px;
+		flex: 1;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 	.bar {
 		flex: 1;
@@ -617,14 +673,11 @@ if (slide) {
 		background: #f4f1e6;
 		transform-origin: left center;
 	}
+	/* カードの一番上の行: 進み具合の線と、‹ ⏸ › のボタン */
 	.head {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		min-height: 2.25rem;
-	}
-	.now-over {
-		flex: 1;
+		gap: var(--space-3);
 	}
 	.now-over .name {
 		font-size: var(--sl-text-base);
@@ -632,14 +685,15 @@ if (slide) {
 	.ctrl {
 		display: flex;
 		flex: none;
-		gap: 0.3rem;
+		gap: var(--space-1);
 		margin-left: auto;
 	}
+	/* ボタンは押しやすい大きさ（44px）にする（UI レビューの指摘 2026-12-07。前は 36px） */
 	.btn {
 		display: grid;
 		place-items: center;
-		width: 2.25rem;
-		height: 2.25rem;
+		width: 2.75rem;
+		height: 2.75rem;
 		margin: 0;
 		padding: 0 0 0.12rem;
 		border-radius: 50%;
@@ -658,9 +712,16 @@ if (slide) {
 		outline: 2px solid #c6df4a;
 		outline-offset: 2px;
 	}
+	/*
+	 * 絵の上の余白を 0 にする（書き手の指摘 2026-12-07「三角ボタンがボタンの丸に対して中央揃えじゃない」）。
+	 * Starlight の「2つ目からの要素の上に余白を付ける」決まりが2つ目の絵（▶）に付き、▶ だけが丸の中心より下にずれていた。
+	 * ▶ の三角は外枠の中心を絵の中心より 0.7 だけ右に置く（外枠の中心と重心の中間を、丸の中心に合わせる）。
+	 * 見本の一時停止のボタン（MenuShowcase.astro）も同じ絵を使う。直すときは両方を直す
+	 */
 	.btn svg {
-		width: 0.95rem;
-		height: 0.95rem;
+		width: 1rem;
+		height: 1rem;
+		margin: 0;
 		fill: currentColor;
 	}
 	.pause {
@@ -679,13 +740,13 @@ if (slide) {
 	}
 
 	/*
-	 * 図を重ねて置く面。図の形（横長・縦長）によらず同じ大きさ（縦横比 6:5）にし、図はその中に収めて真ん中に置く。
+	 * 図を重ねて置く面。図の形（横長・縦長）によらず同じ大きさ（縦横比 4:3。上のコメントの帯の組み方）にし、図はその中に収めて真ん中に置く。
 	 * 図を切り替えても、カードの大きさが変わらない（ページの下の中身がずれない）
 	 */
 	.stage {
 		position: relative;
 		display: grid;
-		aspect-ratio: 6 / 5;
+		aspect-ratio: 4 / 3;
 		min-width: 0;
 		overflow: hidden;
 		border-radius: 0.6rem;
@@ -716,10 +777,10 @@ if (slide) {
 		width: 100%;
 		margin: 0;
 	}
-	/* 図の幅は、面の高さいっぱいにしたときの幅（面の幅 × 5/6 × 縦横比）と、面の幅の小さいほう */
+	/* 図の幅は、面の高さいっぱいにしたときの幅（面の幅 × 3/4 × 縦横比）と、面の幅の小さいほう */
 	.slide :global(.court .anim svg.court-svg) {
 		display: block;
-		width: min(100%, calc(100% * var(--ar, 1) * 5 / 6));
+		width: min(100%, calc(100% * var(--ar, 1) * 3 / 4));
 		max-height: none;
 		height: auto;
 		margin-inline: auto;
@@ -744,7 +805,7 @@ if (slide) {
 	.tap-mark {
 		position: absolute;
 		top: 50%;
-		left: 0.75rem;
+		left: var(--space-3);
 		display: grid;
 		place-items: center;
 		width: 2.5rem;
@@ -764,7 +825,7 @@ if (slide) {
 	}
 	.tap-mark.next {
 		left: auto;
-		right: 0.75rem;
+		right: var(--space-3);
 	}
 	.tap-mark.on {
 		opacity: 1;
@@ -776,42 +837,26 @@ if (slide) {
 		.story {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 			align-items: center;
-			gap: 3rem;
+			gap: var(--space-7);
 		}
 		.now-side {
 			display: grid;
-			margin-top: 1.75rem;
+			margin-top: var(--space-6);
 		}
 		.now-side .cat {
 			font-size: var(--sl-text-sm);
 		}
 		.now-side .name {
-			margin-top: 0.2rem;
+			margin-top: var(--space-1);
 			font-size: 1.5rem;
 			line-height: 1.35;
 		}
+		/* 題名は左に出すので、カードの中は進み具合の線とボタンの行と、図だけ */
 		.now-over {
 			display: none;
 		}
-		/* 題名は左に出すので、カードの上は進み具合の線とボタンを1行に並べる */
 		.player {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-areas:
-				'bars head'
-				'stage stage';
-			align-items: center;
-			gap: 0.7rem 0.9rem;
-			padding: 0.8rem 0.8rem 0.9rem;
-		}
-		.bars {
-			grid-area: bars;
-		}
-		.head {
-			grid-area: head;
-		}
-		.stage {
-			grid-area: stage;
+			padding: var(--space-4);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

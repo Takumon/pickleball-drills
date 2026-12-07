@@ -9,6 +9,15 @@
  *   帯の中はスマホでは縦（文 → スマホの見本）、パソコン（50rem 以上。帯と同じ区切り）では横（文が左、スマホの見本が右）に並べる。
  * - スマホの見本の中身は練習メニューの画面（index.astro の menu-mode）と同じ見た目を、幅 360px・高さ 780px の画面として作り、縮めて入れる。
  *   並びは「見本のメニューを開く」の行き先（SAMPLE_MENU）と同じ。見本は飾りなので、押しても反応しない（inert・pointer-events: none）。読み上げには短い説明だけを渡す（role="img" の aria-label）。
+ *   見本の中に、押せない案内（「↑ タップすると、図とやり方が開きます」）は出さない。見本は押しても何も起きないので、押せると誤って伝えるため
+ *   （UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）。
+ * - ボタンの主従（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）: 練習メニューを作る画面（/builder/）は 900px 未満では
+ *   「この画面はパソコン向けです」と出るだけなので、スマホで一番目立つボタンを押すと行き止まりになっていた。
+ *   - 900px 未満: 「見本のメニューを開く」をライムで塗った主ボタンにし、「練習メニューを作る（パソコン向け）」を縁だけの丸い2番目のボタンにする。
+ *     パソコン向けであることは、押す前に分かるようボタンの名前に入れる（ボタンの下の注意書きは出さない）。
+ *   - 900px 以上: 「練習メニューを作る」をライムで塗った主ボタン、その下に注意書き、「見本のメニューを開く」を縁だけの丸い2番目のボタンにする。
+ *   900px は、練習メニューを作る画面がビルダーを出す幅（src/pages/builder.astro）。幅ごとに片方の組だけを出す（もう片方は display: none で、読み上げにも出ない）。
+ *   ライムの決まり（ライムで塗るボタンは1画面に1つ、2番目の行動は縁だけの丸いボタン）は src/pages/index.astro。
  * - スマホの枠は CSS と inline SVG で描く。画像ファイルや、実在の機種の形・ボタン・ロゴは使わない。
  *   今どきの洗練された見た目にする（書き手の指摘 2026-12-03「スマホの枠がひと昔前な感じ」）: 細く均一な縁、画面と縁で丸みをそろえた大きめの角、
  *   金属のような明暗の細い帯とハイライト、上の中央の小さな横長の丸いカメラ、画面の上の状態の帯、数段の柔らかい影。
@@ -24,7 +33,20 @@
  *   たっぷり 120分ある本格的なメニューだと伝えるため（書き手の指摘 2026-12-03「120分とかで組んで、やりごたえがあり、しっかり上達できそう」）。
  * - 開くのは全部の行ではなく、図の違いが伝わる4行（OPEN_IDS）だけ。開く前に、その行が見える所まで一覧を動かしてから、閉じた一覧を見せる。
  * - 行の開閉は練習メニューの開閉と同じ 300ms の動きで、開く前に行の上に波紋を出す。開いた行は画面の上へ送り、本物のコート図が動く。
- *   閉じるときは閉じた行をその場に残して一覧に戻す。最後の行を閉じたら、一覧の先頭へ戻して最初から。
+ *   閉じるときは閉じた行をその場に残して一覧に戻す。最後の行を閉じたら、一覧の先頭へ戻して止める。
+ * - 1周したら止め、「もう一度見る」のボタン（高さ 44px 以上）を出す。押すと、もう1周動かす
+ *   （UI レビューの指摘 2026-12-07: 止まらずに動き続け、止める手段がなかった〔WCAG 2.2.2〕。書き手がまとめて直すと決めた）。
+ * - 動いている途中でも止められるよう、一時停止のボタンを置く（書き手が決めた 2026-12-07。WCAG 2.2.2 では、
+ *   5秒より長く動くものに止める手段が要る。1周は約1分ある）。形と大きさ（44px の丸）、ラベルの切り替え（「一時停止」⇔「再生」）は、
+ *   トップの帯の一時停止のボタン（HeroCarousel.astro）と同じにする。押すと、一覧の流れ・行の開閉・開いた行の図がその場で止まり、もう一度押すと続きから動く。
+ *   - 書き手が止めたことと、区画が画面の外に出て止まることは別に扱う。止めたまま画面の外へ出て戻っても、動かさない。
+ * - 見本の操作のボタン（一時停止・再生、もう一度見る）は、見本のスマホの枠の真下の中央に置き、枠との間は小さく空ける（余白の段階の 3。12px）。
+ *   ボタンの下から帯の下までは、ほかの帯の下の余白と同じにする（ボタンの分だけ帯は伸びてよいが、ボタンの下を空けすぎない）。
+ *   なぜ（書き手の指摘 2026-12-07「再生ボタンの位置が変」）: 前は枠の右下の外に置いていて、スマホの実機では枠から離れ、帯の空いた所に浮いて見えた。
+ *   - 「もう一度見る」と一時停止のボタンは、同じ場所を入れ替えで使う。1周して止まったあとは、一時停止のボタンを隠して「もう一度見る」だけを出す
+ *     （同じ働き〔動かす〕のボタンが2つ並ばないように）。もう1周を始めたら、一時停止のボタンに戻す。どちらも高さ 44px なので、入れ替えてもページの並びはずれない。
+ *   - 「視差効果を減らす」設定では、見本は動かないので出さない（帯と同じ）。
+ *   - ボタンは HTML の時点から場所を取る（あとから出すと、帯の高さが変わってページがずれるため）。見本が動き出す前に押されたら、止めた状態から始める。
  *
  * 重さの決まり（docs/decisions.md 2026-12-03「トップページに図を足すときは、最初に見える1枚のほかは HTML に入れず、あとから読み込む」）:
  * - トップページの HTML には図を書き出さない。図は、練習メニューが使う断片（/fragments/<id>/。pages/fragments/[id].astro）を、
@@ -125,11 +147,24 @@ const navOf = (it: DrillItem) => {
 		<h2 class="sc-title">{HEADLINE}</h2>
 		{/* 本文の1文。見出しの「URL で共有できる」と重ならないよう、組む手軽さと、開いた人の画面で図が動くことを書く（2026-12-03） */}
 		<p class="sc-lead">ドリルを選んで時間を決めるだけ。開くと、スマホで図が動きます。</p>
-		<a class="sc-button" href={`${base}/builder/`}>練習メニューを作る</a>
-		<p class="sc-note">メニューの作成はパソコン向けです（ブラウザの横幅が 900px 以上）。</p>
-		<a class="sc-sample" href={sampleMenuUrl}>見本のメニューを開く<span aria-hidden="true">→</span></a>
+		{/* ボタンの主従は幅で入れ替える（上のコメントの「ボタンの主従」）。900px 未満の組 */}
+		<div class="sc-actions sc-actions-narrow">
+			<a class="sc-primary" href={sampleMenuUrl}>見本のメニューを開く</a>
+			<a class="sc-secondary" href={`${base}/builder/`}>練習メニューを作る（パソコン向け）<span aria-hidden="true">→</span></a>
+		</div>
+		{/* 900px 以上の組 */}
+		<div class="sc-actions sc-actions-wide">
+			<div class="sc-main">
+				<a class="sc-primary" href={`${base}/builder/`}>練習メニューを作る</a>
+				<p class="sc-note">メニューの作成はパソコン向けです（ブラウザの横幅が 900px 以上）。</p>
+			</div>
+			<a class="sc-secondary" href={sampleMenuUrl}>見本のメニューを開く<span aria-hidden="true">→</span></a>
+		</div>
 	</div>
 
+	{/* 見本の操作のボタン（一時停止・再生、もう一度見る）は、見本（role="img"）の外の、スマホの枠の真下の中央に置き、入れ替えで使う（上のコメント） */}
+	<div class="sc-demo">
+	<div class="sc-stage">
 	<div class="sc-device" role="img" aria-label="練習メニューの画面の見本。メニューの行が順に開き、ドリルの図が動きます">
 		<div class="sc-phone">
 			<div class="sc-screen" inert>
@@ -182,14 +217,6 @@ const navOf = (it: DrillItem) => {
 															<span class="time">{`${fmtMin(it.min)}×${it.sets}`}</span>
 															<span class="chev" />
 														</div>
-														{drillRows.indexOf(it) === 0 && (
-															<p class="sc-hint" data-sc-hint>
-																<span class="hint-tag">
-																	<span class="hint-arrow">↑</span>
-																	<span>タップすると、図とやり方が開きます</span>
-																</span>
-															</p>
-														)}
 														{/* 開いた中身の枠は、開く行（OPEN_IDS）にだけ置く */}
 														{OPEN_IDS.includes(it.id) && (
 															<div class="sc-panel">
@@ -226,6 +253,15 @@ const navOf = (it: DrillItem) => {
 			</div>
 		</div>
 	</div>
+	</div>
+	<div class="sc-ctrl">
+		<button type="button" class="sc-replay" data-sc-replay hidden>もう一度見る</button>
+		<button type="button" class="sc-pause" data-sc-pause aria-label="一時停止">
+			<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+			<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L4.95 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+		</button>
+	</div>
+	</div>
 </section>
 
 <script>
@@ -236,7 +272,7 @@ const navOf = (it: DrillItem) => {
 	 * スマホの見本を動かす（上のコメントの「動きの決まり」と「重さの決まり」）。
 	 * - 1周の流れ: 一覧の先頭を LIST_FIRST_MS 見せる → 一覧を REVEAL_MS かけて一番下（ゲーム）まで流し、LIST_END_MS 見せる
 	 *   → 開く行が見える所まで一覧を動かし、LIST_GAP_MS 見せる → 行を開いて図を見せる → 閉じて一覧に戻す → 次の開く行が見える所まで動かす → ……
-	 *   → 最後の行を閉じたら、一覧の先頭へ戻して最初から。
+	 *   → 最後の行を閉じたら、一覧の先頭へ戻して止め、「もう一度見る」のボタンを出す（押すと、もう1周）。
 	 * - 行の開閉は練習メニューの開閉（index.astro の transition）と同じ 300ms・同じ速さの付け方（sin の形）にする。一覧を動かすときも同じ形にする
 	 *   （動き出しと止まりぎわがゆっくりなので、続けて動かしても速さが飛ばない）。
 	 *   開く行は、練習メニューの「次のメニューへ」と同じく画面の上へ送る（ページ全体を上へずらす）。閉じるときは閉じた行をその場に残し、下の行が上がってくる。
@@ -262,8 +298,35 @@ const navOf = (it: DrillItem) => {
 	const root = document.querySelector<HTMLElement>('[data-showcase]');
 	if (root && !document.documentElement.classList.contains('menu-mode')) watch(root);
 
+	/*
+	 * 一時停止（上のコメントの「一時停止のボタン」）。書き手が止めたかどうか（paused）を持ち、変わったら知らせる。
+	 * 見本が動き出す前（start の前）に押されても覚えておき、start は止めた状態から始める
+	 */
+	type PauseCtl = { paused: () => boolean; onChange: (fn: (p: boolean) => void) => void; setDone: (done: boolean) => void };
+	function pauseControl(root: HTMLElement): PauseCtl {
+		const btn = root.querySelector<HTMLButtonElement>('[data-sc-pause]')!;
+		let paused = false;
+		const fns: ((p: boolean) => void)[] = [];
+		btn.addEventListener('click', () => {
+			paused = !paused;
+			btn.setAttribute('aria-label', paused ? '再生' : '一時停止');
+			btn.classList.toggle('is-paused', paused);
+			fns.forEach((fn) => fn(paused));
+		});
+		return {
+			paused: () => paused,
+			onChange: (fn) => fns.push(fn),
+			// 1周して止まったあとは隠す（同じ場所に「もう一度見る」を出す）
+			setDone: (done) => {
+				btn.classList.toggle('is-done', done);
+				btn.inert = done;
+			},
+		};
+	}
+
 	/** ページを読み込み終えて手が空いてから、区画が画面に近づくのを待つ */
 	function watch(root: HTMLElement) {
+		const pause = pauseControl(root);
 		const idle = () =>
 			new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 3000 }) : setTimeout(resolve, 300)));
 		const begin = () =>
@@ -273,7 +336,7 @@ const navOf = (it: DrillItem) => {
 					(es) => {
 						if (!es.some((e) => e.isIntersecting)) return;
 						near.disconnect();
-						start(root, idle);
+						start(root, idle, pause);
 					},
 					{ rootMargin: '0px 0px 200px 0px' },
 				);
@@ -283,7 +346,7 @@ const navOf = (it: DrillItem) => {
 		else addEventListener('load', () => void begin(), { once: true });
 	}
 
-	function start(root: HTMLElement, idle: () => Promise<void>) {
+	function start(root: HTMLElement, idle: () => Promise<void>, pause: PauseCtl) {
 		const page = root.querySelector<HTMLElement>('[data-sc-page]')!;
 		/** ページが流れる窓（状態の帯の下）。高さは見える部分の高さ */
 		const screen = root.querySelector<HTMLElement>('[data-sc-scroll]')!;
@@ -331,6 +394,9 @@ const navOf = (it: DrillItem) => {
 			if (k !== current) a.dispatchEvent(new Event('court-anim:pause'));
 		}
 
+		/** 一時停止で止まっている run の続き。再生を押したら呼ぶ */
+		const resumers: (() => void)[] = [];
+
 		/** ページのずらし量（見本の中の、縮める前の px）。0 が一覧の先頭 */
 		let offset = 0;
 		const put = (y: number) => {
@@ -340,15 +406,28 @@ const navOf = (it: DrillItem) => {
 		/**
 		 * 0 から 1 まで ms かけて進め、毎フレーム step に速さを付けた値を渡す。
 		 * 動かしているあいだだけ、ページを別の層にする（will-change）。止まっているあいだは層を作らない。
-		 * 見本は傾けない（下のスタイルの .sc-phone）。遠近のある傾けの中では、層が粗い解像度で描かれて文字がぼやけていた
+		 * 見本は傾けない（下のスタイルの .sc-phone）。遠近のある傾けの中では、層が粗い解像度で描かれて文字がぼやけていた。
+		 * 書き手が止めているあいだ（一時停止）は時間を進めず、その場で止める。次のフレームを予約せず、層も外して待つ（止めたまま描き直し続けないため）。
+		 * 続けたら（resumers）、止めた所から動く
 		 */
 		const run = (ms: number, step: (e: number) => void) =>
 			new Promise<void>((resolve) => {
-				let t0: number | undefined;
-				page.style.willChange = 'transform';
+				let elapsed = 0;
+				let last: number | undefined;
+				const go = () => {
+					page.style.willChange = 'transform';
+					requestAnimationFrame(frame);
+				};
 				const frame = (now: number) => {
-					t0 ??= now;
-					const p = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+					if (pause.paused()) {
+						page.style.willChange = '';
+						last = undefined;
+						resumers.push(go);
+						return;
+					}
+					if (last !== undefined) elapsed += now - last;
+					last = now;
+					const p = ms > 0 ? Math.min(1, elapsed / ms) : 1;
 					step(ease(p));
 					if (p < 1) requestAnimationFrame(frame);
 					else {
@@ -356,7 +435,7 @@ const navOf = (it: DrillItem) => {
 						resolve();
 					}
 				};
-				requestAnimationFrame(frame);
+				go();
 			});
 		/** 一覧を流せる一番下 */
 		const bottom = () => Math.max(0, page.offsetHeight - screen.offsetHeight);
@@ -384,16 +463,13 @@ const navOf = (it: DrillItem) => {
 			const fromH = from >= 0 ? panels[from].offsetHeight : 0;
 			const toFrom = to >= 0 ? panels[to].offsetHeight : 0;
 			const toH = to >= 0 ? inners[to].offsetHeight : 0;
-			// 最初の行の下の案内は、はじめて行を開くときに消す（練習メニューと同じく、そのページでは二度と出さない）
-			const hint = to >= 0 ? root.querySelector<HTMLElement>('[data-sc-hint]:not(.leaving)') : null;
-			const hintH = hint?.offsetHeight ?? 0;
-			const pageH = page.offsetHeight - fromH - hintH + toH - toFrom;
+			const pageH = page.offsetHeight - fromH + toH - toFrom;
 			const maxGoal = Math.max(0, pageH - screen.offsetHeight);
 			let goal: number;
 			if (to >= 0) {
-				// 開き終えたときの、開く行の位置（上で閉じる行の中身と、上にある案内の分だけ上がる）
+				// 開き終えたときの、開く行の位置（上で閉じる行の中身の分だけ上がる）
 				const toTop = rows[to].offsetTop;
-				const rowTop = toTop - (from >= 0 && rows[from].offsetTop < toTop ? fromH : 0) - (hint && hint.offsetTop < toTop ? hintH : 0);
+				const rowTop = toTop - (from >= 0 && rows[from].offsetTop < toTop ? fromH : 0);
 				goal = clamp(rowTop - TOP_PAD, 0, maxGoal);
 			} else goal = clamp(offset, 0, maxGoal);
 			const start = offset;
@@ -404,19 +480,18 @@ const navOf = (it: DrillItem) => {
 			if (to >= 0) {
 				rows[to].classList.add('open');
 				anims[to]?.dispatchEvent(new Event('court-anim:restart'));
+				// 止めているあいだに開いたときは、図も始まりの形で止めておく（続けたら動く）
+				if (pause.paused()) anims[to]?.dispatchEvent(new Event('court-anim:pause'));
 			}
 			current = to;
 			looped = false;
-			if (hint) hint.classList.add('leaving');
 			return run(ANIM_MS, (e) => {
 				if (from >= 0) panels[from].style.height = `${fromH * (1 - e)}px`;
 				if (to >= 0) panels[to].style.height = `${toFrom + (toH - toFrom) * e}px`;
-				if (hint) hint.style.height = `${hintH * (1 - e)}px`;
 				put(start + (goal - start) * e);
 			}).then(() => {
 				// 開いた行は高さを決めない（中身が伸び縮みしても付いていく）
 				if (to >= 0) panels[to].style.height = 'auto';
-				hint?.remove();
 			});
 		}
 
@@ -438,7 +513,7 @@ const navOf = (it: DrillItem) => {
 		new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.25 }).observe(root);
 		/**
 		 * 区画が見えているあいだだけ時間を数え、done(数えた時間) が true になるまで待つ。
-		 * 次の動きは、区画が見えていて、タブが表にあるときにだけ始まる
+		 * 次の動きは、区画が見えていて、タブが表にあり、書き手が止めていないときにだけ始まる
 		 */
 		const hold = (done: (ms: number) => boolean) =>
 			new Promise<void>((resolve) => {
@@ -448,13 +523,22 @@ const navOf = (it: DrillItem) => {
 					const now = performance.now();
 					const dt = now - last;
 					last = now;
-					if (!inView || document.hidden) return;
+					if (!inView || document.hidden || pause.paused()) return;
 					shown += dt;
 					if (!done(shown)) return;
 					clearInterval(id);
 					resolve();
 				}, 250);
 			});
+
+		/*
+		 * 一時停止のボタンを押したら、開いている行の図も止める・続ける。止めた図は画面の外から戻っても court-anim.ts が動かさない
+		 * （止める合図を受けた図は、続ける合図を受けるまで止まったまま）
+		 */
+		pause.onChange((p) => {
+			if (current >= 0) anims[current]?.dispatchEvent(new Event(p ? 'court-anim:pause' : 'court-anim:play'));
+			if (!p) resumers.splice(0).forEach((go) => go());
+		});
 
 		/** 開く行の数。データセーバーの端末では最初の行だけを読み込み、その行だけを開き直す */
 		const count = saveData ? 1 : rows.length;
@@ -469,23 +553,43 @@ const navOf = (it: DrillItem) => {
 			}
 		})();
 
-		// 一覧の先頭 → 一番下まで流す → 開く行ごとに「見える所へ動かす → 一覧を見せる → 開く → 閉じる」→ 先頭へ戻す、を繰り返す
+		/** 1周: 一覧の先頭 → 一番下まで流す → 開く行ごとに「見える所へ動かす → 一覧を見せる → 開く → 閉じる」→ 先頭へ戻す */
+		async function cycle() {
+			await hold((ms) => ms >= LIST_FIRST_MS);
+			await scrollTo(bottom(), REVEAL_MS);
+			await hold((ms) => ms >= LIST_END_MS);
+			for (let k = 0; k < count; k++) {
+				await hold(() => true);
+				await scrollTo(listGoal(k));
+				// 図がまだ準備できていなければ、一覧のまま待つ
+				await hold((ms) => ms >= LIST_GAP_MS && !!anims[k]);
+				await tapAndOpen(k);
+				await hold((ms) => ms >= MIN_MS && (looped || ms >= MAX_MS));
+				await swap(k, -1);
+			}
+			await hold(() => true);
+			await scrollTo(0);
+		}
+
+		/*
+		 * 1周したら止める（WCAG 2.2.2。UI レビューの指摘 2026-12-07）。止めたら「もう一度見る」のボタンを出し、一時停止のボタンを隠す。
+		 * 押されたらもう1周動かし、一時停止のボタンを戻す。押したボタンは隠れるので、キーボードで操作している人の場所が消えないよう、
+		 * フォーカスを次のボタンに移す（一時停止のボタンにいたら「もう一度見る」へ、「もう一度見る」で押したら一時停止のボタンへ）
+		 */
+		const replay = root.querySelector<HTMLButtonElement>('[data-sc-replay]')!;
+		const pauseBtn = root.querySelector<HTMLButtonElement>('[data-sc-pause]')!;
 		void (async () => {
 			for (;;) {
-				await hold((ms) => ms >= LIST_FIRST_MS);
-				await scrollTo(bottom(), REVEAL_MS);
-				await hold((ms) => ms >= LIST_END_MS);
-				for (let k = 0; k < count; k++) {
-					await hold(() => true);
-					await scrollTo(listGoal(k));
-					// 図がまだ準備できていなければ、一覧のまま待つ
-					await hold((ms) => ms >= LIST_GAP_MS && !!anims[k]);
-					await tapAndOpen(k);
-					await hold((ms) => ms >= MIN_MS && (looped || ms >= MAX_MS));
-					await swap(k, -1);
-				}
-				await hold(() => true);
-				await scrollTo(0);
+				await cycle();
+				const fromPause = document.activeElement === pauseBtn;
+				pause.setDone(true);
+				replay.hidden = false;
+				if (fromPause) replay.focus({ preventScroll: true });
+				await new Promise<void>((resolve) => replay.addEventListener('click', () => resolve(), { once: true }));
+				const refocus = document.activeElement === replay;
+				replay.hidden = true;
+				pause.setDone(false);
+				if (refocus) pauseBtn.focus({ preventScroll: true });
 			}
 		})();
 	}
@@ -494,14 +598,16 @@ const navOf = (it: DrillItem) => {
 <style>
 	/*
 	 * 帯の見た目は、トップの帯（index.astro の .hero）に合わせる: 同じ深い緑のグラデーション・角・影・余白・見出しの大きさ。
-	 * 色の名前（--brand-*）は index.astro の #top-page で決めている
+	 * 色の名前（--brand-*）は index.astro の #top-page で決めている。
+	 * 余白は、サイト全体の余白の段階（src/styles/custom.css の --space-1..8）で書く（UI レビューの指摘 2026-12-07）。
+	 * スマホの見本の中（練習メニューの画面を写した所）は、練習メニューの画面と同じ値のままにする（写しなので、段階に直さない）
 	 */
 	.showcase {
 		position: relative;
 		display: grid;
-		gap: 2rem;
-		margin: 2.5rem 0 0;
-		padding: 1.75rem 1rem 2rem;
+		gap: var(--space-6);
+		margin: var(--space-7) 0 0;
+		padding: var(--space-6) var(--space-4);
 		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
@@ -516,8 +622,8 @@ const navOf = (it: DrillItem) => {
 	 * 下の要素ごとの余白が勝つよう、:where で詳しさを下げる。
 	 * 状態の帯の電波と電池（.sc-icons の中の2つの svg）も入れる。前は電池の svg にだけ上の余白（16px）が付き、電波より下にずれていた（書き手の指摘 2026-12-03）
 	 */
-	:where(.sc-text, .sc-viewport, .sc-status, .sc-icons, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
-	:where(.sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-scroll, .sc-page) {
+	:where(.sc-text, .sc-actions, .sc-main, .sc-demo, .sc-stage, .sc-ctrl, .sc-viewport, .sc-status, .sc-icons, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
+	:where(.sc-demo, .sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-scroll, .sc-page) {
 		margin: 0;
 	}
 	.sc-text {
@@ -536,54 +642,88 @@ const navOf = (it: DrillItem) => {
 		text-wrap: balance;
 	}
 	.sc-lead {
-		margin-top: 0.9rem;
+		margin-top: var(--space-4);
 		color: var(--brand-paper);
 		opacity: 0.9;
 		line-height: 1.7;
 	}
-	/* 帯の上で一番目立つ色（ライム）。押しやすい高さ（3rem）を取る。スマホでは横いっぱい、パソコンでは文字に合った幅 */
-	.sc-button {
+	/*
+	 * ボタン（上のコメントの「ボタンの主従」）。幅ごとに片方の組だけを出す。
+	 * 主ボタン（.sc-primary）: 帯の上で一番目立つ色（ライム）で塗る。押しやすい高さ（3rem）を取る。
+	 * 2番目のボタン（.sc-secondary）: 縁だけの丸いボタン。高さ 44px（2.75rem）。帯の深い緑の上なので、縁と文字はライム（練馬ピックルの紹介ページの帯の「参加のしかたを見る ↓」と同じ）。
+	 * スマホでは横いっぱい、パソコンの幅（50rem 以上）では文字に合った幅
+	 */
+	.sc-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--space-3);
+		margin-top: var(--space-5);
+	}
+	.sc-actions-wide {
+		display: none;
+	}
+	@media (min-width: 900px) {
+		.sc-actions-narrow {
+			display: none;
+		}
+		.sc-actions-wide {
+			display: flex;
+		}
+	}
+	.sc-primary,
+	.sc-secondary {
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		gap: var(--space-1);
 		box-sizing: border-box;
-		min-height: 3rem;
-		margin-top: 1.25rem;
-		padding: 0.6rem 1.5rem;
 		border-radius: 999px;
+		font-weight: 800;
+		text-align: center;
+		text-decoration: none;
+		transition: filter 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+	}
+	.sc-primary {
+		min-height: 3rem;
+		padding: var(--space-2) var(--space-5);
 		background: var(--brand-lime);
 		color: var(--brand-ink);
-		font-weight: 800;
 		font-size: var(--sl-text-base);
-		text-decoration: none;
 		box-shadow: 0 8px 24px -10px rgba(198, 223, 74, 0.7);
-		transition: filter 0.15s ease, transform 0.15s ease;
 	}
-	.sc-button:hover {
+	.sc-primary:hover {
 		filter: brightness(1.08);
 		transform: translateY(-1px);
 	}
+	.sc-secondary {
+		min-height: 2.75rem;
+		padding: var(--space-2) var(--space-5);
+		border: 1.5px solid var(--brand-lime);
+		color: var(--brand-lime);
+		font-size: var(--sl-text-sm);
+		line-height: 1.4;
+	}
+	.sc-secondary:hover {
+		background: rgba(198, 223, 74, 0.12);
+	}
+	.sc-primary:focus-visible,
+	.sc-secondary:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 3px;
+	}
+	/* 注意書きは主ボタンのすぐ下に寄せる（主ボタンとの間は、2つのボタンの間より狭くする） */
+	.sc-main {
+		display: flex;
+		flex-direction: column;
+		align-items: inherit;
+		gap: var(--space-2);
+	}
 	.sc-note {
-		margin-top: 0.6rem;
 		font-size: var(--sl-text-xs);
 		line-height: 1.6;
 		color: var(--brand-paper);
 		opacity: 0.75;
-	}
-	.sc-sample {
-		display: inline-flex;
-		align-items: center;
-		align-self: flex-start;
-		gap: 0.3rem;
-		min-height: 2.75rem;
-		margin-top: 0.25rem;
-		color: var(--brand-paper);
-		font-weight: 700;
-		font-size: var(--sl-text-sm);
-		text-underline-offset: 0.2em;
-	}
-	.sc-sample:hover {
-		color: var(--brand-lime);
 	}
 
 	/*
@@ -594,6 +734,104 @@ const navOf = (it: DrillItem) => {
 	 * - 外側の輪郭に細いハイライト（上が明るい）を重ね、影は数段に分けて柔らかく広げる（帯の深い緑の上で浮いて見えるように）。
 	 * - 画面の上に、状態の帯（時刻・電波・電池）と、中央の小さな横長の丸いカメラを描く（.sc-status）。
 	 */
+	/* スマホの見本と、その真下の操作のボタンの行（上のコメントの「見本の操作のボタン」） */
+	.sc-demo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		justify-self: center;
+	}
+	.sc-stage {
+		position: relative;
+	}
+	/*
+	 * 操作のボタンの行。スマホの枠の真下の中央に置く（書き手の指摘 2026-12-07「再生ボタンの位置が変」。前は枠の右下の外で、枠から離れて浮いて見えた）。
+	 * 一時停止のボタンの形・大きさ・色は、トップの帯の ‹ ⏸ › のボタン（HeroCarousel.astro の .btn）と同じ
+	 */
+	.sc-ctrl {
+		display: flex;
+		justify-content: center;
+	}
+	.sc-pause {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		margin: 0;
+		padding: 0;
+		border-radius: 50%;
+		border: 1px solid rgba(244, 241, 230, 0.22);
+		background: rgba(244, 241, 230, 0.1);
+		color: var(--brand-paper);
+		cursor: pointer;
+		transition: background 0.15s ease;
+	}
+	.sc-pause:hover {
+		background: rgba(244, 241, 230, 0.2);
+	}
+	.sc-pause:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 2px;
+	}
+	/*
+	 * 絵の上の余白を 0 にする（書き手の指摘 2026-12-07「三角ボタンがボタンの丸に対して中央揃えじゃない」）。
+	 * Starlight の「2つ目からの要素の上に余白を付ける」決まりが2つ目の絵（▶）に付き、▶ だけが丸の中心より下にずれていた。
+	 * ▶ の三角は外枠の中心を絵の中心より 0.7 だけ右に置く（外枠の中心と重心の中間を、丸の中心に合わせる）。
+	 * 帯の一時停止のボタン（HeroCarousel.astro）も同じ絵を使う。直すときは両方を直す
+	 */
+	.sc-pause svg {
+		width: 1rem;
+		height: 1rem;
+		margin: 0;
+		fill: currentColor;
+	}
+	.sc-pause .i-play,
+	.sc-pause.is-paused .i-pause {
+		display: none;
+	}
+	.sc-pause.is-paused .i-play {
+		display: block;
+	}
+	/* 1周して止まったあと（同じ場所に「もう一度見る」を出しているあいだ）は隠す */
+	.sc-pause.is-done {
+		display: none;
+	}
+	/* 「視差効果を減らす」設定では、見本は動かないので出さない（行ごと外す） */
+	@media (prefers-reduced-motion: reduce) {
+		.sc-ctrl {
+			display: none;
+		}
+	}
+	/*
+	 * 1周したら出す「もう一度見る」（スクリプトの「1周したら止める」）。一時停止のボタンと同じ場所（枠の真下の中央）に、入れ替えで出す。
+	 * 2番目の行動なので、ライムで塗らず、縁だけの丸いボタンにする（高さは一時停止のボタンと同じ 44px）
+	 */
+	.sc-replay {
+		box-sizing: border-box;
+		min-height: 2.75rem;
+		margin: 0;
+		padding: var(--space-2) var(--space-5);
+		border: 1.5px solid var(--brand-lime);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--brand-lime);
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.4;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.sc-replay[hidden] {
+		display: none;
+	}
+	.sc-replay:hover {
+		background: rgba(198, 223, 74, 0.12);
+	}
+	.sc-replay:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 3px;
+	}
 	.sc-device {
 		--s: 0.7;
 		--vw: 360px;
@@ -602,7 +840,6 @@ const navOf = (it: DrillItem) => {
 		--bz: calc(9px * var(--s));
 		--band: 2px;
 		position: relative;
-		justify-self: center;
 	}
 	/* 見本の後ろに、ライムの光をぼかして置く（帯の上で見本を浮かせる） */
 	.sc-device::before {
@@ -899,34 +1136,6 @@ const navOf = (it: DrillItem) => {
 			transform: scale(2.4);
 		}
 	}
-	/* 最初の行の下の案内（練習メニューの .menu-hint と同じ見た目）。最初の行を開くと縮んで消える */
-	.sc-hint {
-		margin-top: -0.3rem;
-		padding: 0 0.25rem 0.6rem;
-		overflow: hidden;
-		font-size: var(--sl-text-sm);
-		line-height: 1.4;
-		box-sizing: border-box;
-	}
-	.sc-hint .hint-tag {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 0.3em;
-		padding: 0.15rem 0.65rem 0.15rem 0.5rem;
-		border-radius: 0.85rem;
-		background: var(--sl-color-accent-low);
-		color: var(--sl-color-text-accent);
-		transition:
-			opacity 0.2s ease-in,
-			transform 0.2s ease-in;
-	}
-	.sc-hint .hint-arrow {
-		font-weight: 700;
-	}
-	.sc-hint.leaving .hint-tag {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
 	/* 中身の枠は、閉じているときは高さ 0 で切っておく（隠すと図を準備できないため）。高さはスクリプトが動かす */
 	.sc-panel {
 		height: 0;
@@ -977,12 +1186,11 @@ const navOf = (it: DrillItem) => {
 	@media (max-width: 49.99rem) {
 		.showcase {
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
-			padding: 1.75rem 1rem 2.25rem;
 			border-radius: 0;
 			box-shadow: none;
 		}
 		.sc-title {
-			padding-inline: 0.25rem;
+			padding-inline: var(--space-1);
 		}
 	}
 	/* パソコン（帯と同じ 50rem の区切り）では、文を左、スマホの見本を右に並べる */
@@ -990,8 +1198,8 @@ const navOf = (it: DrillItem) => {
 		.showcase {
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;
-			gap: 3rem;
-			padding: 2.5rem 2.5rem 2.5rem 3rem;
+			gap: var(--space-7);
+			padding: var(--space-6) var(--space-7);
 		}
 		.sc-title {
 			font-size: clamp(2.4rem, 4.2vw, 3.4rem);
@@ -999,10 +1207,13 @@ const navOf = (it: DrillItem) => {
 		.sc-text {
 			align-items: flex-start;
 		}
-		.sc-button {
+		.sc-actions {
+			align-items: flex-start;
+			margin-top: var(--space-6);
+		}
+		.sc-primary {
 			width: fit-content;
 			min-width: 16rem;
-			margin-top: 1.75rem;
 		}
 		/*
 		 * パソコンでも見本は傾けず、正面に置く（書き手の指摘 2026-12-03）。前は rotateY・rotateX で傾けていたが、遠近のある変形の中では
@@ -1027,8 +1238,8 @@ const navOf = (it: DrillItem) => {
 		.sc-item,
 		.sc-drill,
 		.sc-drill .chev,
-		.sc-hint .hint-tag,
-		.sc-button {
+		.sc-primary,
+		.sc-secondary {
 			transition: none;
 		}
 	}

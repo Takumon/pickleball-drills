@@ -32,19 +32,20 @@ export const SESSION_KEY = '2026-12-12';
 const PLAYBACK_RATE = 1.6;
 
 /**
- * 4つの段。label は段の名前（src/config/nerima-pickle.ts。書き手が決めた 2026-12-08）。
- * heading は、練習の記録のその回の段の見出し（の頭）で、ドリルがその段にあるかを照らし合わせるのに使う。
- * 記録の見出しは「試合の一部」「勝負」のまま（そろえるかは書き手と決める）なので、段の名前とは別に持つ。
+ * 4つの段。段の名前は src/config/nerima-pickle.ts（書き手が決めた 2026-12-08。練習の記録の見出しも同じ名前にそろえた）。
+ * 練習の記録のその回の段の見出しは「<テーマの短い名前><丸数字> <段の名前>」なので、照らし合わせる見出し（の頭）も段の名前から作る。
  */
-const STAGES = [
-	{ label: NP_STAGE_LABELS[0], heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2, plays: 2 },
-	{ label: NP_STAGE_LABELS[1], heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2, plays: 2 },
-	{ label: NP_STAGE_LABELS[2], heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3, plays: 1 },
+const HEADING_TOPIC = '3rdドロップ';
+const PICKS = [
+	{ item: 'drp001', from: 1, to: 2, plays: 2 },
+	{ item: 'drp003', from: 1, to: 2, plays: 2 },
+	{ item: 'drp003.serve', from: 1, to: 3, plays: 1 },
 	// 上がる途中の足元への球をリセットして、キッチンに着くまで（5手目）
-	{ label: NP_STAGE_LABELS[3], heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5, plays: 1 },
+	{ item: 'gam013', from: 1, to: 5, plays: 1 },
 ];
-if (STAGES.length !== NP_STAGE_LABELS.length || STAGES.some((s) => !s.label))
-	throw new Error('練馬ピックルの紹介ページ: 段の名前（src/config/nerima-pickle.ts）と段（_stages.ts の STAGES）の数が合わない');
+if (PICKS.length !== NP_STAGE_LABELS.length)
+	throw new Error('練馬ピックルの紹介ページ: 段の名前（src/config/nerima-pickle.ts）と段（_stages.ts の PICKS）の数が合わない');
+const STAGES = PICKS.map((p, i) => ({ ...p, label: NP_STAGE_LABELS[i], heading: `${HEADING_TOPIC}${'①②③④'[i]} ${NP_STAGE_LABELS[i]}` }));
 
 export interface Stage {
 	/** 段の名前（基礎・応用・実戦形式・対戦形式） */
@@ -98,7 +99,7 @@ export async function nerimaStages(): Promise<StagesData> {
 
 	const stages = STAGES.map(({ label, heading, item, from, to, plays }) => {
 		const [id, variant] = item.split('.');
-		// その回の、見出しが heading で始まる段（同じ段が「勝負（1対1）」「勝負（1対2・4人）」のように分かれていてもよい）に、このドリルと派生形があるか
+		// その回の、見出しが heading で始まる段（同じ段が「対戦形式（1対1）」「対戦形式（1対2・4人）」のように分かれていてもよい）に、このドリルと派生形があるか
 		const inBlock = menuBlocks.some(
 			(b) =>
 				b.heading?.startsWith(heading) &&

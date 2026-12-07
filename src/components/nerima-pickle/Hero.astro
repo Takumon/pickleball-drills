@@ -69,9 +69,10 @@ const { stages } = Astro.props;
 	}
 	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション・角・影 */
 	.band {
+		/* 画像・見出し・数字のまとまりと、「たとえば、こんなテーマの日」のまとまりの間（余白の段階は nerima-pickle.astro） */
 		display: grid;
-		gap: 1.75rem;
-		padding: 1rem 1rem 1.75rem;
+		gap: var(--np-space-8);
+		padding: var(--np-space-4) var(--np-space-4) var(--np-space-6);
 		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
@@ -82,7 +83,7 @@ const { stages } = Astro.props;
 	/* 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする */
 	.intro {
 		display: grid;
-		gap: 1rem;
+		gap: var(--np-space-4);
 		align-content: start;
 		min-width: 0;
 		container-type: inline-size;
@@ -140,16 +141,16 @@ const { stages } = Astro.props;
 	.facts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.45rem;
+		gap: var(--np-space-2);
 		padding: 0;
 		list-style: none;
 	}
 	.facts li {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--np-space-2);
 		margin: 0;
-		padding: 0.3rem 0.7rem;
+		padding: var(--np-space-1) var(--np-space-3);
 		border-radius: 999px;
 		border: 1px solid rgba(244, 241, 230, 0.2);
 		background: rgba(4, 18, 10, 0.25);
@@ -178,8 +179,8 @@ const { stages } = Astro.props;
 	.facts .time {
 		flex-direction: column;
 		align-items: stretch;
-		gap: 0.3rem;
-		padding-bottom: 0.45rem;
+		gap: var(--np-space-1);
+		padding-bottom: var(--np-space-2);
 		border-radius: 0.9rem;
 	}
 	.meter {
@@ -212,9 +213,9 @@ const { stages } = Astro.props;
 			border-radius: 0;
 			box-shadow: none;
 		}
-		/* 画像は帯の左右の余白（1rem）を打ち消して、画面の端から端まで出す */
+		/* 画像は帯の左右の余白を打ち消して、画面の端から端まで出す */
 		.brand {
-			margin-inline: -1rem;
+			margin-inline: calc(-1 * var(--np-space-4));
 		}
 	}
 	/* パソコンの幅では、左に名前・見出し・数字、右に階段と動く図 */
@@ -222,8 +223,8 @@ const { stages } = Astro.props;
 		.band {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
 			align-items: center;
-			gap: 2.5rem;
-			padding: 2.5rem 2.5rem 2.5rem 3rem;
+			gap: var(--np-space-8);
+			padding: var(--np-space-7);
 		}
 		/* パソコンの幅では、左の列に角丸のカードとして置く（大きくなりすぎないよう 28rem まで） */
 		.brand {

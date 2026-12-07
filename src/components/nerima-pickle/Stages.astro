@@ -396,9 +396,10 @@ const tail = (name: string) => {
 		/* 階段の段の高さ（1段目）と、1段ごとに足す高さ。段どうしのすき間 */
 		--h0: 3.4rem;
 		--hs: 1.05rem;
-		--gap: 0.35rem;
+		--gap: var(--np-space-1);
+		/* 題・テーマ・説明・階段・図のカードは1つのまとまり。間の余白は子の側で決める（説明と階段の間は階段の上のボールの分だけ。余白の段階は nerima-pickle.astro） */
 		display: grid;
-		gap: 0.9rem;
+		gap: 0;
 		min-width: 0;
 		color: var(--paper);
 	}
@@ -407,7 +408,7 @@ const tail = (name: string) => {
 	}
 	.intro {
 		display: grid;
-		gap: 0.5rem;
+		gap: var(--np-space-2);
 	}
 	.intro > * {
 		margin: 0;
@@ -428,13 +429,13 @@ const tail = (name: string) => {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.25rem 0.6rem;
+		gap: var(--np-space-1) var(--np-space-2);
 		font-weight: 700;
 		line-height: 1.45;
 	}
 	.theme-tag {
 		flex: none;
-		padding: 0.05rem 0.55rem;
+		padding: 0 var(--np-space-2);
 		border-radius: 999px;
 		font-size: var(--sl-text-xs);
 		letter-spacing: 0.06em;
@@ -446,14 +447,14 @@ const tail = (name: string) => {
 		word-break: auto-phrase;
 	}
 
-	/* 階段: 4つの段を横に並べ、下をそろえて、左から右へ高くする。上にボールが乗る分の余白を取る */
+	/* 階段: 4つの段を横に並べ、下をそろえて、左から右へ高くする。上にボールが乗る分の余白（ボール 28px と浮かせる 3px が入る --np-space-6）を取る */
 	.stairs {
 		position: relative;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		align-items: end;
 		gap: var(--gap);
-		padding-top: 2.1rem;
+		padding-top: var(--np-space-6);
 	}
 	.stair {
 		position: relative;
@@ -461,10 +462,10 @@ const tail = (name: string) => {
 		flex-direction: column;
 		align-items: flex-start;
 		justify-content: flex-start;
-		gap: 0.1rem;
+		gap: var(--np-space-1);
 		height: calc(var(--h0) + var(--i) * var(--hs));
 		margin: 0;
-		padding: 0.4rem 0.45rem 0;
+		padding: var(--np-space-2) var(--np-space-2) 0;
 		overflow: hidden;
 		border: 1px solid rgba(244, 241, 230, 0.26);
 		border-bottom: none;
@@ -550,8 +551,8 @@ const tail = (name: string) => {
 	.stair.is-past::after {
 		content: '';
 		position: absolute;
-		top: 0.4rem;
-		right: 0.35rem;
+		top: var(--np-space-2);
+		right: var(--np-space-2);
 		width: 1rem;
 		height: 1rem;
 		border-radius: 50%;
@@ -596,9 +597,9 @@ const tail = (name: string) => {
 	.card {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: var(--np-space-3);
 		min-width: 0;
-		padding: 0.75rem 0.7rem 0.8rem;
+		padding: var(--np-space-3);
 		border-radius: 0 0 1rem 1rem;
 		background: rgba(4, 18, 10, 0.36);
 		border: 1px solid rgba(244, 241, 230, 0.12);
@@ -609,7 +610,6 @@ const tail = (name: string) => {
 	}
 	/* 階段の下にすき間なく付けて、階段の床に見せる。床の線はライムで、少し光らせる */
 	.stairs + .card {
-		margin-top: -0.9rem;
 		border-top: 2px solid var(--lime);
 		box-shadow:
 			0 -1px 14px -2px rgba(198, 223, 74, 0.45),
@@ -619,7 +619,7 @@ const tail = (name: string) => {
 	.card-head {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--np-space-3);
 	}
 	.now {
 		flex: 1;
@@ -640,7 +640,7 @@ const tail = (name: string) => {
 	.now-label {
 		display: flex;
 		align-items: baseline;
-		gap: 0.4rem;
+		gap: var(--np-space-2);
 		font-size: var(--sl-text-xs);
 		font-weight: 800;
 		letter-spacing: 0.04em;
@@ -652,7 +652,7 @@ const tail = (name: string) => {
 	}
 	.now-name {
 		display: block;
-		margin-top: 0.1rem;
+		margin-top: var(--np-space-1);
 		font-weight: 700;
 		line-height: 1.4;
 		word-break: auto-phrase;
@@ -663,7 +663,7 @@ const tail = (name: string) => {
 	}
 	.now-link .arrow {
 		display: inline-block;
-		margin-left: 0.35em;
+		margin-left: var(--np-space-1);
 		color: var(--lime);
 		transition: transform 0.15s ease;
 	}
@@ -786,6 +786,7 @@ const tail = (name: string) => {
 
 	.menu-link {
 		justify-self: start;
+		margin-top: var(--np-space-4);
 		display: inline-flex;
 		align-items: center;
 		font-weight: 700;

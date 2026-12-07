@@ -133,9 +133,13 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 </script>
 
 <style>
-	/* 帯の高さ（説明の行・ボタン 3rem・上下の余白）。ページの下の余白にも使う */
+	/*
+	 * 帯の高さ（説明の行・ボタン 3rem・上下の余白。--np-cta-bar）。ページの下の余白は、帯の高さに節の間と同じ余白（--np-space-7）を足す
+	 * （最後の節が帯に隠れず、帯との間も節どうしの間と同じに見えるように。余白の段階は nerima-pickle.astro）
+	 */
 	:global(html:has(.np-cta)) {
-		--np-cta-space: calc(6rem + env(safe-area-inset-bottom, 0px));
+		--np-cta-bar: 5.5rem;
+		--np-cta-space: calc(var(--np-cta-bar) + var(--np-space-7) + env(safe-area-inset-bottom, 0px));
 	}
 	:global(html:has(.np-cta) body) {
 		padding-bottom: var(--np-cta-space);
@@ -146,7 +150,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		bottom: 0;
 		/* Starlight のヘッダー（--sl-z-index-navbar）とメニューより下、本文より上 */
 		z-index: 9;
-		padding: 0.5rem 0.75rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+		padding: var(--np-space-2) var(--np-space-3) calc(var(--np-space-3) + env(safe-area-inset-bottom, 0px));
 		background: linear-gradient(180deg, rgba(10, 26, 17, 0.6), rgba(10, 26, 17, 0.92));
 		-webkit-backdrop-filter: blur(10px);
 		backdrop-filter: blur(10px);
@@ -165,8 +169,8 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		margin-inline: auto;
 	}
 	.np-cta-note {
-		margin: 0 0 0.35rem;
-		padding-left: 0.4rem;
+		margin: 0 0 var(--np-space-1);
+		padding-left: var(--np-space-2);
 		font-size: 0.72rem;
 		font-weight: 700;
 		line-height: 1.3;
@@ -176,7 +180,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: stretch;
-		gap: 0.45rem;
+		gap: var(--np-space-2);
 	}
 	/* 大きいボタン: 1行のまま。狭い幅では文字を少し縮める */
 	.np-cta-main {
@@ -185,7 +189,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		justify-content: center;
 		min-height: 3rem;
 		margin: 0;
-		padding: 0 0.6rem;
+		padding: 0 var(--np-space-3);
 		border: none;
 		border-radius: 999px;
 		background: linear-gradient(180deg, #d6ea6a, #c6df4a);
@@ -214,7 +218,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		justify-content: center;
 		max-width: 8.5rem;
 		min-height: 3rem;
-		padding: 0.2rem 0.75rem;
+		padding: var(--np-space-1) var(--np-space-3);
 		border: 1px solid rgba(244, 241, 230, 0.35);
 		border-radius: 999px;
 		color: #f4f1e6;
@@ -229,7 +233,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 	@media (max-width: 22.5rem) {
 		.np-cta-sub {
 			max-width: 5.6rem;
-			padding-inline: 0.55rem;
+			padding-inline: var(--np-space-2);
 		}
 	}
 	.np-cta-sub:hover {
@@ -245,12 +249,12 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 	.np-cta-alt {
 		position: absolute;
 		left: 0;
-		bottom: calc(100% + 0.75rem);
+		bottom: calc(100% + var(--np-space-3));
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.45rem;
-		padding: 0.6rem;
+		gap: var(--np-space-2);
+		padding: var(--np-space-3);
 		border-radius: 1rem;
 		background: #1b4a2f;
 		border: 1px solid rgba(244, 241, 230, 0.16);
@@ -264,7 +268,7 @@ const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(`${share.text
 		align-items: center;
 		min-height: 2.75rem;
 		margin: 0;
-		padding: 0 1rem;
+		padding: 0 var(--np-space-4);
 		border: 1px solid rgba(244, 241, 230, 0.3);
 		border-radius: 999px;
 		background: rgba(244, 241, 230, 0.08);

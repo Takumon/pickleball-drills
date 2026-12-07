@@ -3,10 +3,14 @@
  * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役の節「練習会の流れ」: 1回の練習会の4つの段（基礎 → 応用 → 実戦形式 → 対戦形式。名前は src/config/nerima-pickle.ts）を、
  * 階段の形のボタンと、このサイトの動く図で順に見せる。段とドリルは src/pages/fragments/nerima-pickle/_stages.ts。
  *
- * 節の組み立て（2026-12-08。書き手の指摘: 画像から階段と図までが1つの帯だと長くてだれる。PM が決めた試作）:
+ * 節の組み立て（2026-12-07。書き手の指摘: 画像から階段と図までが1つの帯だと長くてだれる。PM が決めた試作）:
  * - 深い緑の帯（Hero.astro）の外に置く、独立した節にする。見出しは、こんなメンバーと…・一緒に練習しませんかの節と同じ見た目（大きい太字・左のライムの縦線）。
  * - 枠（カード）では囲まない。4つの段の図を節の幅いっぱいに出すため。ほかの節と同じ並びだと分かるのは、見出しの見た目と節の間の余白（nerima-pickle.astro）で示す。
- * - パソコンの幅では、左に見出し・テーマ・説明、右に階段と図とメニューへのリンクを置き、右の列を広く取って図を大きく見せる。
+ * - スマホの見本がないとき（スクリプトが動かない）のパソコンの幅では、左に見出し・テーマ、右に階段と図を置き、右の列を広く取って図を大きく見せる。
+ * - 規則（書き手の指示 2026-12-07）: その回の練習メニューを本物のまま操作できるスマホの見本を、どの幅でも出す。
+ *   狭い幅（スマホ）では、見出し・テーマの例 → 階段と図 → その下にスマホの見本（グラフィックが先の方が分かりやすい）。
+ *   広い幅（60rem から）では、見出し・テーマの例を上に置き、その下を2列にして、左にスマホの見本、右に階段と図を置く（上と下の端をそろえる）。
+ *   この節には、練習メニューの別のページへ移るリンク・ボタンを置かない（書き手の指摘 2026-12-07。理由と、仕組み・大きさ・重さの扱いは、下のスクリプトの「スマホの見本」）。
  * - 色はダークの地に合わせてある。ライトのテーマでは、この節にだけ帯と同じ深い緑の地を敷く。
  *
  * 見せ方（2026-12-07。Figma の「2026年のトップWebデザイントレンド」から、ページの目的に効くものだけを採った。採ったものと採らないものは src/pages/nerima-pickle.astro の先頭）:
@@ -79,9 +83,9 @@ const tail = (name: string) => {
 	) : (
 		<section class="stages" data-stages style="--k: 0">
 			{/*
-				例の回の紹介: 見出し「練習会の流れ」→ テーマの例。帯の見出し「毎回テーマを1つ決めて、…順に練習します。」を受け、例のテーマの回がどう進むかを、下の階段と図で見せる。
+				例の回の紹介: 見出し「練習会の流れ」→ テーマの例。帯の見出し「毎回テーマを1つ決めて、…とことん練習します。」を受け、例のテーマの回がどう進むかを、下の階段と図で見せる。
 				前は見出しを「たとえば、こんなテーマの日」とし、テーマの下に「この1つのテーマを、基礎 → 応用 → 実戦形式 → 対戦形式の順に練習します。」と書いていた。
-				見出しは日本語として不自然で、説明の文は帯の見出しと下の図で伝わるので、見出しを変えて説明の文を外した（書き手の指摘 2026-12-08）。見出しに「1回の」を付けない（数を言っているように聞こえて固い。書き手の指摘）
+				見出しは日本語として不自然で、説明の文は帯の見出しと下の図で伝わるので、見出しを変えて説明の文を外した（書き手の指摘 2026-12-07）。見出しに「1回の」を付けない（数を言っているように聞こえて固い。書き手の指摘）
 			*/}
 			<div class="intro">
 				<h2 class="intro-title"><span class="h2-text">練習会の流れ</span></h2>
@@ -91,7 +95,7 @@ const tail = (name: string) => {
 				</p>
 			</div>
 			{/* 階段。左から右へ1段ずつ高くなる。今の段（aria-pressed）は図の進み具合（--fill）だけ下から満ち、ボールがその段の上に乗る */}
-			<div class="stairs">
+			<div class="stairs" role="group" aria-label="練習会の4つの段">
 				{stages.map((s, i) => (
 					<button type="button" class:list={['stair', { 'is-on': i === 0 }]} data-stair={i} aria-pressed={i === 0 ? 'true' : 'false'} style={`--i: ${i}; --fill: 0`}>
 						<span class="stair-fill" aria-hidden="true" />
@@ -112,12 +116,7 @@ const tail = (name: string) => {
 							const { head, last } = tail(s.name);
 							return (
 								<a class:list={['now-link', { 'is-on': i === 0 }]} href={s.url} data-now={i}>
-									<span class="now-label">
-										<span class="now-num" aria-hidden="true">
-											{String(i + 1).padStart(2, '0')}
-										</span>
-										{s.label}
-									</span>
+									<span class="now-label">{s.label}</span>
 									<span class="now-name">
 										{head}
 										<span class="nowrap">
@@ -144,9 +143,40 @@ const tail = (name: string) => {
 					))}
 				</div>
 			</div>
-			<a class="menu-link" href={data?.menuUrl}>
-				この日の練習メニューを見る<span aria-hidden="true"> →</span>
-			</a>
+			{/*
+				その回の練習メニューを本物のまま操作できるスマホの見本（どの幅でも。狭い幅では階段と図の下、広い幅では左の列。書き手の指示 2026-12-07）。決まりと理由は下のスクリプトの「スマホの見本」。
+				枠の形は、トップページの MenuShowcase.astro のスマホの枠と同じ（直すときはそろえる）。中身の iframe は、スクリプトが、節に近づいたときに入れる
+			*/}
+			<div class="preview" data-stages-preview data-src={data?.menuUrl}>
+				<p class="preview-cap">この日の練習メニュー</p>
+				<div class="ph-box" data-ph-box>
+					<div class="ph-phone">
+						<div class="ph-screen">
+							<div class="ph-viewport">
+								{/* 画面の上の状態の帯（時刻・電波・電池を簡単な図形で）と、上の中央の小さなカメラ。どの機種とも決めない形・時刻にする（MenuShowcase.astro と同じ） */}
+								<div class="ph-status" aria-hidden="true">
+									<span class="ph-clock">18:00</span>
+									<span class="ph-camera" />
+									<span class="ph-icons">
+										<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor">
+											<rect x="0" y="8" width="3" height="4" rx="0.8" />
+											<rect x="5" y="5.5" width="3" height="6.5" rx="0.8" />
+											<rect x="10" y="3" width="3" height="9" rx="0.8" />
+											<rect x="15" y="0" width="3" height="12" rx="0.8" />
+										</svg>
+										<svg width="26" height="12" viewBox="0 0 26 12" fill="none">
+											<rect x="0.6" y="0.6" width="22" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2" />
+											<rect x="2.4" y="2.4" width="15.5" height="7.2" rx="1.8" fill="currentColor" />
+											<rect x="24" y="4" width="1.6" height="4" rx="0.8" fill="currentColor" fill-opacity="0.45" />
+										</svg>
+									</span>
+								</div>
+								<div class="ph-page" data-ph-page />
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
 		</section>
 	)
 }
@@ -155,7 +185,125 @@ const tail = (name: string) => {
 	import { setupCourtAnimations } from '../../scripts/court-anim';
 	import { unpackScope } from '../../lib/frame-pack';
 
-	document.querySelectorAll<HTMLElement>('[data-stages]').forEach(init);
+	document.querySelectorAll<HTMLElement>('[data-stages]').forEach((root) => {
+		init(root);
+		setupPreview(root);
+	});
+
+	/*
+	 * スマホの見本（書き手の指示 2026-12-07）: その回の練習メニューを本物のまま操作できるスマホの見本を、どの幅でも出す。
+	 *   狭い幅では階段と図の下に、広い幅（60rem から）では2列にして、左にスマホの見本、右に階段と図を置く（並べ方はスタイルの「広い幅では…」）。
+	 * - なぜ: 4つの段の図で流れを見て、その日に実際に配るメニューを、その場でさわって確かめられるようにする。狭い幅でグラフィック（階段と図）を先にするのは、
+	 *   その方が分かりやすいため（書き手の指示）。広い幅で左右に並べるのも書き手の指示。前はパソコンの幅だけ、左の列の空きに置く案だった。
+	 *   トップページの「練習メニューを組んで…」の帯（MenuShowcase.astro）の見本は飾り（押せない）だが、ここは本物を操作できることが大事。
+	 * - 規則: この節には、練習メニューの別のページへ移るリンク・ボタンを置かない（書き手の指摘 2026-12-07: ここでページから離れさせるともったいない。
+	 *   ボタンだけがいびつな位置になる）。練習メニューは、スマホの見本の中で見て触ってもらう。
+	 * - 中身は同じサイトのページ（/m/<回のキー>/ から練習メニューへ移る）を iframe で、スマホの幅（幅 360px）のまま描き、枠に合わせて縮める（--s）。
+	 *   行を開くと図が動き、枠の中でスクロールできる。
+	 * - 大きさの規則: スマホの見本の大きさは、見ている画面の高さ（vh・innerHeight など）から決めない（書き手の指摘 2026-12-07: 縦幅が短く見え、横向きのタブレットで変になる）。
+	 *   中の画面は MenuShowcase.astro と同じ 360px × 780px（縦横の比 9:19.5）に決めておき、縦横の比を保ったまま縮める（--s）。どの向き・高さでも、枠は縦長のスマホの形のまま。
+	 *   - 狭い幅: 枠の幅は、置き場所の幅の WIDE 倍と PMAX の小さいほう。画面の中にスマホの枠が入る入れ子になるので、枠の左右に余白を残し、
+	 *     枠の外でページをスクロールできるようにする（枠の中のスクロールに吸い込まれて抜け出せなくならないように）。
+	 *   - 広い幅（2列）: 左右の列の上と下の端をそろえる（書き手の指摘 2026-12-07: 隙間と縦横の位置をそろえて、ごちゃっとさせない）。
+	 *     枠の高さを、右の列の「いちばん高い段（04）の上の端から、図のカードの下の端まで」に合わせ、幅はその高さと縦横の比から決める。
+	 *     右の列の高さは右の列の幅と図の面の縦横の比で決まり、左の枠の大きさには左右されない（測り直しが回り続けない）。
+	 *     そのために、階段と図のカードは grid の行に引き伸ばされないよう align-self で止めている（スタイルの 60rem から）。
+	 *     前は止めておらず、見本が右の列より高いと行が伸びてカードも伸び、狭い幅から広い幅に変えたとき測り直しが約60回続いた（コードレビューの指摘 2026-12-07）。
+	 * - iframe の中のリンクで行き先の窓を決めていないもの（ヘッダーのサイト名など）は、枠の中ではなく、このページ自体を移す（枠の中で別のページへ行くと戻れないため）。
+	 *   ドリルの中身のリンクは、練習メニューのページの決まりのまま別のタブで開く。
+	 * - 重さ（docs/decisions.md「最初に見える1枚のほかは HTML に入れず、あとから読み込む」）: ページの HTML には枠だけを書き、iframe は、この見本が画面に近づいてから作る（スマホでも）。
+	 *   データセーバーの端末でも同じ（別のページへのリンクを置かないので、見本がこの節で練習メニューを見る唯一の所になるため）。
+	 * - スクリプトが動かないときは、見本を出さない（印 has-phone が付いたときだけ出す。中身の iframe を作れず、空の枠になるため）。
+	 */
+	function setupPreview(root: HTMLElement) {
+		const box = root.querySelector<HTMLElement>('[data-stages-preview]');
+		const phBox = box?.querySelector<HTMLElement>('[data-ph-box]');
+		const page = box?.querySelector<HTMLElement>('[data-ph-page]');
+		const stairs = root.querySelector<HTMLElement>('.stairs');
+		const card = root.querySelector<HTMLElement>('.card');
+		const src = box?.dataset.src;
+		if (!box || !phBox || !page || !stairs || !card || !src) return;
+		// 大きさを決める仕組みと、近づいたら読み込む仕組みがない古い端末では、見本を出さない（印だけ付いて空の枠が残らないように。コードレビューの指摘 2026-12-07）
+		if (!('ResizeObserver' in window) || !('IntersectionObserver' in window)) return;
+		root.classList.add('has-phone');
+		/** 中の画面の大きさ（スマホの幅の CSS ピクセル）と、縮める前の縁の幅。スタイルの .preview と同じ値 */
+		const VW = 360;
+		const VH = 780;
+		const BZ = 9;
+		const BAND = 2;
+		/** 狭い幅の枠の幅: 置き場所の幅の WIDE 倍と、PMAX px の小さいほう */
+		const WIDE = 0.84;
+		const PMAX = 300;
+		/** 2列にする幅。スタイルの @media (min-width: 60rem) と同じ */
+		const two = window.matchMedia('(min-width: 60rem)');
+		let last = '';
+		const fit = () => {
+			let s: number;
+			if (two.matches) {
+				// 右の列の、いちばん高い段の上の端（階段の上のボールの余白の下）から、図のカードの下の端までの高さ
+				const top = stairs.getBoundingClientRect().top + parseFloat(getComputedStyle(stairs).paddingTop);
+				const h = card.getBoundingClientRect().bottom - top;
+				if (h <= 0) return;
+				s = (h - 2 * BAND) / (VH + 2 * BZ);
+			} else {
+				const w = phBox.clientWidth;
+				if (!w) return;
+				s = (Math.min(PMAX, w * WIDE) - 2 * BAND) / (VW + 2 * BZ);
+			}
+			const v = String(Math.floor(s * 10000) / 10000);
+			if (v === last) return;
+			last = v;
+			box.style.setProperty('--s', v);
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		[phBox, stairs, card].forEach((el) => ro.observe(el));
+		two.addEventListener('change', fit);
+
+		let frame: HTMLIFrameElement | null = null;
+		const make = () => {
+			if (frame) return;
+			frame = document.createElement('iframe');
+			frame.title = 'この日の練習メニュー';
+			frame.addEventListener('load', () => {
+				frame!.classList.add('is-ready');
+				// 中のリンクで、行き先の窓を決めていないもの（ヘッダーのサイト名など）は、このページ自体を移す（ページ内の # は除く）。
+				// ドリルの中身のリンクは、練習メニューのページが別のタブで開くようにしているので、そのままにする。同じサイトなので中の文書に手が届く
+				try {
+					frame!.contentDocument?.addEventListener(
+						'click',
+						(e) => {
+							// iframe の中の要素は、このページの HTMLAnchorElement とは別の窓の型なので、instanceof では見分けない
+							const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null | undefined;
+							if (a && !a.target && !a.getAttribute('href')!.startsWith('#')) a.target = '_top';
+						},
+						true,
+					);
+				} catch {
+					/* 届かないときは、枠の中で移る */
+				}
+			});
+			frame.src = src;
+			page.append(frame);
+		};
+		const io = new IntersectionObserver(
+			(es) => {
+				if (es.some((e) => e.isIntersecting)) {
+					io.disconnect();
+					make();
+				}
+			},
+			{ rootMargin: '400px 0px' },
+		);
+		// 見張りを始めるのは、ページを読み込み終えて手が空いてから（パソコンの幅では節が最初の画面のすぐ下にあり、すぐ近づいたと見なされるため。
+		// 帯の画像と、階段の1段目の図の準備の邪魔をしない。トップページの MenuShowcase.astro と同じ決まり）
+		const watch = () => {
+			if ('requestIdleCallback' in window) requestIdleCallback(() => io.observe(box), { timeout: 3000 });
+			else setTimeout(() => io.observe(box), 300);
+		};
+		if (document.readyState === 'complete') watch();
+		else window.addEventListener('load', watch, { once: true });
+	}
 
 	function init(root: HTMLElement) {
 		const stage = root.querySelector<HTMLElement>('[data-stages-stage]')!;
@@ -177,7 +325,11 @@ const tail = (name: string) => {
 		let played = 0;
 		let active = 0;
 		let paused = reduce;
-		if (reduce) root.classList.add('no-motion');
+		if (reduce) {
+			root.classList.add('no-motion');
+			// 「視差効果を減らす」設定では自動で送らず、段を押して移るので、移った段の題名を読み上げる（PR #118 のレビューの指摘）
+			live.setAttribute('aria-live', 'polite');
+		}
 
 		/** 図の手を送る面（court-anim.ts の .anim-stage）は使わないので、フォーカスと読み上げの案内を外す */
 		const quiet = (s: HTMLElement) =>
@@ -187,6 +339,8 @@ const tail = (name: string) => {
 				a.removeAttribute('aria-label');
 			});
 		slides.forEach(quiet);
+		// 「視差効果を減らす」設定では、最初の段も満ちた形で出す（go() と同じ）
+		if (reduce) stairs[0]?.style.setProperty('--fill', '1');
 
 		/** 段 k の階段の満ち具合（0〜1）を書く。同じ値なら書かない */
 		const lastFill: number[] = [];
@@ -268,6 +422,8 @@ const tail = (name: string) => {
 				setFill(j, j < k ? 1 : 0);
 			});
 			ended[k] = false;
+			// 「視差効果を減らす」設定では図が終わりの手で止まって出る（満ち具合を伸ばす run() も動かない）ので、今の段を満ちた形にする（PR #118 のレビューの指摘）
+			if (reduce) setFill(k, 1);
 			start(k);
 			need(k);
 			pump();
@@ -406,7 +562,7 @@ const tail = (name: string) => {
 		--h0: 3.4rem;
 		--hs: 1.05rem;
 		--gap: var(--np-space-1);
-		/* 題・テーマ・説明・階段・図のカードは1つのまとまり。間の余白は子の側で決める（説明と階段の間は階段の上のボールの分だけ。余白の段階は nerima-pickle.astro） */
+		/* 見出し・テーマの例・階段・図のカードは1つのまとまり。間の余白は子の側で決める（テーマの例と階段の間は階段の上のボールの分だけ。余白の段階は nerima-pickle.astro） */
 		display: grid;
 		gap: 0;
 		min-width: 0;
@@ -423,7 +579,7 @@ const tail = (name: string) => {
 	:where(.stages, .card, .card-head, .now, .stage) > * {
 		margin: 0;
 	}
-	/* 見出し → テーマ → 説明は1つのまとまり（こんなメンバーと…の節の見出しと箇条書きの間と同じ 4） */
+	/* 見出し → テーマの例は1つのまとまり（こんなメンバーと…の節の見出しと箇条書きの間と同じ 4） */
 	.intro {
 		display: grid;
 		gap: var(--np-space-4);
@@ -486,6 +642,8 @@ const tail = (name: string) => {
 		align-items: end;
 		gap: var(--gap);
 		padding-top: var(--np-space-6);
+		/* 狭いときに番号とチェックの印を小さくするため（下の @container stairs） */
+		container: stairs / inline-size;
 	}
 	.stair {
 		position: relative;
@@ -598,6 +756,20 @@ const tail = (name: string) => {
 		}
 	}
 	/*
+	 * 階段が狭いとき（1段の幅が約 60px 未満。ライトのテーマの 320px で約 57px）は、段の番号とチェックの印を小さくし、印を段の右の端へ寄せる。
+	 * 前は番号（「03」約 28px）と印（16px）が約 5px 重なっていた（PR #118 のレビューの指摘。320px のライトで測った。ダークは約 7px 離れていた）
+	 */
+	@container stairs (max-width: 16.5rem) {
+		.stair-num {
+			font-size: 1.1rem;
+		}
+		.stair.is-past::after {
+			right: var(--np-space-1);
+			width: 0.85rem;
+			height: 0.85rem;
+		}
+	}
+	/*
 	 * 今の段の上に乗るボール。段の真ん中（横）と、段の上の面（縦）へ動かす。
 	 * 横は一定の速さで、縦は少し行き過ぎて戻る動き（跳んで乗る感じ）にする
 	 */
@@ -668,7 +840,7 @@ const tail = (name: string) => {
 	.now-link.is-on {
 		visibility: visible;
 	}
-	/* 段の番号と名前は上の階段の札と同じなので、図のカードでは見せない（書き手の指摘 2026-12-08: 縦の高さを削りたい）。読み上げには残す */
+	/* 段の番号と名前は上の階段の札と同じなので、図のカードでは見せない（書き手の指摘 2026-12-07: 縦の高さを削りたい）。読み上げには残す */
 	.now-label {
 		position: absolute;
 		width: 1px;
@@ -676,10 +848,6 @@ const tail = (name: string) => {
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-	.now-num {
-		font-variant-numeric: tabular-nums;
-		opacity: 0.75;
 	}
 	.now-name {
 		display: block;
@@ -814,41 +982,26 @@ const tail = (name: string) => {
 		display: none;
 	}
 
-	.menu-link {
-		justify-self: start;
-		margin-top: var(--np-space-4);
-		display: inline-flex;
-		align-items: center;
-		font-weight: 700;
-		font-size: var(--sl-text-sm);
-		color: #e2f0a2;
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-	.menu-link:hover {
-		color: var(--lime);
-	}
-
 	/*
-	 * パソコンの幅では2列にする。左に見出し・テーマ・説明、右に階段・図のカード・メニューへのリンク。
-	 * 右の列を左の 1.5 倍にして図を大きく見せる（64rem の幅で約 36rem）。図の面は少し横長にして、節が画面の高さに収まるようにする
+	 * スマホの見本がないとき（スクリプトが動かない）のパソコンの幅: 2列にする。左に見出し・テーマ、右に階段・図のカード。
+	 * 右の列を左の 1.5 倍にして図を大きく見せる（64rem の幅で約 36rem）。図の面は少し横長にして、節が画面の高さに収まるようにする。
+	 * 見本があるとき（has-phone）の並べ方は、下の「広い幅では左にスマホの見本、右に階段と図」
 	 */
 	@media (min-width: 50rem) {
-		.stages {
+		.stages:not(.has-phone) {
 			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 			column-gap: var(--np-space-8);
 		}
-		.intro {
+		.stages:not(.has-phone) .intro {
 			grid-column: 1;
-			grid-row: 1 / span 3;
-			/* 左の列は短いので、図の横でスクロールしても止まって見えるようにし、下が大きく空いて見えないようにする（レビューの指摘 2026-12-08） */
+			grid-row: 1 / span 2;
+			/* 左の列は短いので、図の横でスクロールしても止まって見えるようにし、下が大きく空いて見えないようにする（レビューの指摘 2026-12-07） */
 			align-self: start;
 			position: sticky;
 			top: calc(var(--sl-nav-height, 4rem) + var(--np-space-5));
 		}
-		.stairs,
-		.card,
-		.menu-link {
+		.stages:not(.has-phone) .stairs,
+		.stages:not(.has-phone) .card {
 			grid-column: 2;
 		}
 		:global(:root[data-theme='light']) .stages {
@@ -856,6 +1009,266 @@ const tail = (name: string) => {
 		}
 		.stage {
 			--stage-ar: 1.15;
+		}
+	}
+	/*
+	 * スマホの見本（決まりはスクリプトの「スマホの見本」）。スクリプトが動かないときは出さない（印 has-phone がない）。
+	 * 狭い幅では、図のカードの下に、題「この日の練習メニュー」→ 枠 の順に、真ん中にそろえて置く。図のカードとの間は、節の中のまとまりの切れ目として 7 空ける。
+	 * 題は残す（狭い幅では、図の下に急にスマホが出てくるので、何の画面かを先に言う。広い幅では、右の階段の上のボールの余白と同じ高さに収まる）
+	 */
+	.preview {
+		display: none;
+	}
+	.has-phone .preview {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--np-space-3);
+		min-width: 0;
+		margin-top: var(--np-space-7);
+	}
+	/*
+	 * 規則（書き手の指示・指摘 2026-12-07）: 広い幅（60rem から）では2列にし、左にスマホの見本、右に階段と図を置く。見出しとテーマの例は2列の上。
+	 * 2列にしたら、隙間と縦横の位置をそろえて、ごちゃっとさせない。
+	 * - HTML の順は「図 → スマホの見本」のまま（狭い幅の並び）で、見た目だけ grid の場所で左右に置く（見本を2つ書かない）。
+	 * - 上の端: 左の題の上の端を、右の階段の上の端（ボールが乗る余白の上）にそろえる。題の高さと、題と枠の間（合わせて 6）が、ボールの余白（6）と同じなので、
+	 *   枠の上の端は、いちばん高い段（04）の上の端にそろう。下の端: 枠の下の端を、図のカードの下の端にそろえる（枠の大きさはスクリプトが右の列の高さから決める）。
+	 * - 右の列の幅は 28rem まで（1280×800 で、節の見出しから2列の下までが画面に収まる大きさ）。図（縦長のコート）の縦横の比に近い面（--stage-ar 0.95）にして、カードの中で図の左右が大きく空かないようにする。
+	 *   2列のまとまりは、節の真ん中に寄せる（書き手が選んだ 2026-12-07。前は見出しと同じ左の端から置き、右に約 14rem の空きが残ってつり合いが悪かった）。
+	 *   見出しとテーマの例は、今までどおり節の左の端から置く（見出しの左の端と2列の左の端はそろわない）。
+	 * - 2列の間は 7、見出しのまとまりと2列の間は 7（ページの「まとまりの間」の段階）。
+	 * - 60rem より狭い幅（タブレットの縦など）は2列にしない。右の列が細くなり、図が小さくなるため（820px で試した）。狭い幅と同じく縦に積む。
+	 *   そのうち 40〜60rem では、階段と図のカードを 2列のときと同じ 28rem までにして真ん中に置き、図の面も同じ縦横の比にする
+	 *   （節の幅いっぱいにすると、縦長のコートの図の左右が大きく空き（820px で左右に約 80px）、カードも画面より高くなったため）
+	 * - 見出しは止めて見せない（sticky をやめる。左の列は見本で埋まるため）
+	 */
+	@media (min-width: 40rem) and (max-width: 59.99rem) {
+		.has-phone .stairs,
+		.has-phone .card {
+			grid-column: 1 / -1;
+			justify-self: center;
+			width: 100%;
+			max-width: 28rem;
+		}
+		.has-phone .intro,
+		.has-phone .preview {
+			grid-column: 1 / -1;
+		}
+		.has-phone .stage {
+			--stage-ar: 0.95;
+		}
+	}
+	@media (min-width: 60rem) {
+		.has-phone {
+			/* 左右の 1fr で2列のまとまりを真ん中に寄せる。2列の間（7）は列にして、左右の 1fr には隙間を足さない */
+			grid-template-columns: 1fr auto var(--np-space-7) minmax(0, 28rem) 1fr;
+			column-gap: 0;
+		}
+		.has-phone .intro {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			position: static;
+			margin-bottom: var(--np-space-7);
+		}
+		.has-phone .preview {
+			grid-column: 2;
+			grid-row: 2 / span 2;
+			align-self: start;
+			margin-top: 0;
+		}
+		.has-phone .preview-cap {
+			align-self: center;
+			height: calc(var(--np-space-6) - var(--np-space-3));
+			line-height: calc(var(--np-space-6) - var(--np-space-3));
+		}
+		.has-phone .stairs {
+			grid-column: 4;
+			grid-row: 2;
+			align-self: end;
+		}
+		.has-phone .card {
+			grid-column: 4;
+			grid-row: 3;
+			align-self: start;
+		}
+		.has-phone .stage {
+			--stage-ar: 0.95;
+		}
+	}
+	.preview-cap {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		line-height: 1.4;
+		color: rgba(244, 241, 230, 0.72);
+	}
+	/* 枠を置ける所（節の幅いっぱい）。狭い幅では、スクリプトがこの幅だけから縮める倍率 --s を決める（2列では右の列の高さから。どちらも画面の高さは使わない） */
+	.ph-box {
+		display: flex;
+		justify-content: center;
+		align-self: stretch;
+		min-width: 0;
+	}
+	/*
+	 * スマホの枠。トップページの MenuShowcase.astro の .sc-device・.sc-phone・.sc-screen・.sc-status と同じ見た目（直すときはそろえる）。
+	 * 中の画面は幅 360px・高さ 780px（縦横の比 9:19.5。MenuShowcase.astro と同じ）の画面として作り、--s 倍に縮めて入れる。縁は細く均一、画面と縁で丸みの中心をそろえ、金属のような明暗の細い帯と輪郭のハイライト、
+	 * 数段の柔らかい影（正面に置いても浮いて見えるよう、右下へ少しずらす）。傾けない
+	 */
+	.preview {
+		--s: 0.7;
+		--vw: 360px;
+		--vh: 780px;
+		--r: calc(46px * var(--s));
+		--bz: calc(9px * var(--s));
+		--band: 2px;
+	}
+	.ph-phone {
+		position: relative;
+		flex: none;
+		padding: var(--bz);
+		border: var(--band) solid transparent;
+		border-radius: calc(var(--r) + var(--bz) + var(--band));
+		background:
+			linear-gradient(#060807, #060807) padding-box,
+			linear-gradient(135deg, #b9c2bd 0%, #59625d 14%, #1f2623 34%, #121715 52%, #2c3430 72%, #7d8782 90%, #c3ccc7 100%) border-box;
+		box-shadow:
+			inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+			0 0 0 0.5px rgba(0, 0, 0, 0.55),
+			1px 2px 2px rgba(2, 18, 10, 0.3),
+			4px 8px 14px -4px rgba(2, 18, 10, 0.35),
+			14px 24px 38px -12px rgba(2, 18, 10, 0.5),
+			30px 54px 80px -28px rgba(2, 18, 10, 0.7);
+	}
+	/* 外側の輪郭の細いハイライト。上と左上が明るく、下へいくほど消える */
+	.ph-phone::before {
+		content: '';
+		position: absolute;
+		inset: calc(-1 * var(--band));
+		padding: 1px;
+		border-radius: inherit;
+		background: linear-gradient(170deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.12) 22%, transparent 45%, transparent 80%, rgba(255, 255, 255, 0.22));
+		-webkit-mask:
+			linear-gradient(#000 0 0) content-box,
+			linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask:
+			linear-gradient(#000 0 0) content-box exclude,
+			linear-gradient(#000 0 0);
+		pointer-events: none;
+	}
+	.ph-screen {
+		position: relative;
+		width: calc(var(--vw) * var(--s));
+		height: calc(var(--vh) * var(--s));
+		overflow: hidden;
+		border-radius: var(--r);
+		background: var(--sl-color-bg);
+		/* 角の丸みの外へ、縮めた中身がはみ出して見えないようにする */
+		isolation: isolate;
+	}
+	/* 画面の縁の細い影（ガラスの縁）。中身の操作の邪魔をしないよう、押せない層にする */
+	.ph-screen::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+		pointer-events: none;
+	}
+	.ph-viewport {
+		display: flex;
+		flex-direction: column;
+		width: var(--vw);
+		height: var(--vh);
+		overflow: hidden;
+		transform: scale(var(--s));
+		transform-origin: 0 0;
+	}
+	/* 画面の上の状態の帯。練習メニューのページの上のサイト名と同じ色 */
+	.ph-status {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		height: 46px;
+		padding: 4px 30px 0 34px;
+		box-sizing: border-box;
+		background: var(--sl-color-bg-nav);
+		color: var(--sl-color-white);
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.01em;
+	}
+	/* この節は文字の色をダークの色に固定している（上の .stages）ので、ライトのテーマでは、中のページのヘッダーと同じ濃い文字に戻す */
+	:global(:root[data-theme='light']) .ph-status {
+		color: #17181c;
+	}
+	.ph-status > *,
+	.ph-icons > * {
+		margin: 0;
+	}
+	.ph-icons {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.ph-icons svg {
+		display: block;
+	}
+	/*
+	 * 上の中央の小さな横長の丸いカメラ。規則: カメラは枠の左右の真ん中に置く（書き手の指摘 2026-12-07: 真ん中に来ていない）。
+	 * 前は margin-left: -31px で寄せていたが、上の「.ph-status > * { margin: 0 }」に打ち消されて、縮めた後で約 24px 右にずれていた。
+	 * 余白の決まりに左右されないよう、left: 50% と translateX(-50%) で置く（カメラの幅にも、枠の幅や縮め方にも左右されない）
+	 */
+	.ph-camera {
+		position: absolute;
+		top: 14px;
+		left: 50%;
+		width: 62px;
+		height: 20px;
+		transform: translateX(-50%);
+		border-radius: 999px;
+		background: #000;
+	}
+	.ph-camera::after {
+		content: '';
+		position: absolute;
+		top: 6px;
+		right: 9px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 35%, #2a3b4a, #0a0f14 60%);
+	}
+	/* 練習メニューのページ（iframe）を入れる所。読み込むまでは画面の地の色だけを見せ、読み込んだらふわっと出す */
+	/*
+	 * 状態の帯の下に 2px だけ潜らせる。縮めた iframe の上の端が端数の位置になると、帯との境目に細い線が切れ切れに見えたため
+	 * （中のページのヘッダーの上の 2px は帯と同じ色の地だけなので、隠れても変わらない）
+	 */
+	.ph-page {
+		flex: 1;
+		min-height: 0;
+		margin: -2px 0 0;
+		background: var(--sl-color-bg);
+	}
+	.ph-page :global(iframe) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		border: 0;
+		opacity: 0;
+		transition: opacity 0.3s ease;
+	}
+	.ph-page :global(iframe.is-ready) {
+		opacity: 1;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ph-page :global(iframe) {
+			transition: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

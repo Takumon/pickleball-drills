@@ -1,0 +1,308 @@
+---
+/**
+ * 紹介ページの実験版（ニューモフィズム。src/pages/nerima-pickle-neu.astro）の1つ目の節。中身と並びは本番の Hero.astro と同じ:
+ * 画像 → 吹き出し → 見出し → 1回の練習会の数字3つ → 参加のしかたの節へ移るボタン。
+ * 数字の並びは、ドリル練習の時間 → 練習球 → 1面の人数（本番で進めている並び替えに合わせる）。
+ * 見せ方:
+ * - 帯の色を敷かず、ページの地（深い緑の1色）の上に置く。画像は浮き出しのカードに入れる。
+ * - 吹き出しは、地より少し明るい面を、形に沿う2つの影（filter: drop-shadow）で浮かせる。しっぽも同じ影で本体とつながる。ライムは使わない。
+ * - 数字3つは、それぞれへこみの札に入れる（読むもの）。時間の帯は、へこみの溝にくすんだ緑を満たす。
+ * - 「参加のしかたを見る ↓」は押せるので、浮き出しの丸いボタンにし、文字と縁をライムにする。押すとへこむ。
+ */
+import { Image } from 'astro:assets';
+import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, NP_LEAD, npHeadlineLineHtml } from '../../config/nerima-pickle';
+import circleBanner from '../../assets/circle-banner.jpg';
+---
+
+<section class="band">
+	<div class="intro">
+		<div class="brand">
+			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
+		</div>
+		<p class="headline">
+			<span class="line lead"><span class="bubble">{NP_LEAD}</span></span>
+			{NP_HEADLINE_LINES.map((line, i) => <span class="line" style={`animation-delay: ${0.12 * (i + 1)}s`} set:html={npHeadlineLineHtml(line)} />)}
+		</p>
+		<ul class="stats">
+			<li class="time">
+				<span class="pre">{NP_FACTS.time.pre}</span>
+				<span class="val"><b>{NP_FACTS.time.num}</b></span>
+				<span class="post">{NP_FACTS.time.post}</span>
+				<span class="meter" aria-hidden="true"><span class="meter-fill" style={`--share: ${NP_BASIC_SHARE}`}></span></span>
+			</li>
+			<li class="balls">
+				<span class="pre">{NP_FACTS.balls.pre}</span>
+				<span class="val"><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+			</li>
+			<li class="court">
+				<span class="pre">{NP_FACTS.court.pre}</span>
+				<span class="val"><b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
+			</li>
+		</ul>
+		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
+	</div>
+</section>
+
+<style>
+	.band :where(p, ul) {
+		margin: 0;
+	}
+	.band {
+		display: grid;
+		padding-top: var(--np-space-4);
+		color: var(--brand-paper);
+	}
+	.intro {
+		display: grid;
+		gap: var(--np-space-4);
+		align-content: start;
+		min-width: 0;
+		container-type: inline-size;
+	}
+	/* 画像は浮き出しのカード。縁に細い明るい線を重ね、影の上でも角がにじまないようにする */
+	.brand {
+		position: relative;
+		overflow: hidden;
+		margin-bottom: var(--np-space-3);
+		border-radius: 1rem;
+		box-shadow: var(--neu-raise);
+	}
+	.brand::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px rgba(244, 241, 230, 0.08);
+		pointer-events: none;
+	}
+	.banner {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.headline {
+		font-size: clamp(1.05rem, 100cqi / 13.6, 1.25rem);
+		font-weight: 800;
+		line-height: 1.45;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.headline .line {
+		display: block;
+		animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+	}
+	.headline .lead {
+		margin-bottom: var(--np-space-4);
+	}
+	/*
+	 * 吹き出し: 地より少し明るい面。影は filter: drop-shadow にして、本体としっぽを1つの形として浮かせる（box-shadow ではしっぽに影が付かない）。
+	 * しっぽは本番と同じ形（clip-path の path()。付け根を本体の平らな下の辺に曲線で広げ、上の端を本体の中へ 2px 重ねる）
+	 */
+	.bubble {
+		display: table;
+		position: relative;
+		font-size: 0.72em;
+		font-weight: 600;
+		line-height: 1.4;
+		letter-spacing: 0.02em;
+		padding: var(--np-space-2) var(--np-space-4);
+		border-radius: 12px;
+		background: #1e4a31;
+		color: rgba(244, 241, 230, 0.92);
+		filter: drop-shadow(4px 4px 6px var(--neu-lo)) drop-shadow(-3px -3px 5px var(--neu-hi));
+	}
+	.bubble::after {
+		content: '';
+		position: absolute;
+		left: 16px;
+		top: calc(100% - 2px);
+		width: 22px;
+		height: 12px;
+		background: inherit;
+		clip-path: path('M0 0H22V2C15 2 10.5 5 6.6 10.6C5.9 11.7 4.6 11.5 4.6 10.3C4.7 6.8 3.8 3.2 0 2Z');
+	}
+	.headline :global(em) {
+		font-style: normal;
+		color: var(--brand-lime);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(0.4em);
+			filter: blur(6px);
+		}
+	}
+	/* 数字3つ: へこみの札を横に3つ。最初の札（ドリル練習の時間）は字が長いので広めに取る */
+	.stats {
+		display: grid;
+		grid-template-columns: 1.5fr 1fr 1fr;
+		gap: var(--np-space-2);
+		padding: 0;
+		list-style: none;
+	}
+	.stats li {
+		display: flex;
+		flex-direction: column;
+		/* 札の高さは、いちばん中身の多い札（時間）にそろう。ほかの札は中身を上下の真ん中に置き、下が空いて見えないようにする */
+		justify-content: center;
+		gap: var(--np-space-1);
+		margin: 0;
+		padding: var(--np-space-3) var(--np-space-2) var(--np-space-3) var(--np-space-3);
+		border-radius: 0.9rem;
+		box-shadow: var(--neu-inset-sm);
+		min-width: 0;
+	}
+	.pre,
+	.post {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		line-height: 1.3;
+		color: rgba(244, 241, 230, 0.82);
+	}
+	.val {
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.val b {
+		font-size: 1.75rem;
+		font-weight: 900;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	.stats .time .val b {
+		font-size: 1.3rem;
+	}
+	/* 4時間のうち3時間20分: へこみの溝に、くすんだ緑を満たす（ライムは押せるものだけ） */
+	.meter {
+		display: block;
+		height: 6px;
+		margin-top: var(--np-space-1);
+		border-radius: 999px;
+		box-shadow:
+			inset 1px 1px 2px var(--neu-lo),
+			inset -1px -1px 2px var(--neu-hi);
+		overflow: hidden;
+	}
+	.meter-fill {
+		display: block;
+		width: calc(var(--share) * 100%);
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, #7fae8c, var(--neu-sage));
+		transform-origin: left center;
+		animation: fill 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.5s both;
+	}
+	@keyframes fill {
+		from {
+			transform: scaleX(0);
+		}
+	}
+	/* 押せるボタン: 浮き出しの丸い形に、ライムの文字と縁。押すとへこむ */
+	.jump {
+		justify-self: start;
+		margin-top: var(--np-space-2);
+		padding: var(--np-space-2) var(--np-space-5);
+		border-radius: 999px;
+		border: 1.5px solid rgba(198, 223, 74, 0.7);
+		background: var(--neu-base);
+		box-shadow: var(--neu-raise-sm);
+		color: var(--brand-lime);
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.4;
+		text-decoration: none;
+		transition:
+			box-shadow 0.15s ease,
+			border-color 0.15s ease;
+	}
+	.jump:hover {
+		border-color: var(--brand-lime);
+	}
+	.jump:active {
+		box-shadow: var(--neu-inset-sm);
+	}
+	.jump:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 3px;
+	}
+
+	@container (max-width: 21rem) {
+		.val b {
+			font-size: 1.5rem;
+		}
+		.stats .time .val b {
+			font-size: 1.1rem;
+		}
+		.stats li {
+			padding-inline: var(--np-space-2);
+		}
+	}
+	@media (min-width: 36rem) and (max-width: 49.99rem) {
+		.headline {
+			font-size: 1.375rem;
+		}
+		.stats {
+			max-width: 34rem;
+		}
+	}
+	@media (min-width: 50rem) {
+		.band {
+			padding: var(--np-space-7) 0 var(--np-space-4);
+		}
+		.intro {
+			justify-items: center;
+			text-align: center;
+			gap: var(--np-space-5);
+		}
+		.brand {
+			width: min(100%, 40rem, 36svh * 1600 / 878);
+			border-radius: 1.25rem;
+			margin-bottom: var(--np-space-4);
+		}
+		.headline {
+			font-size: 1.75rem;
+		}
+		.bubble {
+			margin-inline: auto;
+			font-size: 0.64em;
+		}
+		.bubble::after {
+			left: calc(50% - 5px);
+		}
+		.stats {
+			grid-template-columns: repeat(3, auto);
+			gap: var(--np-space-5);
+		}
+		.stats li {
+			align-items: center;
+			padding: var(--np-space-4) var(--np-space-6);
+			border-radius: 1.1rem;
+			box-shadow: var(--neu-inset);
+		}
+		.val b,
+		.stats .time .val b {
+			font-size: 2.25rem;
+		}
+		.pre,
+		.post {
+			font-size: var(--sl-text-sm);
+		}
+		.meter {
+			align-self: stretch;
+		}
+		.jump {
+			justify-self: center;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.headline .line,
+		.meter-fill {
+			animation: none;
+		}
+		.jump {
+			transition: none;
+		}
+	}
+</style>

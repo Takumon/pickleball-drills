@@ -1,0 +1,899 @@
+---
+/**
+ * 【実験版】紹介ページのニューモフィズム版（src/pages/nerima-pickle-neu.astro）のために、本番の src/components/nerima-pickle/Stages.astro を写したもの。
+ * 組み立て・動く図・スクリプトは本番と同じ（2段目からの図も本番の断片 /fragments/nerima-pickle/<段の番号>/ を読む）。変えたのは見た目だけ:
+ * - 段のボタン: 地と同じ色の浮き出しの角丸。今の段はへこませ、番号をライムにして、図の進み具合だけライムが満ちる。上った段はライムの浮き出し。
+ * - 図のカード: 浮き出しの面。図を出す面は、縁に内側の影を重ねて、へこんだ画面に見せる（図の中身は変えない）。
+ * - 一時停止・メニューへのリンク: 浮き出しの丸い形にライムの印・文字。テーマの札はへこみ（読むもの）。見出しの縦線はくすんだ緑。
+ * 以下は本番の説明（そのまま）。
+ *
+ * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役の節「練習会の流れ」: 1回の練習会の4つの段（基礎 → 応用 → 実戦形式 → 対戦形式。名前は src/config/nerima-pickle.ts）を、
+ * 階段の形のボタンと、このサイトの動く図で順に見せる。段とドリルは src/pages/fragments/nerima-pickle/_stages.ts。
+ *
+ * 節の組み立て（2026-12-08。書き手の指摘: 画像から階段と図までが1つの帯だと長くてだれる。PM が決めた試作）:
+ * - 深い緑の帯（Hero.astro）の外に置く、独立した節にする。見出しは、こんなメンバーと…・一緒に練習しませんかの節と同じ見た目（大きい太字・左のライムの縦線）。
+ * - 枠（カード）では囲まない。4つの段の図を節の幅いっぱいに出すため。ほかの節と同じ並びだと分かるのは、見出しの見た目と節の間の余白（nerima-pickle.astro）で示す。
+ * - パソコンの幅では、左に見出し・テーマ・説明、右に階段と図とメニューへのリンクを置き、右の列を広く取って図を大きく見せる。
+ * - 色はダークの地に合わせてある。ライトのテーマでは、この節にだけ帯と同じ深い緑の地を敷く。
+ *
+ * 見せ方（2026-12-07。Figma の「2026年のトップWebデザイントレンド」から、ページの目的に効くものだけを採った。採ったものと採らないものは src/pages/nerima-pickle.astro の先頭）:
+ * - 上に4段の階段（左から右へ高くなる）を並べる。段の頭に大きな番号（01〜04）を置く（ボールドなタイポグラフィ）。
+ * - 今の段は、図の進み具合に合わせて下からライムが満ちる。図を見終えた段は「上った段」として塗りつぶし、チェックの印を付ける
+ *   （ゲーミフィケーションのうち、進み具合を見せる所だけを採る。点数やバッジは付けない）。
+ *   ボール（サイトのアイコンと同じ絵）が、今の段の上へ跳んで移る。段を押すと、その段へ移る。
+ * - 下のカードに、今の段の名前とドリル名（ドリルのページへのリンク）と、そのドリルの動く図を出す。
+ * - 図は、その段の見せる手の範囲（data-anim-range。court-anim.ts）を、ドリルのページより速く（_stages.ts の PLAYBACK_RATE）plays 回再生し、終わったら次の段へ送る。最後の段のあとは1段目へ戻り、階段を空に戻す。
+ * - 自動で送るのを止める「一時停止」のボタンを置く（WCAG 2.2.2）。止めると図の動きも止まる。
+ * - 図を押しても手は送らない（図の手の操作は、ドリルのページで使う）。
+ * - 「視差効果を減らす」設定では、図を動かさず（court-anim.ts が終わりの手の止まった図を出す）、自動でも送らない。段を押して移る。
+ *
+ * 重さ（トップページの帯 HeroCarousel.astro と同じ決まり）: ページに書き出す図は1段目だけ。2段目からは同じ大きさの図の枠
+ * （frame-pack.ts の courtPlaceholder）を置き、図は断片（/fragments/nerima-pickle/<段の番号>/）から、手が空いたときに読み込んで差し替える。
+ * 飾りは CSS だけで描き、画像や文字の書体を増やさない。
+ */
+import Court from '../Court.astro';
+import { courtPlaceholder } from '../../lib/frame-pack';
+import ball from '../../assets/logo.svg';
+import { npStageLabelHtml } from '../../config/nerima-pickle';
+import type { Stage, StagesData } from '../../pages/fragments/nerima-pickle/_stages';
+
+interface Props {
+	data?: StagesData;
+	/** 1段分の図の要素を書き出す（中に書いた図 Court を調べてから、1段目はそのまま、2段目からは図の枠にする。下の Astro.self で使う） */
+	stage?: Stage;
+	index?: number;
+}
+const { data, stage, index = 0 } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+let figure = '';
+let ar = 1;
+if (stage) {
+	const html = await Astro.slots.render('default');
+	const tags = html.match(/<svg\b[^>]*\bclass="court-svg frame"[^>]*>/g) ?? [];
+	if (tags.length === 0) throw new Error(`練馬ピックルの紹介ページ: ${stage.name} の図に動く手がない`);
+	if (stage.to > tags.length) throw new Error(`練馬ピックルの紹介ページ: ${stage.name} の終わりの手 ${stage.to} が、図の手の数 ${tags.length} を超えている`);
+	const vb = tags[0]?.match(/\bviewBox="([^"]+)"/)?.[1]?.split(/\s+/).map(Number);
+	if (vb && vb[3] > 0) ar = +(vb[2] / vb[3]).toFixed(4);
+	figure = index === 0 ? html : courtPlaceholder(html);
+}
+const stages = data?.stages ?? [];
+/** ドリル名の最後の1字と「→」を1つにして、矢印だけが次の行へ落ちないようにする（PM の指摘 2026-12-07: 400px で「→」だけが次の行に落ちていた） */
+const tail = (name: string) => {
+	const chars = [...name];
+	return { head: chars.slice(0, -1).join(''), last: chars[chars.length - 1] ?? '' };
+};
+---
+
+{
+	stage ? (
+		<div
+			class:list={['slide', { 'is-active': index === 0 }]}
+			data-stage-slide
+			data-anim-range={`${stage.from}-${stage.to}`}
+			data-from={stage.from}
+			data-to={stage.to}
+			data-plays={stage.plays}
+			data-src={index === 0 ? undefined : `${base}/fragments/nerima-pickle/${index + 1}/`}
+			style={`--ar: ${ar}`}
+			role="group"
+			aria-label={`${stage.label}: ${stage.name}`}
+			aria-hidden={index === 0 ? undefined : 'true'}
+			inert={index !== 0}
+		>
+			<Fragment set:html={figure} />
+		</div>
+	) : (
+		<section class="stages" data-stages style="--k: 0">
+			{/*
+				例の回の紹介: 見出し「練習会の流れ」→ テーマの例。帯の見出し「毎回テーマを1つ決めて、…順に練習します。」を受け、例のテーマの回がどう進むかを、下の階段と図で見せる。
+				前は見出しを「たとえば、こんなテーマの日」とし、テーマの下に「この1つのテーマを、基礎 → 応用 → 実戦形式 → 対戦形式の順に練習します。」と書いていた。
+				見出しは日本語として不自然で、説明の文は帯の見出しと下の図で伝わるので、見出しを変えて説明の文を外した（書き手の指摘 2026-12-08）。見出しに「1回の」を付けない（数を言っているように聞こえて固い。書き手の指摘）
+			*/}
+			<div class="intro">
+				<h2 class="intro-title"><span class="h2-text">練習会の流れ</span></h2>
+				<p class="theme">
+					<span class="theme-tag">テーマの例</span>
+					<span class="theme-name">{data?.theme}</span>
+				</p>
+			</div>
+			{/* 階段。左から右へ1段ずつ高くなる。今の段（aria-pressed）は図の進み具合（--fill）だけ下から満ち、ボールがその段の上に乗る */}
+			<div class="stairs">
+				{stages.map((s, i) => (
+					<button type="button" class:list={['stair', { 'is-on': i === 0 }]} data-stair={i} aria-pressed={i === 0 ? 'true' : 'false'} style={`--i: ${i}; --fill: 0`}>
+						<span class="stair-fill" aria-hidden="true" />
+						<span class="stair-num" aria-hidden="true">
+							{String(i + 1).padStart(2, '0')}
+						</span>
+						{/* 「実戦形式」「対戦形式」は狭い幅では段に収まらないので、「実戦／形式」で折り返せるようにする（keep-all でほかの所では折り返さない） */}
+						<span class="stair-label" set:html={npStageLabelHtml(s.label)} />
+					</button>
+				))}
+				<img class="climber" src={ball.src} alt="" width="28" height="28" aria-hidden="true" />
+			</div>
+			<div class="card">
+				<div class="card-head">
+					{/* 全部の題名を同じ所に重ね、今の段の題名だけを見せる（高さはいちばん長い題名で決まり、段を替えても下がずれない） */}
+					<div class="now" data-now-live aria-live="off">
+						{stages.map((s, i) => {
+							const { head, last } = tail(s.name);
+							return (
+								<a class:list={['now-link', { 'is-on': i === 0 }]} href={s.url} data-now={i}>
+									<span class="now-label">
+										<span class="now-num" aria-hidden="true">
+											{String(i + 1).padStart(2, '0')}
+										</span>
+										{s.label}
+									</span>
+									<span class="now-name">
+										{head}
+										<span class="nowrap">
+											{last}
+											<span class="arrow" aria-hidden="true">
+												→
+											</span>
+										</span>
+									</span>
+								</a>
+							);
+						})}
+					</div>
+					<button type="button" class="pause" data-stages-pause aria-label="一時停止">
+						<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+						<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+					</button>
+				</div>
+				<div class="stage" data-stages-stage>
+					{stages.map((s, i) => (
+						<Astro.self stage={s} index={i}>
+							<Court diagram={s.diagram} title={s.name} />
+						</Astro.self>
+					))}
+				</div>
+			</div>
+			<a class="menu-link" href={data?.menuUrl}>
+				この日の練習メニューを見る<span aria-hidden="true"> →</span>
+			</a>
+		</section>
+	)
+}
+
+<script>
+	import { setupCourtAnimations } from '../../scripts/court-anim';
+	import { unpackScope } from '../../lib/frame-pack';
+
+	document.querySelectorAll<HTMLElement>('[data-stages]').forEach(init);
+
+	function init(root: HTMLElement) {
+		const stage = root.querySelector<HTMLElement>('[data-stages-stage]')!;
+		const slides = [...stage.querySelectorAll<HTMLElement>('[data-stage-slide]')];
+		const n = slides.length;
+		const stairs = [...root.querySelectorAll<HTMLButtonElement>('[data-stair]')];
+		const nows = [...root.querySelectorAll<HTMLElement>('[data-now]')];
+		const live = root.querySelector<HTMLElement>('[data-now-live]')!;
+		const pauseBtn = root.querySelector<HTMLButtonElement>('[data-stages-pause]')!;
+		setupCourtAnimations(stage);
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		/** 図。まだ読み込んでいない段（図の枠）は null */
+		const anims = slides.map((s) => s.querySelector<HTMLElement>('[data-court-anim]'));
+		/** まだ図を読み込んでいない段の要素（読み込む先は data-src） */
+		const later = slides.map((s) => (s.dataset.src ? s : null));
+		/** 段ごとの、決めた回数の再生を終えたか */
+		const ended = slides.map(() => false);
+		/** 今の段で、範囲の再生を終えた回数 */
+		let played = 0;
+		let active = 0;
+		let paused = reduce;
+		if (reduce) root.classList.add('no-motion');
+
+		/** 図の手を送る面（court-anim.ts の .anim-stage）は使わないので、フォーカスと読み上げの案内を外す */
+		const quiet = (s: HTMLElement) =>
+			s.querySelectorAll<HTMLElement>('.anim-stage').forEach((a) => {
+				a.tabIndex = -1;
+				a.removeAttribute('role');
+				a.removeAttribute('aria-label');
+			});
+		slides.forEach(quiet);
+
+		/** 段 k の階段の満ち具合（0〜1）を書く。同じ値なら書かない */
+		const lastFill: number[] = [];
+		const setFill = (k: number, p: number) => {
+			const v = Math.round(p * 1000) / 1000;
+			if (lastFill[k] === v) return;
+			lastFill[k] = v;
+			stairs[k]?.style.setProperty('--fill', String(v));
+		};
+		/**
+		 * 今の段の進み具合（0〜1）。範囲の手ごとのコマのバーの満ち具合（court-anim.ts が --p に書く）の平均を、
+		 * 再生する回数で割って、終えた回の分を足す（2回再生する段は、1回目で半分まで満ちる）
+		 */
+		const progressOf = (k: number) => {
+			if (ended[k] || reduce) return 1;
+			const a = anims[k];
+			if (!a) return 0;
+			const from = Number(slides[k].dataset.from) - 1;
+			const to = Number(slides[k].dataset.to) - 1;
+			const plays = Number(slides[k].dataset.plays) || 1;
+			const bars = a.querySelectorAll<HTMLElement>('.anim-step-bar');
+			let sum = 0;
+			for (let j = from; j <= to; j++) sum += Number(bars[j]?.style.getPropertyValue('--p')) || 0;
+			return Math.min(1, (played + sum / (to - from + 1)) / plays);
+		};
+		let inView = true;
+		let raf = 0;
+		/** 今の段の満ち具合を、図の進みに合わせて伸ばす（動いている間だけ、毎フレーム。読むのはインラインのスタイルだけ） */
+		const tick = () => {
+			raf = 0;
+			setFill(active, progressOf(active));
+			if (!paused && inView && !document.hidden) raf = requestAnimationFrame(tick);
+		};
+		const run = () => {
+			if (!raf && !reduce) raf = requestAnimationFrame(tick);
+		};
+		new IntersectionObserver((es) =>
+			es.forEach((e) => {
+				inView = e.isIntersecting;
+				if (inView) run();
+			}),
+		).observe(stage);
+		document.addEventListener('visibilitychange', () => !document.hidden && run());
+
+		/** 段 k の図を、範囲の始まりから動かす。止めているときは、始まりの形で止めておく */
+		const start = (k: number) => {
+			const a = anims[k];
+			played = 0;
+			if (!a || reduce) return;
+			a.dispatchEvent(new Event('court-anim:restart'));
+			if (paused) a.dispatchEvent(new Event('court-anim:pause'));
+		};
+
+		/** 読み込めないまま止まらないよう、図がまだない段を見せたときに、この時間で次の段へ送る */
+		const STALL_MS = 6000;
+		let stall = 0;
+		/** 段 k へ移る（端では回る）。前の段の図は止め、新しい段の図を範囲の始まりから動かす。前の段は満ちた形、先の段は空にする */
+		const go = (to: number) => {
+			const k = (to + n) % n;
+			const prev = active;
+			active = k;
+			if (k !== prev) {
+				root.classList.add('moved');
+				root.style.setProperty('--k', String(k));
+				slides.forEach((s, j) => {
+					const on = j === k;
+					s.classList.toggle('is-active', on);
+					if (on) s.removeAttribute('aria-hidden');
+					else s.setAttribute('aria-hidden', 'true');
+					s.inert = !on;
+				});
+				nows.forEach((t) => t.classList.toggle('is-on', Number(t.dataset.now) === k));
+				anims[prev]?.dispatchEvent(new Event('court-anim:pause'));
+			}
+			stairs.forEach((b, j) => {
+				b.classList.toggle('is-on', j === k);
+				b.classList.toggle('is-past', j < k);
+				b.setAttribute('aria-pressed', j === k ? 'true' : 'false');
+				setFill(j, j < k ? 1 : 0);
+			});
+			ended[k] = false;
+			start(k);
+			need(k);
+			pump();
+			run();
+			clearTimeout(stall);
+			if (!anims[k] && !reduce) stall = window.setTimeout(() => !paused && active === k && !anims[k] && go(k + 1), STALL_MS);
+		};
+
+		const setPaused = (p: boolean) => {
+			paused = p;
+			pauseBtn.setAttribute('aria-label', p ? '再生' : '一時停止');
+			pauseBtn.classList.toggle('is-paused', p);
+			// 止めている間は、変わった題名を読み上げる（自動で送っている間は読み上げない）
+			live.setAttribute('aria-live', p ? 'polite' : 'off');
+			const a = anims[active];
+			if (p) a?.dispatchEvent(new Event('court-anim:pause'));
+			else if (ended[active]) go(active + 1);
+			else if (!a) go(active);
+			else a.dispatchEvent(new Event('court-anim:play'));
+			run();
+		};
+		pauseBtn.addEventListener('click', () => setPaused(!paused));
+		stairs.forEach((b, j) => b.addEventListener('click', () => go(j)));
+
+		/** 段 k の図の合図を受ける。1段目はすぐ、2段目からは図を読み込んで差し替えたとき（place）に呼ぶ */
+		function wire(k: number) {
+			anims[k]?.addEventListener('court-anim:rangeend', () => {
+				if (k !== active) return;
+				played++;
+				// 決めた回数に届くまで、同じ範囲をもう一度再生する
+				if (played < (Number(slides[k].dataset.plays) || 1) && !paused) {
+					anims[k]?.dispatchEvent(new Event('court-anim:restart'));
+					return;
+				}
+				ended[k] = true;
+				setFill(k, 1);
+				stairs[k]?.classList.add('is-past');
+				if (!paused) go(k + 1);
+			});
+		}
+		anims.forEach((_, k) => wire(k));
+
+		/*
+		 * 2段目からの図を読み込む。読み込んだ断片から図（figure.court）だけを取り出し、図の枠と差し替えて準備する。
+		 * 今の段になったのにまだなら、すぐ読み込んで差し替える（need）。ほかの段は、手が空いたときに、次の段から1つずつ進める（pump）
+		 */
+		const texts: (Promise<string | undefined> | undefined)[] = [];
+		const fetchText = (k: number) =>
+			(texts[k] ??= fetch(later[k]!.dataset.src!)
+				.then((r) => (r.ok ? r.text() : undefined))
+				.catch(() => undefined)
+				.then((t) => {
+					if (t === undefined) texts[k] = undefined;
+					return t;
+				}));
+		function place(k: number, text: string) {
+			const box = later[k];
+			if (!box) return;
+			const tpl = document.createElement('template');
+			tpl.innerHTML = text;
+			const fig = tpl.content.querySelector('figure.court');
+			const old = box.querySelector('figure.court');
+			if (!fig || !old) return;
+			const anim = fig.querySelector('[data-court-anim]');
+			if (anim) unpackScope(anim);
+			later[k] = null;
+			old.replaceWith(fig);
+			delete box.dataset.src;
+			setupCourtAnimations(box);
+			quiet(box);
+			anims[k] = box.querySelector<HTMLElement>('[data-court-anim]');
+			wire(k);
+			if (reduce) return;
+			if (k === active) {
+				clearTimeout(stall);
+				start(k);
+				run();
+			} else anims[k]?.dispatchEvent(new Event('court-anim:pause'));
+		}
+		function need(k: number) {
+			if (!later[k]) return;
+			fetchText(k).then((t) => t !== undefined && place(k, t));
+		}
+		const idle = (wait: number) =>
+			new Promise<void>((resolve) => {
+				if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: wait });
+				else setTimeout(resolve, 300);
+			});
+		let started = false;
+		let pumping = false;
+		/** 手が空いたときに、次の段から順に、図を読み込んで差し替えておく */
+		async function pump() {
+			if (!started || pumping) return;
+			pumping = true;
+			try {
+				for (let j = 1; j < n; j++) {
+					const k = (active + j) % n;
+					if (!later[k]) continue;
+					const t = await fetchText(k);
+					if (t === undefined) continue;
+					await idle(3000);
+					if (later[k] && k !== active) place(k, t);
+				}
+			} finally {
+				pumping = false;
+			}
+		}
+		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+		// 読み込みと満ち具合の更新を始めるのは、1段目の準備のあと、最初に手が空いたとき（1段目が動き出すのを遅らせない）。
+		// データセーバーの端末では前もって読み込まない（見せる段だけを、見せるときに読み込む）
+		idle(2000).then(() => {
+			run();
+			if (saveData) return;
+			started = true;
+			pump();
+		});
+	}
+</script>
+
+<style>
+	/*
+	 * この節は、ダークではページの暗い地に、ライトでは節に敷く深い緑の地に置く（どちらも暗い地）ので、図の中で Starlight の色を使う所（court.css）は、いつもダークの色で描く
+	 */
+	.stages {
+		--sl-color-white: #f4f1e6;
+		--sl-color-gray-2: #c2c9bd;
+		--sl-color-gray-3: #8d978b;
+		--sl-color-gray-4: #5b665a;
+		--sl-color-gray-5: #3a4539;
+		--sl-color-gray-6: #24302a;
+		--sl-color-text-accent: #c6df4a;
+		--lime: #c6df4a;
+		--paper: #f4f1e6;
+		--ink: #10241a;
+		/* 階段の段の高さ（1段目）と、1段ごとに足す高さ。段どうしのすき間 */
+		--h0: 3.4rem;
+		--hs: 1.05rem;
+		--gap: var(--np-space-2);
+		/* 題・テーマ・説明・階段・図のカードは1つのまとまり。間の余白は子の側で決める（説明と階段の間は階段の上のボールの分だけ。余白の段階は nerima-pickle.astro） */
+		display: grid;
+		gap: 0;
+		min-width: 0;
+		color: var(--paper);
+	}
+	:where(.stages, .card, .card-head, .now, .stage) > * {
+		margin: 0;
+	}
+	/* 見出し → テーマ → 説明は1つのまとまり（こんなメンバーと…の節の見出しと箇条書きの間と同じ 4） */
+	.intro {
+		display: grid;
+		gap: var(--np-space-4);
+		align-content: start;
+	}
+	.intro > * {
+		margin: 0;
+	}
+	/* 節の見出し。Who.astro・Join.astro の見出しと同じ見た目（直すときはそろえる） */
+	.intro-title {
+		display: flex;
+		align-items: center;
+		gap: var(--np-space-3);
+		font-size: var(--sl-text-2xl);
+		font-weight: 900;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+		color: inherit;
+	}
+	.intro-title::before {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		align-self: stretch;
+		min-height: 1.2em;
+		border-radius: 999px;
+		background: var(--neu-sage);
+	}
+	.h2-text {
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.theme {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--np-space-1) var(--np-space-2);
+		font-weight: 700;
+		line-height: 1.45;
+	}
+	.theme-tag {
+		flex: none;
+		padding: var(--np-space-1) var(--np-space-3);
+		border-radius: 999px;
+		font-size: var(--sl-text-xs);
+		letter-spacing: 0.06em;
+		box-shadow: var(--neu-inset-sm);
+		color: #d5e4cf;
+	}
+	.theme-name {
+		font-size: var(--sl-text-lg);
+		word-break: auto-phrase;
+	}
+
+	/* 階段: 4つの段を横に並べ、下をそろえて、左から右へ高くする。上にボールが乗る分の余白（ボール 28px と浮かせる 3px が入る --np-space-6）を取る */
+	.stairs {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		align-items: end;
+		gap: var(--gap);
+		padding-top: var(--np-space-6);
+	}
+	.stair {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+		gap: var(--np-space-1);
+		height: calc(var(--h0) + var(--i) * var(--hs));
+		margin: 0;
+		padding: var(--np-space-2) var(--np-space-2) 0;
+		overflow: hidden;
+		border: none;
+		border-radius: 0.9rem;
+		background: var(--neu-base);
+		box-shadow: var(--neu-raise-sm);
+		color: rgba(244, 241, 230, 0.86);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transform-origin: bottom center;
+		/* ページを開いたとき、段が左から順に下から伸びる */
+		animation: stair-rise 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+		animation-delay: calc(0.15s + var(--i) * 0.12s);
+		transition:
+			color 0.3s ease,
+			box-shadow 0.3s ease;
+	}
+	@keyframes stair-rise {
+		from {
+			transform: scaleY(0);
+		}
+	}
+	/* 段の中を下から満たす面。今の段は図の進み具合だけ、上った段は全部 */
+	.stair-fill {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(180deg, #d6ea6a, var(--lime));
+		transform: scaleY(var(--fill, 0));
+		transform-origin: bottom center;
+		opacity: 0.38;
+		pointer-events: none;
+	}
+	.stair-num,
+	.stair-label {
+		position: relative;
+	}
+	/* 段の番号（01〜04）。大きく、細めに見せる */
+	.stair-num {
+		font-size: 1.35rem;
+		font-weight: 800;
+		line-height: 1;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+		color: var(--lime);
+		opacity: 0.6;
+	}
+	.stair-label {
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.2;
+		word-break: keep-all;
+	}
+	.stair:hover .stair-num {
+		opacity: 1;
+	}
+	.stair:focus-visible {
+		outline: 2px solid var(--lime);
+		outline-offset: 2px;
+	}
+	/* 今の段: へこませる（押した形）。番号をライムにし、図の進み具合だけ下からライムが満ちる */
+	.stair.is-on {
+		color: var(--paper);
+		box-shadow: var(--neu-inset);
+	}
+	.stair.is-on .stair-num {
+		opacity: 1;
+		color: var(--lime);
+	}
+	/* 上った段: ライムで塗りつぶし、右上にチェックの印 */
+	.stair.is-past {
+		color: var(--ink);
+	}
+	.stair.is-past .stair-fill {
+		opacity: 1;
+	}
+	.stair.is-past .stair-num {
+		opacity: 0.7;
+	}
+	.stair.is-past::after {
+		content: '';
+		position: absolute;
+		top: var(--np-space-2);
+		right: var(--np-space-2);
+		width: 1rem;
+		height: 1rem;
+		border-radius: 50%;
+		background: var(--ink)
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.4l3 3 6-6.4' fill='none' stroke='%23c6df4a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+			center / 80% no-repeat;
+		animation: pop 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+	}
+	@keyframes pop {
+		from {
+			transform: scale(0);
+		}
+	}
+	/*
+	 * 今の段の上に乗るボール。段の真ん中（横）と、段の上の面（縦）へ動かす。
+	 * 横は一定の速さで、縦は少し行き過ぎて戻る動き（跳んで乗る感じ）にする
+	 */
+	.climber {
+		position: absolute;
+		left: calc(var(--k) * ((100% - 3 * var(--gap)) / 4 + var(--gap)) + (100% - 3 * var(--gap)) / 8 - 14px);
+		bottom: calc(var(--h0) + var(--k) * var(--hs) + 3px);
+		width: 28px;
+		height: 28px;
+		filter: drop-shadow(0 3px 4px rgba(2, 18, 10, 0.45));
+		pointer-events: none;
+		animation: climber-in 0.5s ease-out 0.75s both;
+	}
+	/* 図を速く再生する（_stages.ts の PLAYBACK_RATE）のに合わせて、跳ぶ動きも短くする */
+	.moved .climber {
+		transition:
+			left 0.3s ease-in-out,
+			bottom 0.3s cubic-bezier(0.3, 1.7, 0.55, 1);
+	}
+	@keyframes climber-in {
+		from {
+			opacity: 0;
+			transform: translateY(-14px);
+		}
+	}
+
+	/* 図のカード: 地と同じ色の浮き出しの面。階段の影と重ならないよう、階段との間を空ける */
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--np-space-3);
+		min-width: 0;
+		margin-top: var(--np-space-5);
+		padding: var(--np-space-3);
+		border-radius: 1.25rem;
+		background: var(--neu-base);
+		box-shadow: var(--neu-raise);
+	}
+	.card-head {
+		display: flex;
+		align-items: center;
+		gap: var(--np-space-3);
+	}
+	.now {
+		flex: 1;
+		display: grid;
+		min-width: 0;
+	}
+	.now-link {
+		grid-area: 1 / 1;
+		align-self: center;
+		display: block;
+		color: var(--paper);
+		text-decoration: none;
+		visibility: hidden;
+	}
+	.now-link.is-on {
+		visibility: visible;
+	}
+	/* 段の番号と名前は上の階段の札と同じなので、図のカードでは見せない（書き手の指摘 2026-12-08: 縦の高さを削りたい）。読み上げには残す */
+	.now-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.now-num {
+		font-variant-numeric: tabular-nums;
+		opacity: 0.75;
+	}
+	.now-name {
+		display: block;
+		font-weight: 700;
+		line-height: 1.4;
+		word-break: auto-phrase;
+	}
+	/* ドリル名の最後の1字と「→」は離さない */
+	.nowrap {
+		white-space: nowrap;
+	}
+	.now-link .arrow {
+		display: inline-block;
+		margin-left: var(--np-space-1);
+		color: var(--lime);
+		transition: transform 0.15s ease;
+	}
+	.now-link:hover .now-name {
+		color: var(--lime);
+	}
+	.now-link:hover .arrow {
+		transform: translateX(2px);
+	}
+	.now-link:focus-visible {
+		outline: 2px solid var(--lime);
+		outline-offset: 3px;
+		border-radius: 0.25rem;
+	}
+	.moved .now-link.is-on {
+		animation: now-in 0.25s ease-out;
+	}
+	@keyframes now-in {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+	}
+	.pause {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2.25rem;
+		height: 2.25rem;
+		margin: 0;
+		padding: 0;
+		border-radius: 50%;
+		border: none;
+		background: var(--neu-base);
+		box-shadow: var(--neu-raise-sm);
+		color: var(--lime);
+		cursor: pointer;
+		transition: box-shadow 0.15s ease;
+	}
+	/* 止めている間は、へこんだ（押したままの）形 */
+	.pause.is-paused,
+	.pause:active {
+		box-shadow: var(--neu-inset-sm);
+	}
+	.pause:focus-visible {
+		outline: 2px solid var(--lime);
+		outline-offset: 2px;
+	}
+	.pause svg {
+		width: 0.95rem;
+		height: 0.95rem;
+		fill: currentColor;
+	}
+	.pause .i-play,
+	.pause.is-paused .i-pause {
+		display: none;
+	}
+	.pause.is-paused .i-play {
+		display: block;
+	}
+	.no-motion .pause {
+		display: none;
+	}
+
+	/*
+	 * 図を重ねて置く面。図の形（横長・縦長）によらず同じ大きさ（スマホでは縦横比 4:5）にし、図はその中に収めて真ん中に置く。
+	 * 段を替えても、カードの大きさが変わらない（ページの下の中身がずれない）
+	 */
+	/*
+	 * 実験版のページは、ライトのテーマでも深い緑の地のまま。図の横から見た面などは court.css でテーマごとに色が変わるので、
+	 * この節ではいつもダークの色（court.css の [data-theme='dark'] .court と同じ値）で描く
+	 */
+	.stage :global(.court) {
+		--side-paddle: #ffffff;
+		--side-skin: #e3ad84;
+		--side-ink: #8d978b;
+		--side-hair: #3a4539;
+		--side-grip: #c4bca3;
+		--side-panel: #123521;
+		--side-mark: #5b665a;
+		--side-ground: #2a3d30;
+		--side-line-marker: #c6df4a;
+	}
+	/* 図を出す面の縁に内側の影を重ね、へこんだ画面に見せる（図の上に重ねる。図の中身は変えない） */
+	.stage::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		border-radius: inherit;
+		box-shadow:
+			inset 3px 3px 8px rgba(5, 22, 12, 0.75),
+			inset -2px -2px 6px rgba(60, 120, 80, 0.3);
+		pointer-events: none;
+	}
+	.stage {
+		--stage-ar: 0.8;
+		position: relative;
+		display: grid;
+		aspect-ratio: var(--stage-ar);
+		min-width: 0;
+		overflow: hidden;
+		border-radius: 0.6rem;
+	}
+	.slide {
+		grid-area: 1 / 1;
+		display: grid;
+		place-items: center;
+		min-width: 0;
+		min-height: 0;
+		opacity: 0;
+		visibility: hidden;
+		transform: translateX(12px);
+		transition:
+			opacity 0.25s ease,
+			transform 0.25s ease,
+			visibility 0s linear 0.25s;
+	}
+	.slide.is-active {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
+		transition:
+			opacity 0.25s ease,
+			transform 0.25s ease,
+			visibility 0s;
+	}
+	/* 図を押しても手は送らない（図の手の操作は、ドリルのページで使う） */
+	.slide :global(.court),
+	.slide :global(.court .anim),
+	.slide :global(.court .anim-stage) {
+		width: 100%;
+		margin: 0;
+		pointer-events: none;
+	}
+	/* 図の幅は、面の高さいっぱいにしたときの幅（面の幅 ÷ 面の縦横比 × 図の縦横比）と、面の幅の小さいほう */
+	.slide :global(.court .anim svg.court-svg) {
+		display: block;
+		width: min(100%, calc(100% * var(--ar, 1) / var(--stage-ar)));
+		max-height: none;
+		height: auto;
+		margin-inline: auto;
+	}
+	/* 図の手を選ぶバー・点の目盛り・図の下の一文は出さない（段の名前とドリル名を上に出し、進み具合は階段で見せる） */
+	.slide :global(.court .anim-steps),
+	.slide :global(.court .score-track),
+	.slide :global(.court figcaption) {
+		display: none;
+	}
+
+	/* メニューへのリンク: 浮き出しの丸いボタンに、ライムの文字。押すとへこむ */
+	.menu-link {
+		justify-self: start;
+		margin-top: var(--np-space-6);
+		display: inline-flex;
+		align-items: center;
+		padding: var(--np-space-2) var(--np-space-4);
+		border-radius: 999px;
+		background: var(--neu-base);
+		box-shadow: var(--neu-raise-sm);
+		font-weight: 700;
+		font-size: var(--sl-text-sm);
+		line-height: 1.4;
+		color: var(--lime);
+		text-decoration: none;
+		transition: box-shadow 0.15s ease;
+	}
+	.menu-link:active {
+		box-shadow: var(--neu-inset-sm);
+	}
+	.menu-link:focus-visible {
+		outline: 2px solid var(--lime);
+		outline-offset: 3px;
+	}
+
+	/*
+	 * パソコンの幅では2列にする。左に見出し・テーマ・説明、右に階段・図のカード・メニューへのリンク。
+	 * 右の列を左の 1.5 倍にして図を大きく見せる（64rem の幅で約 36rem）。図の面は少し横長にして、節が画面の高さに収まるようにする
+	 */
+	@media (min-width: 50rem) {
+		.stages {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			column-gap: var(--np-space-8);
+		}
+		.intro {
+			grid-column: 1;
+			grid-row: 1 / span 3;
+			/* 左の列は短いので、図の横でスクロールしても止まって見えるようにし、下が大きく空いて見えないようにする（レビューの指摘 2026-12-08） */
+			align-self: start;
+			position: sticky;
+			top: calc(var(--sl-nav-height, 4rem) + var(--np-space-5));
+		}
+		.stairs,
+		.card,
+		.menu-link {
+			grid-column: 2;
+		}
+		.stage {
+			--stage-ar: 1.15;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.stair,
+		.climber,
+		.stair.is-past::after {
+			animation: none;
+		}
+		.slide,
+		.slide.is-active,
+		.moved .climber,
+		.now-link .arrow {
+			transition: none;
+			transform: none;
+		}
+		.moved .now-link.is-on {
+			animation: none;
+		}
+	}
+</style>

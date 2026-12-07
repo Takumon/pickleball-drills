@@ -3,58 +3,49 @@
  * 練馬ピックルの紹介ページの節: 一緒に練習しませんか（参加の仕方）。
  * 見出しは「参加するには」だと偉そうに聞こえるので、誘う形にした（書き手が選んだ 2026-12-08）。すぐ下の条件の話が突き放して聞こえないよう、先にお礼を1文置く（書き手と決めた 2026-12-08）。
  * 前は「こんなメンバーと練習しています」（Who.astro）の中に書いていたが、別の節にした（書き手の指摘 2026-12-08: どんな人と練習しているかと、参加するにはどうするかは分ける）。
- * 本文とリンクの言葉は書き手と決めた（2026-12-07）。2つの道（メンバーに知り合いがいる人・いない人）を、道の名前と、することに分けて並べた。
+ * 形: お礼の文の下に、読む人が自分に当てはまる方を選ぶ2つのカードを並べる（狭い幅は縦、広い幅は横）。カードの中に入れ子を作らない。
+ *   前は「メンバーから受け取った方」の囲み、「それ以外の方は次の順に」、番号付きの2つの手順（その中にさらに2つの道）と重ねていたが、
+ *   入れ子が深く、「『行ってみたい』とお伝えください」が2回出てきて分かりづらかったのでやめた（書き手の指摘 2026-12-08: ごちゃっとして分かりづらい）。
+ * 1つ目のカード（お知り合いがいる方）には、このページをメンバーから受け取った方も入る。見る人の多くはこちらで、送ってくれたメンバーに返事をすれば足りる（レビューの指摘 2026-12-08: 全員に先にテニスベアを開かせると回り道になる）。
+ * 2つ目のカードは「いない方」と「いるか分からない方」の両方に向ける（書き手の指摘 2026-12-08: 知り合いにメンバーがいるかは、サークル紹介のメンバーの一覧を見ないと分からない。ログインしていなくてもメンバーの一覧とチャットのボタンが見えることを確かめた 2026-12-08）。
+ *   読む条件は、ページの中ではなくテニスベアのサークル紹介の入会の条件を指す（書き手が決めた 2026-12-08）。サークル紹介を開くボタンはこのカードの中に置く。
  * 読む人（ビジター）とその知り合いを指す言葉は、ていねいに書く（「その人」ではなく「お知り合いのメンバー」、「伝えてください」ではなく「お伝えください」など。書き手の指摘 2026-12-08: 「その人」はぶしつけ）。
- * 「知り合いがいない方」が読む条件は、ページの中ではなくテニスベアのサークル紹介の入会の条件を指す（書き手が決めた 2026-12-08。前の「上の条件」は、どこを指すか分からなかった）。
- * 並びは2つの手順にする: 1. まずテニスベアのサークル紹介でメンバーの一覧と入会の条件を見る（ボタン） 2. お知り合いがいればその方に、いなければチャットで運営に（書き手の指摘 2026-12-08: 知り合いにメンバーがいるかは、サークル紹介のメンバーの一覧を見ないと分からない。ログインしていなくてもメンバーの一覧とチャットのボタンが見えることを確かめた 2026-12-08）。
- * 見る人の多く（メンバーからこのページを受け取った方）は、送ってくれたメンバーに返事をすれば足りるので、手順の前に1つの囲みで先に書く。手順はそれ以外の方（たまたま来た人）向け（レビューの指摘 2026-12-08: 全員に先にテニスベアを開かせると回り道になる）。
- * 最初の文では「紹介を基本に」「お知り合いがいない方もご相談いただけます」と書き、はじめはビジターとして参加することも本文で書く（レビューの指摘 2026-12-08: 「紹介で受け付けています」と言い切ると、知り合いのいない人がそこで離れる。ビジターの流れが小さな注記にしかなかった）。
+ * 最初の文では「紹介を基本に」「お知り合いがいない方もご相談いただけます」と書き、はじめはビジターとして参加することも本文で書く（レビューの指摘 2026-12-08: 「紹介で受け付けています」と言い切ると、知り合いのいない人がそこで離れる）。
  * 文の中にはリンクを置かず、ボタンで開く（文の中のリンクは下線とアクセントの色で目立ちすぎた。アクセントの色は押してほしいものだけに使う。書き手の指摘 2026-12-08）。
  * 入会は運営が何度か一緒に練習して決めること、条件に当てはまっても入会できるとは限らないことを、角が立たない言い方ではっきり書く（書き手が選んだ 2026-12-08）。
- *   ただし大きく言いたいことではないので、ボタンの下に小さな注記として置く（.note）。
+ *   ただし大きく言いたいことではないので、カードの下に小さな注記として置く（.note）。
  * 次の行動はこの節だけに書く（画面の下の固定のボタンは外した 2026-12-08）。節の見た目（カード・見出しの印）は Who.astro と同じ。直すときは両方を直す。
  */
 import { circle } from '../../config/circle';
 ---
 
 <section class="join" id="join">
-	<h2>一緒に練習しませんか</h2>
-	<p>練馬ピックルに興味を持っていただき、ありがとうございます。はじめはビジターとして練習会に参加していただいています。参加はメンバーからの紹介を基本にしていますが、メンバーにお知り合いがいない方もご相談いただけます。</p>
-	<div class="direct">
-		<p class="direct-title">このページをメンバーから受け取った方</p>
-		<p>そのメンバーに「行ってみたい」とお伝えください。</p>
+	<div class="lead">
+		<h2>一緒に練習しませんか</h2>
+		<p>練馬ピックルに興味を持っていただき、ありがとうございます。はじめはビジターとして練習会に参加していただいています。参加はメンバーからの紹介を基本にしていますが、メンバーにお知り合いがいない方もご相談いただけます。</p>
 	</div>
-	<p class="steps-lead">それ以外の方は次の順にお進みください。</p>
-	<ol class="steps">
-		<li class="step">
-			<p class="step-title">テニスベアのサークル紹介を見る</p>
-			<p>メンバーの一覧と、入会の条件が載っています。</p>
+	<div class="choices">
+		<div class="choice">
+			<h3>メンバーにお知り合いがいる方</h3>
+			<p>お知り合いのメンバー（このページを送ってくれたメンバーなど）に、「行ってみたい」とお伝えください。</p>
+		</div>
+		<div class="choice">
+			<h3>お知り合いがいない方、<wbr />いるか分からない方</h3>
+			<p>テニスベアの練馬ピックルのサークル紹介で、メンバーの一覧と入会の条件をご覧いただけます。お知り合いがいなければ、入会の条件をお読みのうえ、サークル紹介のページのチャットから運営にご相談ください。</p>
 			<a class="more" href={circle.url} target="_blank" rel="noopener">テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
-		</li>
-		<li class="step">
-			<p class="step-title">どちらかの方法でご連絡ください</p>
-			<dl class="paths">
-				<div class="path">
-					<dt>メンバーにお知り合いがいる方</dt>
-					<dd>お知り合いのメンバーに「行ってみたい」とお伝えください。</dd>
-				</div>
-				<div class="path">
-					<dt>お知り合いがいない方</dt>
-					<dd>入会の条件をお読みのうえ、サークル紹介のページのチャットから運営にご相談ください。</dd>
-				</div>
-			</dl>
-		</li>
-	</ol>
+		</div>
+	</div>
 	<p class="note">入会は、何度かビジターとして一緒に練習し、お互いに合いそうだと感じたときに、運営からお声がけしています。条件に当てはまっていても、ご希望に添えないことがあります。あらかじめご了承ください。</p>
 </section>
 
 <style>
-	.join :where(p, dl, dd, dt, h2) {
+	.join :where(p, h2, h3) {
 		margin: 0;
 	}
+	/* まとまりは3つ: 見出しとお礼の文、2つのカード、注記。まとまりの中（4まで）より、まとまりの間（6）を広く空ける */
 	.join {
 		display: grid;
-		gap: var(--np-space-4);
+		gap: var(--np-space-6);
 		padding: var(--np-space-5);
 		border-radius: 1.1rem;
 		background: var(--brand-paper);
@@ -84,6 +75,10 @@ import { circle } from '../../config/circle';
 			transform: translateY(24px);
 		}
 	}
+	.lead {
+		display: grid;
+		gap: var(--np-space-4);
+	}
 	.join h2 {
 		display: flex;
 		align-items: center;
@@ -103,98 +98,33 @@ import { circle } from '../../config/circle';
 		border-radius: 999px;
 		background: var(--brand-lime);
 	}
-	/* メンバーからこのページを受け取った方への近道。道の囲み（.path）と同じ見た目で、左にライムの線を引いて、まず読む所だと分かるようにする */
-	.direct {
-		display: grid;
-		gap: var(--np-space-1);
-		padding: var(--np-space-3) var(--np-space-4);
-		border-radius: 0.75rem;
-		background: color-mix(in srgb, currentColor 7%, transparent);
-		box-shadow: inset 0.25rem 0 0 var(--brand-lime);
-		line-height: 1.6;
-	}
-	.direct p {
-		margin: 0;
-	}
-	.direct-title,
-	.steps-lead {
-		font-weight: 800;
-		line-height: 1.45;
-		word-break: auto-phrase;
-	}
-	/* 近道の囲みと手順の間は、まとまりの間として広く空ける */
-	.join .steps-lead {
-		margin-top: var(--np-space-4);
-	}
-	/* 2つの手順。番号の丸を左に置き、手順の中（題・本文・ボタン・道）は狭く、手順どうしは広く空ける */
-	.steps {
-		display: grid;
-		gap: var(--np-space-6);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		counter-reset: step;
-	}
-	.step {
-		position: relative;
-		display: grid;
-		gap: var(--np-space-2);
-		margin: 0;
-		padding-left: var(--np-space-6);
-		counter-increment: step;
-	}
-	.step::before {
-		content: counter(step);
-		position: absolute;
-		left: 0;
-		top: 0;
-		display: grid;
-		place-items: center;
-		width: 1.5rem;
-		height: 1.5rem;
-		font-size: var(--sl-text-sm);
-		border-radius: 50%;
-		background: color-mix(in srgb, currentColor 12%, transparent);
-		font-weight: 900;
-		line-height: 1;
-	}
-	.step > * {
-		margin: 0;
-	}
-	.step-title {
-		font-weight: 800;
-		line-height: 1.5;
-		/* 短い題だけ、語の途中で折り返さない（本文に当てると、行の長さがばらばらになって読みにくい 2026-12-08） */
-		word-break: auto-phrase;
-	}
-	.step .more {
-		margin-top: var(--np-space-2);
-		white-space: nowrap;
-	}
-	.step .paths {
-		margin-top: var(--np-space-2);
-	}
-	/* 2つの道。道の名前（太字）と、すること。道の中（1）より、道どうし（3）を広く空ける */
-	.paths {
+	/* 自分に当てはまる方を選ぶ2つのカード。狭い幅は縦に、広い幅は横に並べ、高さをそろえる */
+	.choices {
 		display: grid;
 		gap: var(--np-space-3);
 	}
-	.path {
+	.choice {
 		display: grid;
-		gap: var(--np-space-1);
-		padding: var(--np-space-3) var(--np-space-4);
+		align-content: start;
+		gap: var(--np-space-2);
+		padding: var(--np-space-4);
 		border-radius: 0.75rem;
 		background: color-mix(in srgb, currentColor 7%, transparent);
-	}
-	.path dt {
-		font-weight: 800;
-		line-height: 1.45;
-		word-break: auto-phrase;
-	}
-	.path dd {
 		line-height: 1.6;
 	}
-	/* 入会のお断り: 大きく言いたいことではないが、あとで行き違いにならないよう書いておく注記。ボタンの下に、小さく控えめな色で置く（書き手の指摘 2026-12-08） */
+	.choice h3 {
+		font-size: var(--sl-text-base);
+		font-weight: 800;
+		line-height: 1.45;
+		color: inherit;
+		/* 短い題だけ、<wbr> の所でだけ折り返す（「いるか／分からない方」のように切れないように。本文に当てると、行の長さがばらばらになって読みにくい 2026-12-08） */
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.choice .more {
+		margin-top: var(--np-space-2);
+	}
+	/* 入会のお断り: 大きく言いたいことではないが、あとで行き違いにならないよう書いておく注記。カードの下に、小さく控えめな色で置く（書き手の指摘 2026-12-08） */
 	.note {
 		font-size: var(--sl-text-xs);
 		line-height: 1.7;
@@ -212,6 +142,7 @@ import { circle } from '../../config/circle';
 		font-size: var(--sl-text-sm);
 		text-decoration: none;
 		line-height: 1.4;
+		white-space: nowrap;
 	}
 	/* ライトのテーマでは、生成りのカードの上でライムのボタンが目立たないので、深い緑の細い縁を付ける（レビューの指摘 2026-12-08） */
 	:global(:root[data-theme='light']) .more {
@@ -225,6 +156,11 @@ import { circle } from '../../config/circle';
 		outline-offset: 3px;
 	}
 
+	@media (min-width: 40rem) {
+		.choices {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
 	@media (min-width: 50rem) {
 		.join {
 			padding: var(--np-space-6);

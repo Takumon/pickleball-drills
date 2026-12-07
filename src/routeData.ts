@@ -36,6 +36,8 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 		}
 	};
 	mark(route.sidebar as unknown as SidebarEntry[]);
+	// ページが自分の画像を head に書いているとき（練馬ピックルの紹介ページ）は、そのまま使う（og:image を2つにしない）
+	if (route.head.some((h) => h.tag === 'meta' && h.attrs?.property === 'og:image')) return;
 	const drill = route.entry.data.drill;
 	// ドリルのページはそのドリルの画像、ほかのページ（トップページ・練習メニューなど）はサイト共通の画像
 	const name = drill ? drill.id : 'site';

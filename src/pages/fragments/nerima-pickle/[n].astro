@@ -1,0 +1,20 @@
+---
+/**
+ * 練馬ピックルの紹介ページ（/nerima-pickle/）の、2段目からの動く図だけのページ（ページの枠は付けない）。
+ * 紹介ページは1段目の図だけを書き出し、2段目からは図の枠（大きさだけ）を置いておく。この断片は、
+ * 1段目が動き出したあと、手が空いたときやその段を見せるときに、紹介ページのスクリプトが読み込んで差し替える（src/components/nerima-pickle/Stages.astro）。
+ * 見せる手の範囲は差し替える先の要素（data-anim-range）が持つので、ここには書かない。
+ * URL の n は段の番号（2〜4）。
+ */
+import Court from '../../../components/Court.astro';
+import { nerimaStages } from './_stages';
+
+export async function getStaticPaths() {
+	const { stages } = await nerimaStages();
+	// 1段目は紹介ページに入っているので、断片は2段目から作る
+	return stages.slice(1).map((s, i) => ({ params: { n: String(i + 2) }, props: { stage: s } }));
+}
+const { stage } = Astro.props;
+---
+
+<Court diagram={stage.diagram} title={stage.name} />

@@ -6,7 +6,8 @@
  * 本文とリンクの言葉は書き手と決めた（2026-12-07）。2つの道（メンバーに知り合いがいる人・いない人）を、道の名前と、することに分けて並べた。
  * 読む人（ビジター）とその知り合いを指す言葉は、ていねいに書く（「その人」ではなく「お知り合いのメンバー」、「伝えてください」ではなく「お伝えください」など。書き手の指摘 2026-12-08: 「その人」はぶしつけ）。
  * 「知り合いがいない方」が読む条件は、ページの中ではなくテニスベアのサークル紹介の入会の条件を指す（書き手が決めた 2026-12-08。前の「上の条件」は、どこを指すか分からなかった）。
- * 文の中にはリンクを置かず、下のボタンで開くと書く（文の中のリンクは下線とアクセントの色で目立ちすぎた。アクセントの色は押してほしいものだけに使う。書き手の指摘 2026-12-08）。
+ * 並びは2つの手順にする: 1. まずテニスベアのサークル紹介でメンバーの一覧と入会の条件を見る（ボタン） 2. お知り合いがいればその方に、いなければチャットで運営に（書き手の指摘 2026-12-08: 知り合いにメンバーがいるかは、サークル紹介のメンバーの一覧を見ないと分からない。ログインしていなくてもメンバーの一覧とチャットのボタンが見えることを確かめた 2026-12-08）。
+ * 文の中にはリンクを置かず、ボタンで開く（文の中のリンクは下線とアクセントの色で目立ちすぎた。アクセントの色は押してほしいものだけに使う。書き手の指摘 2026-12-08）。
  * 入会は運営が何度か一緒に練習して決めること、条件に当てはまっても入会できるとは限らないことを、角が立たない言い方ではっきり書く（書き手が選んだ 2026-12-08）。
  *   ただし大きく言いたいことではないので、ボタンの下に小さな注記として置く（.note）。
  * 次の行動はこの節だけに書く（画面の下の固定のボタンは外した 2026-12-08）。節の見た目（カード・見出しの印）は Who.astro と同じ。直すときは両方を直す。
@@ -17,17 +18,26 @@ import { circle } from '../../config/circle';
 <section class="join" id="join">
 	<h2>一緒に練習しませんか</h2>
 	<p>練馬ピックルに興味を持っていただき、ありがとうございます。参加は、メンバーからの紹介で受け付けています。</p>
-	<dl class="paths">
-		<div class="path">
-			<dt>メンバーにお知り合いがいる方</dt>
-			<dd>お知り合いのメンバーに「行ってみたい」とお伝えください。</dd>
-		</div>
-		<div class="path">
-			<dt>お知り合いがいない方</dt>
-			<dd>テニスベアの練馬ピックルのサークル紹介（下のボタンから開けます）にある入会の条件をお読みのうえ、テニスベアのチャットから運営にご相談ください。</dd>
-		</div>
-	</dl>
-	<a class="more" href={circle.url} target="_blank" rel="noopener">テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
+	<ol class="steps">
+		<li class="step">
+			<p class="step-title">テニスベアのサークル紹介を見る</p>
+			<p>メンバーの一覧と、入会の条件が載っています。</p>
+			<a class="more" href={circle.url} target="_blank" rel="noopener">テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
+		</li>
+		<li class="step">
+			<p class="step-title">どちらかの方法でご連絡ください</p>
+			<dl class="paths">
+				<div class="path">
+					<dt>メンバーにお知り合いがいる方</dt>
+					<dd>お知り合いのメンバーに「行ってみたい」とお伝えください。</dd>
+				</div>
+				<div class="path">
+					<dt>お知り合いがいない方</dt>
+					<dd>入会の条件をお読みのうえ、サークル紹介のページのチャットから運営にご相談ください。</dd>
+				</div>
+			</dl>
+		</li>
+	</ol>
 	<p class="note">入会は、何度かビジターとして一緒に練習し、お互いに合いそうだと感じたときに、運営からお声がけしています。条件に当てはまっていても、ご希望に添えないことがあります。あらかじめご了承ください。</p>
 </section>
 
@@ -85,6 +95,53 @@ import { circle } from '../../config/circle';
 		min-height: 1.2em;
 		border-radius: 999px;
 		background: var(--brand-lime);
+	}
+	/* 2つの手順。番号の丸を左に置き、手順の中（題・本文・ボタン・道）は狭く、手順どうしは広く空ける */
+	.steps {
+		display: grid;
+		gap: var(--np-space-6);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: step;
+	}
+	.step {
+		position: relative;
+		display: grid;
+		gap: var(--np-space-2);
+		margin: 0;
+		padding-left: var(--np-space-6);
+		counter-increment: step;
+	}
+	.step::before {
+		content: counter(step);
+		position: absolute;
+		left: 0;
+		top: 0;
+		display: grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		font-size: var(--sl-text-sm);
+		border-radius: 50%;
+		background: color-mix(in srgb, currentColor 12%, transparent);
+		font-weight: 900;
+		line-height: 1;
+	}
+	.step > * {
+		margin: 0;
+	}
+	.step-title {
+		font-weight: 800;
+		line-height: 1.5;
+		word-break: auto-phrase;
+	}
+	.step .more {
+		margin-top: var(--np-space-2);
+		white-space: nowrap;
+	}
+	.step .paths {
+		margin-top: var(--np-space-2);
 	}
 	/* 2つの道。道の名前（太字）と、すること。道の中（1）より、道どうし（3）を広く空ける */
 	.paths {

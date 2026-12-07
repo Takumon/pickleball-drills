@@ -30,3 +30,15 @@ export const npStageLabelHtml = (label: string) => wbrHtml(STAGE_PARTS.find((p) 
 /** 見出しの1行を、切れ目に <wbr> を入れ、ライムにする言葉（NP_HEADLINE_EM）を <em> で包んだ HTML にする */
 export const npHeadlineLineHtml = (line: readonly string[]) =>
 	wbrHtml(NP_HEADLINE_EM ? line.map((p) => p.replace(NP_HEADLINE_EM, `<em>${NP_HEADLINE_EM}</em>`)) : line);
+
+/**
+ * 帯の小さな数字3つ（書き手と決めた 2026-12-07。言い方を変えない）。pre・num・post をつなぐと元の言葉になる。num は太く大きく見せる。
+ * ページの帯（Hero.astro）と共有の画像の両方で使う。
+ */
+export const NP_FACTS = {
+	court: { pre: '1面', num: '5', post: '人以下' },
+	balls: { pre: '', num: '120', post: '球' },
+	time: { pre: '4時間なら', num: '3時間20分', post: 'が基礎練習' },
+} as const;
+/** 4時間（240分）のうち基礎練習の時間（200分）の割合。「4時間なら3時間20分が基礎練習」を塗った帯で見せる */
+export const NP_BASIC_SHARE = 200 / 240;

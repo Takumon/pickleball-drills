@@ -2,20 +2,24 @@
 /**
  * 練馬ピックルの紹介ページ（/nerima-pickle/）の共有プレビュー画像（1200×630）のもとになるページ。
  * `npm run og` で public/og/nerima-pickle.png に書き出す（scripts/og-images.mjs）。
- * デザイン: 紹介ページの帯と同じ深い緑の地に、左に大きな紋章とサークルの名前・見出し、右に4つの段の階段（ページの階段と同じ形）。
- * いちばん上の段（対戦形式）をライムにし、その上にボール（サイトのアイコン）を乗せる。
- * LINE で幅 400px ほどに縮んでも読めるよう、文字は見出しと段の名前だけにして大きく書く。
+ *
+ * メンバーが LINE でビジターに紹介ページを送ったときのプレビュー。伝えるのは「基礎練習をしっかりやるピックルボールサークル『練馬ピックル』」の1点
+ * （書き手の指摘 2026-12-08: 前の画像は寂しい。訴えたいことがぼやけない範囲で情報を足し、足りない分はグラフィックで工夫する）。
+ * - 上の段: 左にサークルの横長の画像（ページの帯と同じ。白い余白を切り落としたもの。角は枠に合わせて丸める）、右に「ピックルボールサークル」と大きなサークルの名前。
+ * - 下の段: ページの帯と同じ数字3つ（src/config/nerima-pickle.ts の NP_FACTS）を、数字を大きく・言葉を小さくしたカードにして横に並べる。
+ *   3つ目のカードには、4時間のうち基礎練習の3時間20分を塗った帯（ページの帯と同じ）を敷く。
+ * - 見出しの文（毎回テーマを1つ決めて、…）と4つの段の階段は載せない（文字が増えると、LINE で幅 400px ほどに縮んだとき名前と数字が読みにくくなるため。
+ *   見出しはページの説明 og:description に残る）。足す言葉はない（全部ページにある言葉）。
+ * - 大事なものは、上下左右の端の5%より内側に置く（LINE・X が端を少し切るため）。
  */
 import { readFileSync } from 'node:fs';
 import { Image } from 'astro:assets';
 import { og } from '../../config/og';
 import { circle } from '../../config/circle';
-import { NP_HEADLINE_LINES, NP_STAGE_LABELS, npHeadlineLineHtml, npStageLabelHtml } from '../../config/nerima-pickle';
-import circleLogo from '../../assets/circle-logo.jpg';
+import { NP_BASIC_SHARE, NP_FACTS } from '../../config/nerima-pickle';
+import circleBanner from '../../assets/circle-banner.jpg';
 
 const ball = readFileSync('public/favicon.svg', 'utf8');
-/** 段の名前と見出しは、紹介ページと同じもの（src/config/nerima-pickle.ts） */
-const STAIRS = NP_STAGE_LABELS;
 ---
 
 <!doctype html>
@@ -33,113 +37,153 @@ const STAIRS = NP_STAGE_LABELS;
 				box-sizing: border-box;
 			}
 			.og {
-				position: relative;
 				width: 1200px;
 				height: 630px;
 				overflow: hidden;
 				font-family: 'Hiragino Sans', 'Noto Sans CJK JP', 'Noto Sans JP', system-ui, sans-serif;
 				color: var(--paper);
 				background:
-					radial-gradient(90% 90% at 100% 0%, rgba(198, 223, 74, 0.2), transparent 60%),
+					radial-gradient(70% 90% at 100% 0%, rgba(198, 223, 74, 0.2), transparent 60%),
+					radial-gradient(60% 70% at 0% 100%, rgba(46, 122, 76, 0.45), transparent 70%),
 					linear-gradient(160deg, var(--tile), var(--bg));
-				padding: 56px var(--padX) 0;
+				padding: 44px var(--padX);
 				display: grid;
-				grid-template-columns: 620px 1fr;
-				gap: 40px;
+				grid-template-rows: 236px 1fr;
+				gap: 26px;
 			}
-			.text {
-				display: flex;
-				flex-direction: column;
-				padding-bottom: 56px;
-			}
-			/* サークルの紹介だと先に分かるよう、紋章と名前を見出しより大きく見せる（紹介ページの帯と同じ考え。書き手の指摘 2026-12-08） */
-			.brand {
+			/* 上の段: 横長の画像とサークルの名前 */
+			.top {
 				display: flex;
 				align-items: center;
-				gap: 24px;
-				font-size: 64px;
-				font-weight: 900;
-				letter-spacing: 0.02em;
+				gap: 36px;
 			}
-			.brand img {
-				width: 120px;
-				height: 120px;
-				border-radius: 50%;
-				box-shadow: 0 0 0 3px rgba(244, 241, 230, 0.6);
-			}
-			/* いちばん長い2行目（13字）が左の列（620px）に1行で収まる大きさ（46px × 13字 = 598px）。サークルの名前（64px）より小さい */
-			h1 {
-				margin: auto 0 0;
-				font-size: 46px;
-				line-height: 1.3;
-				font-weight: 800;
-				letter-spacing: 0;
-			}
-			h1 span {
+			/* 角は画像の緑の枠の角丸（幅の約2.6%・高さの約4.7%）に合わせ、角の白い所を隠す */
+			.banner {
 				display: block;
-				white-space: nowrap;
+				width: auto;
+				height: 236px;
+				border-radius: 2.8% / 5%;
+				box-shadow:
+					0 0 0 2px rgba(244, 241, 230, 0.25),
+					0 18px 36px -16px rgba(0, 0, 0, 0.6);
 			}
-			h1 em {
-				font-style: normal;
+			.name {
+				display: grid;
+				gap: 6px;
+			}
+			.kicker {
+				font-size: 32px;
+				font-weight: 700;
+				letter-spacing: 0.08em;
 				color: var(--lime);
 			}
-			/* 階段: 下をそろえて左から右へ高くする。画像の下の端まで伸ばし、床に立っているように見せる */
-			.stairs {
-				position: relative;
+			.name-text {
+				font-size: 96px;
+				font-weight: 900;
+				line-height: 1.05;
+				letter-spacing: 0.01em;
+				white-space: nowrap;
+			}
+			/* 下の段: 数字のカード3つ */
+			.facts {
 				display: grid;
-				grid-template-columns: repeat(4, minmax(0, 1fr));
-				align-items: end;
-				gap: 10px;
-				align-self: end;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+				gap: 20px;
 			}
-			.stair {
+			.fact {
 				display: flex;
-				justify-content: center;
-				padding-top: 20px;
-				border-radius: 18px 18px 0 0;
-				border: 2px solid rgba(244, 241, 230, 0.32);
-				border-bottom: none;
-				background: rgba(198, 223, 74, 0.2);
-				font-size: 26px;
-				font-weight: 800;
-				line-height: 1.15;
-				text-align: center;
-				word-break: keep-all;
+				flex-direction: column;
+				justify-content: space-between;
+				padding: 24px 20px 26px;
+				border-radius: 28px;
+				border: 2px solid rgba(244, 241, 230, 0.18);
+				background: rgba(4, 18, 10, 0.32);
 			}
-			.stair.top {
-				background: linear-gradient(180deg, #d6ea6a, var(--lime));
-				border-color: var(--lime);
-				color: var(--ink);
+			.icon {
+				width: 48px;
+				height: 48px;
+				display: block;
 			}
-			.ball {
-				position: absolute;
-				right: calc((100% - 30px) / 8 - 30px);
-				width: 60px;
-				height: 60px;
-				filter: drop-shadow(0 6px 8px rgba(2, 18, 10, 0.45));
-			}
-			.ball svg {
+			.icon svg {
 				width: 100%;
 				height: 100%;
 				display: block;
+			}
+			svg.court {
+				fill: rgba(35, 102, 63, 0.9);
+				stroke: var(--paper);
+				stroke-width: 1.3;
+			}
+			/* 数字だけを大きく太く、前後の言葉は小さく（ページの帯の数字と同じ見せ方） */
+			.line {
+				font-size: 36px;
+				font-weight: 700;
+				line-height: 1.1;
+				white-space: nowrap;
+			}
+			.line b {
+				font-size: 100px;
+				font-weight: 900;
+				letter-spacing: -0.02em;
+				line-height: 0.95;
+				font-variant-numeric: tabular-nums;
+				color: var(--paper);
+			}
+			.time {
+				justify-content: flex-end;
+				gap: 10px;
+			}
+			.time .line b {
+				display: block;
+				margin: 4px 0 2px;
+				font-size: 64px;
+				letter-spacing: -0.01em;
+				color: var(--lime);
+			}
+			.meter {
+				display: block;
+				height: 14px;
+				margin-top: 8px;
+				border-radius: 999px;
+				background: rgba(244, 241, 230, 0.2);
+				overflow: hidden;
+			}
+			.meter-fill {
+				display: block;
+				height: 100%;
+				border-radius: inherit;
+				background: var(--lime);
 			}
 		</style>
 	</head>
 	<body>
 		<div class="og">
-			<div class="text">
-				<div class="brand">
-					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={120} height={120} densities={[1, 2]} quality={90} />
-					<span>{circle.name}</span>
+			<div class="top">
+				<Image src={circleBanner} alt="" height={236} densities={[1, 2]} quality={90} class="banner" />
+				<div class="name">
+					<span class="kicker">ピックルボールサークル</span>
+					<span class="name-text">{circle.name}</span>
 				</div>
-				<h1>{NP_HEADLINE_LINES.map((line) => <span set:html={npHeadlineLineHtml(line)} />)}</h1>
 			</div>
-			<div class="stairs">
-				{/* 「実戦形式」「対戦形式」は段の幅に収まらないので、「実戦／形式」で折り返す（<wbr>。keep-all でほかの所では折り返さない） */}
-				{STAIRS.map((s, i) => (
-					<div class:list={['stair', { top: i === STAIRS.length - 1 }]} style={`height: ${190 + i * 90}px`} set:html={npStageLabelHtml(s)} />
-				))}
-				<div class="ball" style={`bottom: ${190 + (STAIRS.length - 1) * 90 + 8}px`} set:html={ball} />
+			<div class="facts">
+				<div class="fact">
+					<span class="icon">
+						<svg class="court" viewBox="0 0 20 20" aria-hidden="true">
+							<rect x="4" y="1.5" width="12" height="17" rx="1" />
+							<path d="M4 10h12M4 7.2h12M4 12.8h12M10 1.5v5.7M10 12.8v5.7" />
+						</svg>
+					</span>
+					<span class="line">{NP_FACTS.court.pre}<b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
+				</div>
+				<div class="fact">
+					<span class="icon" set:html={ball} />
+					<span class="line">{NP_FACTS.balls.pre}<b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+				</div>
+				<div class="fact time">
+					<span class="line">{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>
+					{/* 4時間のうち3時間20分を塗った帯 */}
+					<span class="meter"><span class="meter-fill" style={`width: ${(NP_BASIC_SHARE * 100).toFixed(2)}%`}></span></span>
+				</div>
 			</div>
 		</div>
 	</body>

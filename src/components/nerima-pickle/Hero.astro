@@ -14,7 +14,7 @@
 import { Image } from 'astro:assets';
 import Stages from './Stages.astro';
 import { circle } from '../../config/circle';
-import { NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
+import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 import circleBanner from '../../assets/circle-banner.jpg';
 import ball from '../../assets/logo.svg';
@@ -39,23 +39,23 @@ const { stages } = Astro.props;
 		<p class="headline">
 			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
 		</p>
-		{/* 数字は見出しの下に小さく並べる（言い方を変えない） */}
+		{/* 数字は見出しの下に小さく並べる（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの） */}
 		<ul class="facts">
 			<li>
 				<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
 					<rect x="4" y="1.5" width="12" height="17" rx="1" />
 					<path d="M4 10h12M4 7.2h12M4 12.8h12M10 1.5v5.7M10 12.8v5.7" />
 				</svg>
-				<span>1面<b>5</b>人以下</span>
+				<span>{NP_FACTS.court.pre}<b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
 			</li>
 			<li>
 				<img class="icon" src={ball.src} alt="" width="20" height="20" aria-hidden="true" />
-				<span><b>120</b>球</span>
+				<span>{NP_FACTS.balls.pre}<b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
 			</li>
 			<li class="time">
-				<span>4時間なら<b>3時間20分</b>が基礎練習</span>
+				<span>{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>
 				{/* 4時間のうち3時間20分（200分 / 240分）を塗った帯 */}
-				<span class="meter" aria-hidden="true"><span class="meter-fill"></span></span>
+				<span class="meter" aria-hidden="true"><span class="meter-fill" style={`--share: ${NP_BASIC_SHARE}`}></span></span>
 			</li>
 		</ul>
 	</div>
@@ -210,7 +210,7 @@ const { stages } = Astro.props;
 	}
 	.meter-fill {
 		display: block;
-		width: calc(200 / 240 * 100%);
+		width: calc(var(--share) * 100%);
 		height: 100%;
 		border-radius: inherit;
 		background: var(--brand-lime);

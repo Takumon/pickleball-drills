@@ -1,0 +1,86 @@
+---
+/**
+ * 別案の紹介ページ（/nerima-pickle-1/）の節の入れ物。地の色を画面の左右いっぱいに敷いた帯（白・ごく薄い灰色・深い緑）にし、
+ * 見出しの上に小さな英語のラベルと太い下線を置く（FitFits の節の頭の型）。
+ * 帯どうしは地の色の切り替わりで分けるので、帯の外に余白は付けない。帯の上下は余白の段階の 8（64px）、
+ * 見出しのまとまり（ラベル・見出し）から中身までは 6（32px。見出しのまとまりの中の 2 の2倍以上）。
+ * 左右いっぱいの地は border-image の外側への広がり（outset）で描く（100vw の幅にすると、スクロールバーの分だけ横にはみ出すため。今のページの Hero.astro と同じ）。
+ */
+interface Props {
+	tone: 'white' | 'gray' | 'green';
+	/** 見出しの上の小さな英語のラベル */
+	label?: string;
+	/** 見出し（HTML。折り返してよい所に <wbr>）。中身の側で見出しを書くときは省く */
+	title?: string;
+	id?: string;
+	class?: string;
+}
+const { tone, label, title, id, class: cls } = Astro.props;
+---
+
+<section class:list={['band', `tone-${tone}`, cls]} id={id}>
+	{
+		(label || title) && (
+			<div class="head">
+				{label && (
+					<p class="label" aria-hidden="true">
+						{label}
+					</p>
+				)}
+				{title && <h2 class="title" set:html={title} />}
+			</div>
+		)
+	}
+	<slot />
+</section>
+
+<style>
+	.band {
+		position: relative;
+		display: grid;
+		gap: var(--np-space-6);
+		padding-block: var(--np-space-8);
+		min-width: 0;
+	}
+	.tone-white {
+		border-image: linear-gradient(var(--np1-white), var(--np1-white)) fill 0 / / 0 100vw;
+	}
+	.tone-gray {
+		border-image: linear-gradient(var(--np1-gray), var(--np1-gray)) fill 0 / / 0 100vw;
+	}
+	.tone-green {
+		border-image: linear-gradient(160deg, var(--brand-tile), var(--brand-bg)) fill 0 / / 0 100vw;
+		color: var(--brand-paper);
+	}
+	.head {
+		display: grid;
+		gap: var(--np-space-2);
+		justify-items: start;
+	}
+	.head > * {
+		margin: 0;
+	}
+	/* 英語のラベル。太い字の下に、字の幅の太い下線 */
+	.label {
+		padding-bottom: var(--np-space-1);
+		border-bottom: 5px solid currentColor;
+		font-size: 1.25rem;
+		font-weight: 900;
+		line-height: 1.2;
+		letter-spacing: 0.01em;
+	}
+	.title {
+		font-size: clamp(1.75rem, 7.4vw, 2.75rem);
+		font-weight: 900;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+		color: inherit;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	@media (min-width: 50rem) {
+		.label {
+			font-size: 1.5rem;
+		}
+	}
+</style>

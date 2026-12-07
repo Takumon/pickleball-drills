@@ -1,0 +1,217 @@
+---
+/**
+ * 別案の紹介ページ（/nerima-pickle-1/）の「ドリルは、すべて動く図で見られます」。言葉と見本のドリルは今のページ（src/components/nerima-pickle/Library.astro）と同じ。
+ * 見本のドリル（SAMPLE_IDS）と図の切り出し方は、今のページの部品の写し。どちらかを直すときは、もう片方もそろえる（試作のあいだだけ二重に持つ）。
+ * 見せ方は FitFits の型: 横にスワイプする角丸の大きな札（画像の左上にカテゴリの札を重ねる）と、丸いボタン。
+ * 白い帯に置く。ボタンは押せるものなのでライムにする（ほかの所にライムを使わない）。2つ目のボタンは白地に縁取りにして、1つ目より控えめにする。
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { getCollection } from 'astro:content';
+import { categories } from '../../config/categories';
+import Band from './Band.astro';
+import radish from '../../assets/nerima-pickle-1/radish.svg';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const manifest: Record<string, string> = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8')) : {};
+const docs = await getCollection('docs', (e) => !!e.data.drill);
+const drills = docs.map((e) => ({ d: e.data.drill!, title: e.data.title, url: `${base}/${e.id}/` }));
+/** 見本に出すドリル（今のページの Library.astro と同じ。書き手が選んだ 2026-12-08） */
+const SAMPLE_IDS = ['dnk017', 'drp003', 'rst010', 'spd001', 'vly004', '4th011', 'lob004', 'drv004', 'rtn002', 'gam006', 'gam004'];
+const samples = SAMPLE_IDS.map((id) => {
+	const x = drills.find((y) => y.d.id === id);
+	if (!x) throw new Error(`[練馬ピックルの紹介ページの別案] 見本のドリル ${id} が見つからない（nerima-pickle-1/Library.astro の SAMPLE_IDS）`);
+	const hash = manifest[id];
+	return { ...x, thumb: `${base}/og/${id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}`, label: categories.find((c) => c.code === x.d.category)!.label };
+});
+---
+
+<div class="wrap">
+	<img class="deco" src={radish.src} alt="" decoding="async" aria-hidden="true" />
+	<Band tone="white" label="Drills" title="ドリルは、すべて<wbr>動く図で見られます">
+		<div class="body">
+			<p class="lead">
+				練馬ピックルの練習会で使うドリルは、「ピックルボール ドリル集」に、動くコートの図と一緒にまとめています。ビジターとして来る前に、どんな練習をするのかを見ておけます。
+			</p>
+			<ul class="samples">
+				{
+					samples.map((x) => (
+						<li>
+							<a href={x.url}>
+								<span class="tile">
+									<img src={x.thumb} alt="" loading="lazy" decoding="async" width="1200" height="630" />
+									<span class="cat">{x.label}</span>
+								</span>
+								<span class="title">{x.title}</span>
+							</a>
+						</li>
+					))
+				}
+			</ul>
+			<div class="links">
+				<a class="btn primary" href={`${base}/`}>ピックルボール ドリル集を見る<span aria-hidden="true"> →</span></a>
+				<a class="btn" href={`${base}/history/`}>練馬ピックルの過去の練習メニューを見る<span aria-hidden="true"> →</span></a>
+			</div>
+		</div>
+	</Band>
+</div>
+
+<style>
+	.wrap {
+		position: relative;
+		min-width: 0;
+	}
+	.deco {
+		position: absolute;
+		z-index: 1;
+		right: var(--np-space-4);
+		top: var(--np-space-3);
+		width: 2.6rem;
+		height: auto;
+		margin: 0;
+		rotate: 20deg;
+		filter: drop-shadow(0 4px 6px rgba(16, 36, 26, 0.15));
+	}
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.deco {
+				animation: float-in linear both;
+				animation-timeline: view();
+				animation-range: entry 0% cover 40%;
+			}
+		}
+	}
+	@keyframes float-in {
+		from {
+			opacity: 0;
+			translate: 0 40px;
+			rotate: -20deg;
+		}
+	}
+	/* 説明 → 見本の札 → ボタンは、それぞれ別のまとまり（間は 6） */
+	.body {
+		display: grid;
+		gap: var(--np-space-6);
+		min-width: 0;
+	}
+	.lead {
+		margin: 0;
+		max-width: 40rem;
+		font-size: 1.05rem;
+		font-weight: 600;
+		line-height: 1.8;
+		color: var(--np1-muted);
+	}
+	/* 横にスワイプできる札の列。帯の左右の端まで流す */
+	.samples {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 10.5rem;
+		gap: var(--np-space-4);
+		margin: 0 calc(-1 * var(--sl-content-pad-x, 1rem));
+		padding: var(--np-space-1) var(--sl-content-pad-x, 1rem) var(--np-space-3);
+		list-style: none;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		scroll-padding-inline: var(--sl-content-pad-x, 1rem);
+		scrollbar-width: thin;
+	}
+	.samples li {
+		margin: 0;
+		scroll-snap-align: start;
+	}
+	.samples a {
+		display: grid;
+		align-content: start;
+		gap: var(--np-space-2);
+		color: inherit;
+		text-decoration: none;
+	}
+	/* 共有の画像のうち、右のコートのタイル（400×558）だけを見せる（今のページと同じ切り出し方） */
+	.tile {
+		position: relative;
+		display: block;
+		aspect-ratio: 400 / 558;
+		overflow: hidden;
+		border-radius: 1.25rem;
+		background: #1c4a2f;
+		box-shadow: 0 10px 22px -14px rgba(16, 36, 26, 0.55);
+	}
+	.tile img {
+		display: block;
+		width: 300%;
+		max-width: none;
+		height: auto;
+		margin: -9% 0 0 -184%;
+	}
+	/* カテゴリの札（押せないので、ライムではなく生成りにする） */
+	.cat {
+		position: absolute;
+		left: var(--np-space-2);
+		top: var(--np-space-2);
+		padding: var(--np-space-1) var(--np-space-2);
+		border-radius: 999px;
+		background: rgba(244, 241, 230, 0.94);
+		color: var(--brand-ink);
+		font-size: var(--sl-text-xs);
+		font-weight: 800;
+		line-height: 1.3;
+	}
+	.title {
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.45;
+	}
+	.samples a:hover .title {
+		text-decoration: underline;
+	}
+	.samples a:focus-visible {
+		outline: none;
+	}
+	.samples a:focus-visible .tile {
+		outline: 3px solid var(--brand-ink);
+		outline-offset: 2px;
+	}
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--np-space-3);
+	}
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		padding: var(--np-space-3) var(--np-space-5);
+		border-radius: 999px;
+		border: 2px solid var(--brand-ink);
+		background: var(--np1-white);
+		color: var(--brand-ink);
+		font-weight: 800;
+		font-size: var(--sl-text-sm);
+		line-height: 1.4;
+		text-decoration: none;
+	}
+	.btn.primary {
+		background: var(--brand-lime);
+	}
+	.btn:hover {
+		filter: brightness(0.96);
+	}
+	.btn:focus-visible {
+		outline: 3px solid var(--brand-ink);
+		outline-offset: 3px;
+	}
+	@media (min-width: 50rem) {
+		.samples {
+			grid-auto-columns: 12rem;
+			margin-inline: 0;
+			padding-inline: 0;
+			scroll-padding-inline: 0;
+		}
+		.deco {
+			width: 3.6rem;
+			right: 6%;
+		}
+		.btn {
+			font-size: var(--sl-text-base);
+		}
+	}
+</style>

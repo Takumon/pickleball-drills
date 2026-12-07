@@ -1,0 +1,117 @@
+---
+/**
+ * 練馬ピックルの紹介ページの別案（試作。/nerima-pickle-1/。書き手の指示 2026-12-08）。
+ * 今のページ（src/pages/nerima-pickle.astro）は残し、書き手が見比べて最終形を決める。言葉と中身は今のページと同じにし、変えるのは見せ方だけ。
+ * 書き手の言葉: 紋章をベクター（SVG）にしたので、絵の部品ごとに切り離して HTML の中でデザインできるはず。
+ * スマホでもパソコンでも見やすい FitFits（https://fitfits.jp/）を参考にする。
+ *
+ * FitFits から採った作りの型（ロゴ・写真・図形・文章は使わない）:
+ * - 明るい地（白とごく薄い灰色の帯を交互）に、太く大きな黒い見出し。節ごとに小さな英語のラベルと下線を見出しの上に置く（SectionHead.astro）。
+ * - 主役の画面: 名前を大きく、まわりに紋章の部品を散らす。斜めの黒い帯（リボン）に見出しを載せる。ギザギザの丸いバッジで数字を見せる（Hero.astro）。
+ * - 白い角丸のカードに線のアイコンと太い大きな文字（Facts.astro・Who.astro）。横にスワイプする角丸の札の列（Library.astro）。
+ * - やわらかい形（ブロブ）の色の面に文を載せる。手順は番号と小さな絵の札（Join.astro）。
+ * 採らないもの: 画面の下に固定のボタン（書き手が外した 2026-12-08）。アクセントの色（ライム）を飾りに使うこと（押せるものだけに使う）。
+ *
+ * 飾りの図形は、練馬ピックルの紋章（src/assets/circle-banner.jpg のもとの SVG）を部品ごとに切り分けたもの（src/assets/nerima-pickle-1/）。
+ * 色は今のページのブランドの色（深い緑・生成り・インク・ライム）を元に、明るい地に合わせて使う。
+ *
+ * 試作なので検索に出さない（noindex）。サイドバーやほかのページからリンクしない。
+ * サイトはいつもダークのテーマで出すが、このページは明るい地で作ったので、Starlight の色をライトの値で上書きする（下の :root:root:has(.np1)）。
+ */
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Hero from '../components/nerima-pickle-1/Hero.astro';
+import Facts from '../components/nerima-pickle-1/Facts.astro';
+import StagesBand from '../components/nerima-pickle-1/StagesBand.astro';
+import Library from '../components/nerima-pickle-1/Library.astro';
+import Who from '../components/nerima-pickle-1/Who.astro';
+import Join from '../components/nerima-pickle-1/Join.astro';
+import { circle } from '../config/circle';
+import { NP_HEADLINE } from '../config/nerima-pickle';
+import { nerimaStages } from './fragments/nerima-pickle/_stages';
+import '../styles/court.css';
+
+const data = await nerimaStages();
+const head = [{ tag: 'meta' as const, attrs: { name: 'robots', content: 'noindex' } }];
+---
+
+<StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: NP_HEADLINE, head, pagefind: false }}>
+	<div class="np1 not-content">
+		<Hero />
+		<Facts />
+		<StagesBand data={data} />
+		<Library />
+		<Who />
+		<Join />
+	</div>
+</StarlightPage>
+
+<style>
+	/*
+	 * 余白の段階は今のページ（nerima-pickle.astro）と同じ。4px を元にした段階で、まとまりの中は狭く（1〜4）、まとまりの間は広く（6〜8）。
+	 * 帯（節）の上下は 8（64px）。帯どうしは地の色の切り替わりで分ける。今のページの部品（Stages.astro）もこの変数で書かれている。
+	 */
+	:global(:root:has(.np1)) {
+		--np-space-1: 0.25rem;
+		--np-space-2: 0.5rem;
+		--np-space-3: 0.75rem;
+		--np-space-4: 1rem;
+		--np-space-5: 1.5rem;
+		--np-space-6: 2rem;
+		--np-space-7: 3rem;
+		--np-space-8: 4rem;
+		--sl-nav-height: 0px;
+		color-scheme: light;
+	}
+	/* 明るい地にするため、Starlight の色をライトの値（src/styles/custom.css）で上書きする。地は白にする */
+	:global(:root:root:has(.np1)) {
+		--sl-color-accent-low: #dfeac0;
+		--sl-color-accent: #23663f;
+		--sl-color-accent-high: #123521;
+		--sl-color-white: #10241a;
+		--sl-color-gray-1: #1f3127;
+		--sl-color-gray-2: #3b4b41;
+		--sl-color-gray-3: #5e6d63;
+		--sl-color-gray-4: #8a978d;
+		--sl-color-gray-5: #c3ccc1;
+		--sl-color-gray-6: #e8ece0;
+		--sl-color-gray-7: #f3f5ec;
+		--sl-color-black: #ffffff;
+	}
+	.np1 {
+		/* ブランドの色（今のページと同じ）。明るい地のための灰色を足す */
+		--brand-bg: #123521;
+		--brand-tile: #1b4a2f;
+		--brand-paper: #f4f1e6;
+		--brand-ink: #10241a;
+		--brand-lime: #c6df4a;
+		--np1-white: #ffffff;
+		--np1-gray: #f3f4ef;
+		--np1-line: #e2e5dc;
+		--np1-muted: #5e6a62;
+		--np1-leaf: #e6efcf;
+		display: grid;
+		max-width: 64rem;
+		margin-inline: auto;
+		color: var(--brand-ink);
+	}
+	.np1 > :global(section) {
+		scroll-margin-top: var(--np-space-4);
+	}
+	/* 共通のヘッダーを出さない・h1 を見た目では隠す・上の余白をなくす（今のページと同じ） */
+	:global(html:has(.np1) .page > .header) {
+		display: none;
+	}
+	:global(main:has(.np1) > .content-panel:first-child) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	:global(main:has(.np1) > .content-panel:first-child + .content-panel) {
+		border-top: none;
+		padding-top: 0;
+		padding-bottom: 0;
+	}
+</style>

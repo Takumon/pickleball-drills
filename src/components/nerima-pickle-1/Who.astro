@@ -1,0 +1,104 @@
+---
+/**
+ * 別案の紹介ページ（/nerima-pickle-1/）の「こんなメンバーと練習しています」。言葉は今のページ（src/components/nerima-pickle/Who.astro）と同じ（言い方を変えない）。
+ * 見せ方は FitFits の特長のカードの型: ごく薄い灰色の帯に、白い角丸のカード（線のアイコン・太く大きな文字）。狭い幅では1列、広い幅（64rem から）では3列。
+ * アイコンは意味の手がかりだけ（1: 段が上がる棒 2: 上向きの矢印の輪 3: ふきだし）。
+ */
+import Band from './Band.astro';
+---
+
+<Band tone="gray" label="Members" title="こんなメンバーと<wbr>練習しています">
+	<ul class="traits">
+		<li class="card">
+			<svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+				<path d="M5 27h22M8 27v-6M14 27V15M20 27V10M26 27V5" />
+			</svg>
+			<p>テニスベアのレベル4以上</p>
+		</li>
+		<li class="card">
+			<svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+				<path d="M25.5 12.5A10.5 10.5 0 1 0 26 19" />
+				<path d="M20 12.5h6v-6" />
+				<path d="M12 18l3 3 6-7" />
+			</svg>
+			<p>自分で考えて、<wbr />練習して、<wbr />上達できる</p>
+		</li>
+		<li class="card">
+			<svg class="icon" viewBox="0 0 32 32" aria-hidden="true">
+				<path d="M6 6h20a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H14l-6 5v-5H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
+				<path d="M10 12h12M10 16.5h8" />
+			</svg>
+			<p>ピックルボールの原理原則を、<wbr />自分の言葉で説明できる</p>
+		</li>
+	</ul>
+</Band>
+
+<style>
+	.traits {
+		display: grid;
+		gap: var(--np-space-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.card {
+		display: grid;
+		align-content: start;
+		gap: var(--np-space-3);
+		margin: 0;
+		padding: var(--np-space-5);
+		border-radius: 1rem;
+		background: var(--np1-white);
+		box-shadow: 0 1px 0 var(--np1-line);
+	}
+	.card p {
+		margin: 0;
+		font-size: 1.3rem;
+		font-weight: 900;
+		line-height: 1.45;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.icon {
+		width: 2rem;
+		height: 2rem;
+		fill: none;
+		stroke: var(--brand-ink);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.card {
+				animation: card-in linear both;
+				animation-timeline: view();
+				animation-range: entry 0% entry 70%;
+			}
+		}
+	}
+	@keyframes card-in {
+		from {
+			opacity: 0;
+			translate: 0 24px;
+		}
+	}
+	/* 3列は、いちばん長い「ピックルボールの原理原則を、」（14字）が1行に入る幅から */
+	@media (min-width: 64rem) {
+		.traits {
+			grid-template-columns: repeat(3, 1fr);
+			gap: var(--np-space-4);
+		}
+		.card {
+			padding: var(--np-space-6) var(--np-space-5);
+		}
+		.card p {
+			font-size: 1.1rem;
+		}
+	}
+	@media (min-width: 76rem) {
+		.card p {
+			font-size: 1.2rem;
+		}
+	}
+</style>

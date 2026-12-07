@@ -1,0 +1,366 @@
+---
+/**
+ * 別案の紹介ページ（/nerima-pickle-1/）の主役の画面。FitFits の主役の画面の型（ロゴを大きく・まわりに図形の部品を散らす・
+ * 斜めの黒い帯に短い言葉・ギザギザの丸いバッジで数字）を、練馬ピックルの紋章の部品で作る。
+ *
+ * 上から: 紋章（部品から組み立てる。Emblem.astro）とドリルの本数のバッジ → 斜めの帯（見出しの1行目）→ 大きな名前 → 斜めの帯（見出しの2・3行目）。
+ * 見出しの言葉は今のページと同じ（src/config/nerima-pickle.ts。言い方を変えない）。帯に分けても、読み上げでは1つの文として続けて読む（.headline の中に2つの帯を置き、
+ * 名前は並びの順〔order〕で帯の間に見せる。名前は h1 で読むので、ここでは読み上げない）。
+ * 紋章の後ろに、青海波の模様を敷いたやわらかい形（ブロブ）を置く。桜と大根（紋章から外した部品）を、まわりに散らす。
+ * 散らした部品は、ゆっくり揺れ、スクロールに合わせて部品ごとに違う速さでずれる（奥行き）。「視差効果を減らす」設定では、どちらも止める。
+ * バッジの地は深い緑にする（ライムは押せるものだけに使う。今のページの決まり）。
+ * 目安: 390×844 で、紋章・帯・名前・帯が最初の画面に収まる。
+ */
+import { getCollection } from 'astro:content';
+import Emblem from './Emblem.astro';
+import sakura from '../../assets/nerima-pickle-1/sakura.svg';
+import radish from '../../assets/nerima-pickle-1/radish.svg';
+import { NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
+import { circle } from '../../config/circle';
+
+const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
+
+/** ギザギザの丸（スターバースト）の頂点。とがりを 22 個 */
+const burst = (() => {
+	const n = 22;
+	const pts: string[] = [];
+	for (let i = 0; i < n * 2; i++) {
+		const r = i % 2 === 0 ? 50 : 44;
+		const a = (Math.PI * i) / n - Math.PI / 2;
+		pts.push(`${(50 + r * Math.cos(a)).toFixed(2)},${(50 + r * Math.sin(a)).toFixed(2)}`);
+	}
+	return pts.join(' ');
+})();
+
+/**
+ * 散らす部品。x・y は飾りの面（.stage）に対する位置（%）、w は幅（rem）、rot は傾き、drift はスクロールでずれる量（px。大きいほど手前に見える）。
+ * 狭い幅では、文字に重ならないよう紋章の左右と帯の端に置く
+ */
+const DECOS = [
+	{ src: sakura.src, cls: 'd1', rot: -12, drift: -60 },
+	{ src: radish.src, cls: 'd2', rot: -24, drift: -110 },
+	{ src: sakura.src, cls: 'd3', rot: 18, drift: -40 },
+	{ src: radish.src, cls: 'd4', rot: 26, drift: -90 },
+	{ src: sakura.src, cls: 'd5', rot: 6, drift: -130 },
+];
+const [first, ...rest] = NP_HEADLINE_LINES;
+---
+
+<section class="hero">
+	<div class="blob" aria-hidden="true"></div>
+	{
+		DECOS.map((d) => (
+			<img class:list={['deco', d.cls]} src={d.src} alt="" decoding="async" aria-hidden="true" style={`--rot: ${d.rot}deg; --drift: ${d.drift}px`} />
+		))
+	}
+	<div class="stage">
+		<div class="mark">
+			<Emblem class="emblem" />
+			{/* ドリルの本数（ビルドのときに数える。今のページの帯の数字のバッジと同じ言葉） */}
+			<p class="burst">
+				<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points={burst} /></svg>
+				<span><b>{drillCount}</b>本の<br />ドリル</span>
+			</p>
+		</div>
+		<p class="headline">
+			<span class="ribbon r1"><span class="line" set:html={npHeadlineLineHtml(first)} /></span>
+			<span class="ribbon r2">{rest.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}</span>
+		</p>
+		<p class="name" aria-hidden="true">{circle.name}</p>
+	</div>
+</section>
+
+<style>
+	.hero {
+		position: relative;
+		display: grid;
+		padding-block: var(--np-space-6) var(--np-space-8);
+		border-image: linear-gradient(var(--np1-white), var(--np1-white)) fill 0 / / 0 100vw;
+		overflow: clip;
+		isolation: isolate;
+	}
+	/* 狭い幅では、主役の画面を画面の左右の端まで広げる（後ろのやわらかい形が、本文の余白の所で切れて見えないように） */
+	@media (max-width: 49.99rem) {
+		.hero {
+			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			padding-inline: var(--sl-content-pad-x, 1rem);
+		}
+	}
+	/* 紋章の後ろのやわらかい形。地は薄い若葉の色に、青海波の模様を薄く敷く。形はゆっくり変わる */
+	.blob {
+		position: absolute;
+		z-index: -1;
+		left: 50%;
+		top: var(--np-space-4);
+		width: min(34rem, 112%);
+		aspect-ratio: 1.15;
+		translate: -50% 0;
+		border-radius: 58% 42% 55% 45% / 48% 55% 45% 52%;
+		--a: #dfe9c4;
+		--b: #e9f0d6;
+		background:
+			radial-gradient(circle at 100% 150%, var(--a) 24%, var(--b) 24%, var(--b) 28%, var(--a) 28%, var(--a) 36%, var(--b) 36%, var(--b) 40%, transparent 40%, transparent),
+			radial-gradient(circle at 0 150%, var(--a) 24%, var(--b) 24%, var(--b) 28%, var(--a) 28%, var(--a) 36%, var(--b) 36%, var(--b) 40%, transparent 40%, transparent),
+			radial-gradient(circle at 50% 100%, var(--b) 10%, var(--a) 10%, var(--a) 23%, var(--b) 23%, var(--b) 30%, var(--a) 30%, var(--a) 43%, var(--b) 43%, var(--b) 50%, var(--a) 50%, var(--a) 63%, var(--b) 63%, var(--b) 71%, transparent 71%, transparent),
+			radial-gradient(circle at 100% 50%, var(--b) 5%, var(--a) 5%, var(--a) 15%, var(--b) 15%, var(--b) 20%, var(--a) 20%, var(--a) 29%, var(--b) 29%, var(--b) 34%, var(--a) 34%, var(--a) 44%, var(--b) 44%, var(--b) 49%, transparent 49%, transparent),
+			radial-gradient(circle at 0 50%, var(--b) 5%, var(--a) 5%, var(--a) 15%, var(--b) 15%, var(--b) 20%, var(--a) 20%, var(--a) 29%, var(--b) 29%, var(--b) 34%, var(--a) 34%, var(--a) 44%, var(--b) 44%, var(--b) 49%, transparent 49%, transparent);
+		background-color: var(--b);
+		background-size: 48px 24px;
+	}
+	.stage {
+		display: grid;
+		justify-items: center;
+		min-width: 0;
+	}
+	.mark {
+		position: relative;
+		width: min(80%, 26rem);
+	}
+	/* ギザギザの丸いバッジ。紋章の右上に、少し傾けて重ねる */
+	.burst {
+		margin: 0;
+		position: absolute;
+		right: -6%;
+		top: -2%;
+		display: grid;
+		place-items: center;
+		width: clamp(5.5rem, 26vw, 8rem);
+		aspect-ratio: 1;
+		rotate: 10deg;
+		color: var(--brand-paper);
+		text-align: center;
+		font-size: clamp(0.85rem, 3.6vw, 1.15rem);
+		font-weight: 800;
+		line-height: 1.15;
+	}
+	.burst svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		fill: var(--brand-tile);
+		filter: drop-shadow(0 6px 10px rgba(16, 36, 26, 0.25));
+	}
+	.burst span {
+		position: relative;
+	}
+	.burst b {
+		font-size: 1.9em;
+		font-weight: 900;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	/* 見出しの2つの帯と名前を、帯 → 名前 → 帯の順に見せる（読む順は、見出しの2つの帯が続く） */
+	.headline {
+		display: contents;
+	}
+	.r1 {
+		order: 1;
+	}
+	.name {
+		order: 2;
+	}
+	.r2 {
+		order: 3;
+	}
+	/* 斜めの黒い帯。帯の片方の端は画面の端の外まで延ばす */
+	.ribbon {
+		display: grid;
+		gap: 0;
+		padding: var(--np-space-2) var(--np-space-5);
+		background: var(--brand-ink);
+		color: var(--brand-paper);
+		font-size: clamp(1.15rem, 5.4vw, 2rem);
+		font-weight: 900;
+		line-height: 1.4;
+		letter-spacing: 0.02em;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+		box-shadow: 0 10px 20px -12px rgba(16, 36, 26, 0.5);
+	}
+	.ribbon .line {
+		display: block;
+	}
+	.r1 {
+		justify-self: start;
+		margin-top: var(--np-space-5);
+		margin-left: calc(-1 * var(--sl-content-pad-x, 1rem) - var(--np-space-4));
+		padding-left: calc(var(--sl-content-pad-x, 1rem) + var(--np-space-5));
+		rotate: -4deg;
+		transform-origin: left center;
+	}
+	.r2 {
+		justify-self: end;
+		margin-right: calc(-1 * var(--sl-content-pad-x, 1rem) - var(--np-space-4));
+		padding-right: calc(var(--sl-content-pad-x, 1rem) + var(--np-space-5));
+		text-align: right;
+		rotate: -3deg;
+		transform-origin: right center;
+	}
+	/* 大きな名前（FitFits のロゴの置き方の型）。画面の幅に合わせて大きくする */
+	.name {
+		position: relative;
+		z-index: 1;
+		margin-block: var(--np-space-3) var(--np-space-4);
+		font-size: clamp(3rem, 15vw, 7.5rem);
+		font-weight: 900;
+		line-height: 1.05;
+		letter-spacing: -0.03em;
+		color: var(--brand-ink);
+		white-space: nowrap;
+	}
+	/* 散らした部品 */
+	.deco {
+		position: absolute;
+		z-index: 0;
+		height: auto;
+		margin: 0;
+		rotate: var(--rot);
+		filter: drop-shadow(0 4px 6px rgba(16, 36, 26, 0.15));
+	}
+	.d1 {
+		left: 4%;
+		top: 4%;
+		width: 3rem;
+	}
+	.d2 {
+		left: 6%;
+		top: 30%;
+		width: 2.1rem;
+	}
+	.d3 {
+		right: 5%;
+		top: 33%;
+		width: 2.6rem;
+	}
+	.d4 {
+		right: 7%;
+		top: 46%;
+		width: 1.8rem;
+	}
+	.d5 {
+		left: 9%;
+		bottom: 7%;
+		width: 2.2rem;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.deco {
+			animation: sway 5s ease-in-out infinite alternate;
+		}
+		.d2,
+		.d4 {
+			animation-duration: 6.5s;
+			animation-delay: -2s;
+		}
+		@supports (animation-timeline: scroll()) {
+			.deco {
+				animation:
+					sway 5s ease-in-out infinite alternate,
+					drift linear both;
+				animation-timeline: auto, scroll(root);
+				animation-range: normal, 0 100vh;
+			}
+		}
+		.blob {
+			animation: morph 14s ease-in-out infinite alternate;
+		}
+		.ribbon {
+			animation: slide 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 0.35s both;
+		}
+		.r2 {
+			animation-delay: 0.5s;
+			--from: 30%;
+		}
+		.name {
+			animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) 0.45s both;
+		}
+		.burst {
+			animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 0.9s both;
+		}
+	}
+	@keyframes sway {
+		to {
+			rotate: calc(var(--rot) + 12deg);
+		}
+	}
+	@keyframes drift {
+		to {
+			translate: 0 var(--drift);
+		}
+	}
+	@keyframes morph {
+		to {
+			border-radius: 44% 56% 46% 54% / 56% 44% 56% 44%;
+		}
+	}
+	@keyframes slide {
+		from {
+			opacity: 0;
+			translate: var(--from, -30%) 0;
+		}
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			translate: 0 0.3em;
+		}
+	}
+	@keyframes pop {
+		from {
+			opacity: 0;
+			scale: 0.4;
+		}
+	}
+
+	/* パソコンの幅: 部品を大きく、外側に広げて散らす */
+	@media (min-width: 50rem) {
+		.hero {
+			padding-block: var(--np-space-7) var(--np-space-8);
+		}
+		.mark {
+			width: 28rem;
+		}
+		.blob {
+			width: 46rem;
+			top: var(--np-space-5);
+		}
+		.ribbon {
+			padding-inline: var(--np-space-6);
+		}
+		.r1 {
+			margin-left: 4%;
+			padding-left: var(--np-space-6);
+			margin-top: var(--np-space-6);
+		}
+		.r2 {
+			margin-right: 4%;
+			padding-right: var(--np-space-6);
+		}
+		.d1 {
+			left: 6%;
+			top: 10%;
+			width: 5rem;
+		}
+		.d2 {
+			left: 14%;
+			top: 38%;
+			width: 3.4rem;
+		}
+		.d3 {
+			right: 8%;
+			top: 30%;
+			width: 4.4rem;
+		}
+		.d4 {
+			top: auto;
+			right: 14%;
+			bottom: 8%;
+			width: 3.2rem;
+		}
+		.d5 {
+			left: 5%;
+			bottom: 12%;
+			width: 3.6rem;
+		}
+	}
+</style>

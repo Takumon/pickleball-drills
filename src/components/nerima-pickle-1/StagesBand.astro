@@ -1,0 +1,69 @@
+---
+/**
+ * 別案の紹介ページ（/nerima-pickle-1/）の「たとえば、こんなテーマの日」。今のページの部品（src/components/nerima-pickle/Stages.astro）を中身を変えずに使い、
+ * 深い緑の帯で包む（部品の文字と図の色は暗い地に合わせてあるため）。見出しは部品の中にあるので、帯にはラベルだけを置く。
+ * ライトのテーマを選んだ人には、部品が自分に深い緑の地と余白を敷くが、帯がすでに深い緑なので、ここで打ち消す。
+ * 帯の右上に、紋章の桜を1つ飾る（スクロールで浮かぶ。「視差効果を減らす」設定では動かさない）。
+ */
+import Band from './Band.astro';
+import Stages from '../nerima-pickle/Stages.astro';
+import sakura from '../../assets/nerima-pickle-1/sakura.svg';
+import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
+
+interface Props {
+	data: StagesData;
+}
+const { data } = Astro.props;
+---
+
+<div class="wrap">
+	<img class="deco" src={sakura.src} alt="" decoding="async" aria-hidden="true" />
+	<Band tone="green" label="Example">
+		<Stages data={data} />
+	</Band>
+</div>
+
+<style>
+	.wrap {
+		position: relative;
+		min-width: 0;
+	}
+	.wrap.wrap :global(.stages.stages) {
+		padding: 0;
+		background: none;
+		border-radius: 0;
+	}
+	.deco {
+		position: absolute;
+		z-index: 1;
+		right: var(--np-space-2);
+		top: calc(-1 * var(--np-space-6));
+		width: 3.5rem;
+		height: auto;
+		margin: 0;
+		rotate: 14deg;
+		filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.25));
+	}
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.deco {
+				animation: float-in linear both;
+				animation-timeline: view();
+				animation-range: entry 0% cover 40%;
+			}
+		}
+	}
+	@keyframes float-in {
+		from {
+			opacity: 0;
+			translate: 0 48px;
+			rotate: -30deg;
+		}
+	}
+	@media (min-width: 50rem) {
+		.deco {
+			width: 5rem;
+			right: 4%;
+		}
+	}
+</style>

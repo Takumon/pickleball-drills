@@ -1,10 +1,10 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字3つ。
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字のバッジ。
  * 帯は数字で終える。4つの段の階段と図は、帯の外の次の節（Stages.astro）にした（書き手の指摘 2026-12-08: 画像から図までが1つの帯だと長くてだれる）。
  * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）」と
  * 一目で読めるようにする（書き手の指摘 2026-12-08: 名前の文字と画像が同じことを言っていて、最初の画面の意図が見えない。名前は画像だけで示す）。
- * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字3つが収まる（画面の下の固定のボタンは外した 2026-12-08）。
+ * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字のバッジが収まる（画面の下の固定のボタンは外した 2026-12-08）。
  * iPhone SE（375×667。見える高さ約560px）でも、なるべく数字まで。そのため、帯はヘッダーのすぐ下から始め（隙間をなくす。nerima-pickle.astro）、余白を詰める。
  * 「ピックルボールサークル」の添え書きは外した（書き手の指摘 2026-12-08: 画像のパドルとボールで分かる）。共有の画像には残す。
  * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
@@ -22,6 +22,9 @@ import { Image } from 'astro:assets';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import circleBanner from '../../assets/circle-banner.jpg';
 import ball from '../../assets/logo.svg';
+import { getCollection } from 'astro:content';
+
+const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 
 ---
 
@@ -47,6 +50,14 @@ import ball from '../../assets/logo.svg';
 			<li>
 				<img class="icon" src={ball.src} alt="" width="20" height="20" aria-hidden="true" />
 				<span>{NP_FACTS.balls.pre}<b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+			</li>
+			{/* ドリルの本数（ビルドのときに数える。書き手の指示 2026-12-08） */}
+			<li>
+				<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+					<rect x="3" y="1.5" width="14" height="17" rx="1.5" />
+					<path d="M7 14.5 13 6.5M9.8 6.2h3.5v3.5" fill="none" />
+				</svg>
+				<span><b>{drillCount}</b>本のドリル</span>
 			</li>
 			<li class="time">
 				<span>{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>

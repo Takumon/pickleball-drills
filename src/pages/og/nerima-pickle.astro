@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { Image } from 'astro:assets';
 import { og } from '../../config/og';
 import { circle } from '../../config/circle';
-import { NP_BASIC_SHARE, NP_FACTS } from '../../config/nerima-pickle';
+import { NP_BASIC_SHARE, NP_FACTS, NP_OG_KICKER } from '../../config/nerima-pickle';
 import circleBanner from '../../assets/circle-banner.jpg';
 
 const ball = readFileSync('public/favicon.svg', 'utf8');
@@ -167,7 +167,7 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 			<div class="top">
 				<Image src={circleBanner} alt="" height={236} densities={[1, 2]} quality={90} class="banner" />
 				<div class="name">
-					<span class="kicker">ピックルボールサークル</span>
+					<span class="kicker">{NP_OG_KICKER}</span>
 					<span class="name-text">{circle.name}</span>
 				</div>
 			</div>

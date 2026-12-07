@@ -146,7 +146,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				h('4th④ 対戦形式'),
 				d('gam002', 2, 5),
 				d('gam002.stroke', 2, 5),
-				x('3人で勝負', 11),
+				d('gam013', 11, 1),
 				x('片付け', 10),
 			],
 		},

@@ -8,7 +8,8 @@
  * 1. Hero.astro: 深い緑の帯。名前入りのサークルの横長の画像と「ピックルボールサークル」（まず「ピックルボールのサークルの紹介」と分かるように）→ 見出し → 小さな数字3つ
  *    → 1回の練習会の4つの段を、階段と動く図で順に見せる（Stages.astro）
  * 2. Who.astro: こんな人と練習しています（箇条書き3つ・参加の受け付け方・テニスベアのサークル紹介へのリンク）
- * 画面の下には、いつも見えている行動のボタン（Cta.astro）を置く。言葉と行き先は下の CTA。
+ * 画面の下に固定の行動のボタンは置かない。前は置いていたが、外した（書き手の指摘 2026-12-08: 短い言葉だけで次の行動を促すのは無理がある。
+ * 下まで読んだ人は興味を持った人なので、次の行動は「こんな人と練習しています」の節に書けば足りる。スマホの貴重な縦の領域をいつも占めるのは割に合わない）。
  *
  * 見た目は、Figma の「2026年のトップWebデザイントレンド」から、このページの目的に効くものだけを採った（2026-12-07。書き手の指示）:
  * ボールドなタイポグラフィ（大きな見出し・段の番号・数字を太く）、ダーク（今のテーマのまま）、
@@ -28,7 +29,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Hero from '../components/nerima-pickle/Hero.astro';
 import Who from '../components/nerima-pickle/Who.astro';
-import Cta, { type CtaWords } from '../components/nerima-pickle/Cta.astro';
 import { circle } from '../config/circle';
 import { NP_HEADLINE } from '../config/nerima-pickle';
 import { nerimaStages } from './fragments/nerima-pickle/_stages';
@@ -36,24 +36,6 @@ import '../styles/court.css';
 
 const data = await nerimaStages();
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-/**
- * 画面の下の行動のボタンの言葉と行き先（書き手と決めた 2026-12-07。書き手がスマホで触って直す前提の試作。動きは Cta.astro）。
- * - 大きいボタン: メンバーに知り合いがいる人が、紹介してくれた人に「行ってみたい」を送る（スマホの共有の画面に、文とこのページの正式な URL を渡す）
- * - 小さいボタン: 知り合いがいない人を、「こんな人と練習しています」の節（条件と、テニスベアのチャットでの相談の仕方）へ移す
- */
-const CTA: CtaWords = {
-	share: {
-		label: '紹介してくれた人に返信する',
-		note: 'LINE などで『行ってみたい』を送れます',
-		text: '練馬ピックルの練習、行ってみたいです!',
-		url: new URL(`${base}/nerima-pickle/`, Astro.site).href,
-		line: 'LINE で送る',
-		copy: '文をコピー',
-		copied: 'コピーしました',
-	},
-	other: { label: '知り合いがいない方', href: '#join' },
-};
-
 const image = new URL(`${base}/og/nerima-pickle.png`, Astro.site);
 const hash: string | undefined = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8'))['nerima-pickle'] : undefined;
 if (hash) image.searchParams.set('v', hash.slice(0, 8));
@@ -72,7 +54,6 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 		<Hero stages={data} />
 		<Who />
 	</div>
-	<Cta words={CTA} />
 </StarlightPage>
 
 <style>
@@ -91,7 +72,6 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	 *   帯では、画像・見出し・数字のまとまりと「たとえば、こんなテーマの日」のまとまりの間を 8 にする
 	 *   （階段の上にボールが乗る分の 6 を、まとまりの中で使っているため）。
 	 * - 節の間（.np の gap）: 7。節の内側の余白を足した中身どうしの距離が、まとまりの間より広くなる。
-	 * - ページの下: 画面の下のボタンの帯の高さに 7 を足す（Cta.astro）。
 	 */
 	:global(html:has(.np)) {
 		--np-space-1: 0.25rem;

@@ -128,7 +128,7 @@ if (slide) {
 						</button>
 						<button type="button" class="btn pause" data-story-pause aria-label="一時停止">
 							<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
-							<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+							<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L4.95 2.1a.8.8 0 0 0-1.2.7z" /></svg>
 						</button>
 						<button type="button" class="btn" data-story-next aria-label="次の図へ">
 							<span aria-hidden="true">›</span>
@@ -712,9 +712,16 @@ if (slide) {
 		outline: 2px solid #c6df4a;
 		outline-offset: 2px;
 	}
+	/*
+	 * 絵の上の余白を 0 にする（書き手の指摘 2026-12-07「三角ボタンがボタンの丸に対して中央揃えじゃない」）。
+	 * Starlight の「2つ目からの要素の上に余白を付ける」決まりが2つ目の絵（▶）に付き、▶ だけが丸の中心より下にずれていた。
+	 * ▶ の三角は外枠の中心を絵の中心より 0.7 だけ右に置く（外枠の中心と重心の中間を、丸の中心に合わせる）。
+	 * 見本の一時停止のボタン（MenuShowcase.astro）も同じ絵を使う。直すときは両方を直す
+	 */
 	.btn svg {
 		width: 1rem;
 		height: 1rem;
+		margin: 0;
 		fill: currentColor;
 	}
 	.pause {

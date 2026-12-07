@@ -258,7 +258,7 @@ const navOf = (it: DrillItem) => {
 		<button type="button" class="sc-replay" data-sc-replay hidden>もう一度見る</button>
 		<button type="button" class="sc-pause" data-sc-pause aria-label="一時停止">
 			<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
-			<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+			<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.75 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L4.95 2.1a.8.8 0 0 0-1.2.7z" /></svg>
 		</button>
 	</div>
 	</div>
@@ -759,9 +759,16 @@ const navOf = (it: DrillItem) => {
 		outline: 2px solid var(--brand-lime);
 		outline-offset: 2px;
 	}
+	/*
+	 * 絵の上の余白を 0 にする（書き手の指摘 2026-12-07「三角ボタンがボタンの丸に対して中央揃えじゃない」）。
+	 * Starlight の「2つ目からの要素の上に余白を付ける」決まりが2つ目の絵（▶）に付き、▶ だけが丸の中心より下にずれていた。
+	 * ▶ の三角は外枠の中心を絵の中心より 0.7 だけ右に置く（外枠の中心と重心の中間を、丸の中心に合わせる）。
+	 * 帯の一時停止のボタン（HeroCarousel.astro）も同じ絵を使う。直すときは両方を直す
+	 */
 	.sc-pause svg {
 		width: 1rem;
 		height: 1rem;
+		margin: 0;
 		fill: currentColor;
 	}
 	.sc-pause .i-play,

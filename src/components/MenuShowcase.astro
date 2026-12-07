@@ -165,7 +165,7 @@ const navOf = (it: DrillItem) => {
 	{/* 見本の操作のボタン（一時停止・再生、もう一度見る）は、見本（role="img"）の外の、スマホの枠の真下の中央に置き、入れ替えで使う（上のコメント） */}
 	<div class="sc-demo">
 	<div class="sc-stage">
-	<div class="sc-device" role="img" aria-label="練習メニューの画面の見本。メニューの行が順に開き、ドリルの図が動きます" tabindex="-1" data-sc-device>
+	<div class="sc-device" role="img" aria-label="練習メニューの画面の見本。メニューの行が順に開き、ドリルの図が動きます">
 		<div class="sc-phone">
 			<div class="sc-screen" inert>
 				<div class="sc-viewport">
@@ -394,6 +394,9 @@ const navOf = (it: DrillItem) => {
 			if (k !== current) a.dispatchEvent(new Event('court-anim:pause'));
 		}
 
+		/** 一時停止で止まっている run の続き。再生を押したら呼ぶ */
+		const resumers: (() => void)[] = [];
+
 		/** ページのずらし量（見本の中の、縮める前の px）。0 が一覧の先頭 */
 		let offset = 0;
 		const put = (y: number) => {
@@ -404,15 +407,25 @@ const navOf = (it: DrillItem) => {
 		 * 0 から 1 まで ms かけて進め、毎フレーム step に速さを付けた値を渡す。
 		 * 動かしているあいだだけ、ページを別の層にする（will-change）。止まっているあいだは層を作らない。
 		 * 見本は傾けない（下のスタイルの .sc-phone）。遠近のある傾けの中では、層が粗い解像度で描かれて文字がぼやけていた。
-		 * 書き手が止めているあいだ（一時停止）は時間を進めず、その場で止める。続けたら、止めた所から動く
+		 * 書き手が止めているあいだ（一時停止）は時間を進めず、その場で止める。次のフレームを予約せず、層も外して待つ（止めたまま描き直し続けないため）。
+		 * 続けたら（resumers）、止めた所から動く
 		 */
 		const run = (ms: number, step: (e: number) => void) =>
 			new Promise<void>((resolve) => {
 				let elapsed = 0;
 				let last: number | undefined;
-				page.style.willChange = 'transform';
+				const go = () => {
+					page.style.willChange = 'transform';
+					requestAnimationFrame(frame);
+				};
 				const frame = (now: number) => {
-					if (last !== undefined && !pause.paused()) elapsed += now - last;
+					if (pause.paused()) {
+						page.style.willChange = '';
+						last = undefined;
+						resumers.push(go);
+						return;
+					}
+					if (last !== undefined) elapsed += now - last;
 					last = now;
 					const p = ms > 0 ? Math.min(1, elapsed / ms) : 1;
 					step(ease(p));
@@ -422,7 +435,7 @@ const navOf = (it: DrillItem) => {
 						resolve();
 					}
 				};
-				requestAnimationFrame(frame);
+				go();
 			});
 		/** 一覧を流せる一番下 */
 		const bottom = () => Math.max(0, page.offsetHeight - screen.offsetHeight);
@@ -524,6 +537,7 @@ const navOf = (it: DrillItem) => {
 		 */
 		pause.onChange((p) => {
 			if (current >= 0) anims[current]?.dispatchEvent(new Event(p ? 'court-anim:pause' : 'court-anim:play'));
+			if (!p) resumers.splice(0).forEach((go) => go());
 		});
 
 		/** 開く行の数。データセーバーの端末では最初の行だけを読み込み、その行だけを開き直す */
@@ -787,9 +801,6 @@ const navOf = (it: DrillItem) => {
 		.sc-ctrl {
 			display: none;
 		}
-	}
-	.sc-device:focus {
-		outline: none;
 	}
 	/*
 	 * 1周したら出す「もう一度見る」（スクリプトの「1周したら止める」）。一時停止のボタンと同じ場所（枠の真下の中央）に、入れ替えで出す。

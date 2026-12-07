@@ -66,6 +66,9 @@ const tiles = categories
 			let t = null;
 			new URLSearchParams(location.search).forEach((v, k) => { if (k.toLowerCase() === 'theme') t = v; });
 			document.title = (t ? t + ' | ' : '') + '練習メニュー | ピックルボール ドリル集';
+			// 8秒たっても描き終えた印（menu-ready）が付いていなければ付ける。ページのスクリプトが読み込めないと、
+			// 「読み込み中…」のまま、ページの一番下の行も隠れ続けるため（PR #121 のレビュー）
+			setTimeout(() => document.documentElement.classList.add('menu-ready'), 8000);
 		}
 	</script>
 	<div id="top-page">

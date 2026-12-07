@@ -233,7 +233,7 @@ if (slide) {
 			setFill(active, progressOf(active));
 			if (!paused && inView && !document.hidden) barRaf = requestAnimationFrame(tickBar);
 		};
-		/** 線を伸ばし始めたか（ページを開いたあと、最初に手が空いたときから。1枚目が動き出すのを遅らせない） */
+		/** 線を伸ばし始めたか（load の後に手が空き、1枚目を準備したときから線を伸ばす） */
 		let barOn = false;
 		const runBar = () => {
 			if (barOn && !barRaf) barRaf = requestAnimationFrame(tickBar);

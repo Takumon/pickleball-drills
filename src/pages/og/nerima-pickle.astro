@@ -8,7 +8,7 @@
  * - 上の段: 左にサークルの横長の画像（ページの帯と同じ、枠のない1枚。角丸と生成りの細い縁でカードにする）、右に「ピックルボールサークル」と大きなサークルの名前。
  *   画像の中にも名前があるが、LINE で縮むと画像の文字は小さくて読めないので、右の大きな名前は残す（2026-12-08）。
  * - 下の段: ページの帯と同じ数字3つ（src/config/nerima-pickle.ts の NP_FACTS）を、数字を大きく・言葉を小さくしたカードにして横に並べる。
- *   3つ目のカードには、4時間のうちドリル練習の3時間20分を塗った帯（ページの帯と同じ）を敷く。
+ *   並びはページの帯と同じ（ドリル練習の時間 → 練習球 → 1面の人数。理由は Hero.astro）。ドリル練習の時間のカードには、4時間のうち3時間20分を塗った帯（ページの帯と同じ）を敷く。
  * - 見出しの文（毎回テーマを1つ決めて、…）と4つの段の階段は載せない（文字が増えると、LINE で幅 400px ほどに縮んだとき名前と数字が読みにくくなるため。
  *   見出しはページの説明 og:description に残る）。足す言葉はない（全部ページにある言葉）。
  * - 大事なものは、上下左右の端の5%より内側に置く（LINE・X が端を少し切るため）。
@@ -88,7 +88,7 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 			/* 下の段: 数字のカード3つ */
 			.facts {
 				display: grid;
-				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+				grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
 				gap: 20px;
 			}
 			.fact {
@@ -172,6 +172,15 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 				</div>
 			</div>
 			<div class="facts">
+				<div class="fact time">
+					<span class="line">{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>
+					{/* 4時間のうち3時間20分を塗った帯 */}
+					<span class="meter"><span class="meter-fill" style={`width: ${(NP_BASIC_SHARE * 100).toFixed(2)}%`}></span></span>
+				</div>
+				<div class="fact">
+					<span class="icon" set:html={ball} />
+					<span class="line"><span class="pre-block">{NP_FACTS.balls.pre}</span><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+				</div>
 				<div class="fact">
 					<span class="icon">
 						<svg class="court" viewBox="0 0 20 20" aria-hidden="true">
@@ -180,15 +189,6 @@ const ball = readFileSync('public/favicon.svg', 'utf8');
 						</svg>
 					</span>
 					<span class="line">{NP_FACTS.court.pre}<b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
-				</div>
-				<div class="fact">
-					<span class="icon" set:html={ball} />
-					<span class="line"><span class="pre-block">{NP_FACTS.balls.pre}</span><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
-				</div>
-				<div class="fact time">
-					<span class="line">{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>
-					{/* 4時間のうち3時間20分を塗った帯 */}
-					<span class="meter"><span class="meter-fill" style={`width: ${(NP_BASIC_SHARE * 100).toFixed(2)}%`}></span></span>
 				</div>
 			</div>
 		</div>

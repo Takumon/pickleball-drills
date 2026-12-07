@@ -36,6 +36,14 @@
  *   閉じるときは閉じた行をその場に残して一覧に戻す。最後の行を閉じたら、一覧の先頭へ戻して止める。
  * - 1周したら止め、見本の上に「もう一度見る」のボタン（高さ 44px 以上）を出す。押すと、もう1周動かす
  *   （UI レビューの指摘 2026-12-07: 止まらずに動き続け、止める手段がなかった〔WCAG 2.2.2〕。書き手がまとめて直すと決めた）。
+ * - 動いている途中でも止められるよう、見本の右下（スマホの枠の外）に一時停止のボタンを置く（書き手が決めた 2026-12-07。WCAG 2.2.2 では、
+ *   5秒より長く動くものに止める手段が要る。1周は約1分ある）。形と大きさ（44px の丸）、ラベルの切り替え（「一時停止」⇔「再生」）は、
+ *   トップの帯の一時停止のボタン（HeroCarousel.astro）と同じにする。押すと、一覧の流れ・行の開閉・開いた行の図がその場で止まり、もう一度押すと続きから動く。
+ *   - 書き手が止めたことと、区画が画面の外に出て止まることは別に扱う。止めたまま画面の外へ出て戻っても、動かさない。
+ *   - 1周して止まったあとは、一時停止のボタンを隠し（visibility: hidden。場所は空けたまま、ページの並びをずらさない）、「もう一度見る」だけを出す。
+ *     同じ働き（動かす）のボタンが2つ並ばないようにするため。もう1周を始めたら、一時停止のボタンを戻す。
+ *   - 「視差効果を減らす」設定では、見本は動かないので出さない（帯と同じ）。
+ *   - ボタンは HTML の時点から場所を取る（あとから出すと、帯の高さが変わってページがずれるため）。見本が動き出す前に押されたら、止めた状態から始める。
  *
  * 重さの決まり（docs/decisions.md 2026-12-03「トップページに図を足すときは、最初に見える1枚のほかは HTML に入れず、あとから読み込む」）:
  * - トップページの HTML には図を書き出さない。図は、練習メニューが使う断片（/fragments/<id>/。pages/fragments/[id].astro）を、
@@ -151,8 +159,9 @@ const navOf = (it: DrillItem) => {
 		</div>
 	</div>
 
-	{/* 「もう一度見る」のボタンは、見本（role="img"）の外に置き、見本の下のほうに重ねて出す（スクリプトの「1周したら止める」） */}
+	{/* 「もう一度見る」と一時停止のボタンは、見本（role="img"）の外に置く。「もう一度見る」は見本の下のほうに重ね、一時停止は見本の右下に置く（スクリプトの「1周したら止める」「一時停止」） */}
 	<div class="sc-demo">
+	<div class="sc-stage">
 	<div class="sc-device" role="img" aria-label="練習メニューの画面の見本。メニューの行が順に開き、ドリルの図が動きます" tabindex="-1" data-sc-device>
 		<div class="sc-phone">
 			<div class="sc-screen" inert>
@@ -243,6 +252,13 @@ const navOf = (it: DrillItem) => {
 	</div>
 	<button type="button" class="sc-replay" data-sc-replay hidden>もう一度見る</button>
 	</div>
+	<div class="sc-ctrl">
+		<button type="button" class="sc-pause" data-sc-pause aria-label="一時停止">
+			<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+			<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
+		</button>
+	</div>
+	</div>
 </section>
 
 <script>
@@ -279,8 +295,35 @@ const navOf = (it: DrillItem) => {
 	const root = document.querySelector<HTMLElement>('[data-showcase]');
 	if (root && !document.documentElement.classList.contains('menu-mode')) watch(root);
 
+	/*
+	 * 一時停止（上のコメントの「一時停止のボタン」）。書き手が止めたかどうか（paused）を持ち、変わったら知らせる。
+	 * 見本が動き出す前（start の前）に押されても覚えておき、start は止めた状態から始める
+	 */
+	type PauseCtl = { paused: () => boolean; onChange: (fn: (p: boolean) => void) => void; setDone: (done: boolean) => void };
+	function pauseControl(root: HTMLElement): PauseCtl {
+		const btn = root.querySelector<HTMLButtonElement>('[data-sc-pause]')!;
+		let paused = false;
+		const fns: ((p: boolean) => void)[] = [];
+		btn.addEventListener('click', () => {
+			paused = !paused;
+			btn.setAttribute('aria-label', paused ? '再生' : '一時停止');
+			btn.classList.toggle('is-paused', paused);
+			fns.forEach((fn) => fn(paused));
+		});
+		return {
+			paused: () => paused,
+			onChange: (fn) => fns.push(fn),
+			// 1周して止まったあとは隠す（場所は空けたまま）。押せないよう、読み上げにも出ないようにする
+			setDone: (done) => {
+				btn.classList.toggle('is-done', done);
+				btn.inert = done;
+			},
+		};
+	}
+
 	/** ページを読み込み終えて手が空いてから、区画が画面に近づくのを待つ */
 	function watch(root: HTMLElement) {
+		const pause = pauseControl(root);
 		const idle = () =>
 			new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 3000 }) : setTimeout(resolve, 300)));
 		const begin = () =>
@@ -290,7 +333,7 @@ const navOf = (it: DrillItem) => {
 					(es) => {
 						if (!es.some((e) => e.isIntersecting)) return;
 						near.disconnect();
-						start(root, idle);
+						start(root, idle, pause);
 					},
 					{ rootMargin: '0px 0px 200px 0px' },
 				);
@@ -300,7 +343,7 @@ const navOf = (it: DrillItem) => {
 		else addEventListener('load', () => void begin(), { once: true });
 	}
 
-	function start(root: HTMLElement, idle: () => Promise<void>) {
+	function start(root: HTMLElement, idle: () => Promise<void>, pause: PauseCtl) {
 		const page = root.querySelector<HTMLElement>('[data-sc-page]')!;
 		/** ページが流れる窓（状態の帯の下）。高さは見える部分の高さ */
 		const screen = root.querySelector<HTMLElement>('[data-sc-scroll]')!;
@@ -357,15 +400,18 @@ const navOf = (it: DrillItem) => {
 		/**
 		 * 0 から 1 まで ms かけて進め、毎フレーム step に速さを付けた値を渡す。
 		 * 動かしているあいだだけ、ページを別の層にする（will-change）。止まっているあいだは層を作らない。
-		 * 見本は傾けない（下のスタイルの .sc-phone）。遠近のある傾けの中では、層が粗い解像度で描かれて文字がぼやけていた
+		 * 見本は傾けない（下のスタイルの .sc-phone）。遠近のある傾けの中では、層が粗い解像度で描かれて文字がぼやけていた。
+		 * 書き手が止めているあいだ（一時停止）は時間を進めず、その場で止める。続けたら、止めた所から動く
 		 */
 		const run = (ms: number, step: (e: number) => void) =>
 			new Promise<void>((resolve) => {
-				let t0: number | undefined;
+				let elapsed = 0;
+				let last: number | undefined;
 				page.style.willChange = 'transform';
 				const frame = (now: number) => {
-					t0 ??= now;
-					const p = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
+					if (last !== undefined && !pause.paused()) elapsed += now - last;
+					last = now;
+					const p = ms > 0 ? Math.min(1, elapsed / ms) : 1;
 					step(ease(p));
 					if (p < 1) requestAnimationFrame(frame);
 					else {
@@ -418,6 +464,8 @@ const navOf = (it: DrillItem) => {
 			if (to >= 0) {
 				rows[to].classList.add('open');
 				anims[to]?.dispatchEvent(new Event('court-anim:restart'));
+				// 止めているあいだに開いたときは、図も始まりの形で止めておく（続けたら動く）
+				if (pause.paused()) anims[to]?.dispatchEvent(new Event('court-anim:pause'));
 			}
 			current = to;
 			looped = false;
@@ -449,7 +497,7 @@ const navOf = (it: DrillItem) => {
 		new IntersectionObserver((es) => es.forEach((e) => (inView = e.isIntersecting)), { threshold: 0.25 }).observe(root);
 		/**
 		 * 区画が見えているあいだだけ時間を数え、done(数えた時間) が true になるまで待つ。
-		 * 次の動きは、区画が見えていて、タブが表にあるときにだけ始まる
+		 * 次の動きは、区画が見えていて、タブが表にあり、書き手が止めていないときにだけ始まる
 		 */
 		const hold = (done: (ms: number) => boolean) =>
 			new Promise<void>((resolve) => {
@@ -459,13 +507,21 @@ const navOf = (it: DrillItem) => {
 					const now = performance.now();
 					const dt = now - last;
 					last = now;
-					if (!inView || document.hidden) return;
+					if (!inView || document.hidden || pause.paused()) return;
 					shown += dt;
 					if (!done(shown)) return;
 					clearInterval(id);
 					resolve();
 				}, 250);
 			});
+
+		/*
+		 * 一時停止のボタンを押したら、開いている行の図も止める・続ける。止めた図は画面の外から戻っても court-anim.ts が動かさない
+		 * （止める合図を受けた図は、続ける合図を受けるまで止まったまま）
+		 */
+		pause.onChange((p) => {
+			if (current >= 0) anims[current]?.dispatchEvent(new Event(p ? 'court-anim:pause' : 'court-anim:play'));
+		});
 
 		/** 開く行の数。データセーバーの端末では最初の行だけを読み込み、その行だけを開き直す */
 		const count = saveData ? 1 : rows.length;
@@ -499,19 +555,24 @@ const navOf = (it: DrillItem) => {
 		}
 
 		/*
-		 * 1周したら止める（WCAG 2.2.2。UI レビューの指摘 2026-12-07）。止めたら「もう一度見る」のボタンを出し、押されたらもう1周動かす。
-		 * 押したボタンは隠すので、キーボードで操作している人の場所が消えないよう、見本（role="img"）に移す（読み上げは見本の説明を読む）
+		 * 1周したら止める（WCAG 2.2.2。UI レビューの指摘 2026-12-07）。止めたら「もう一度見る」のボタンを出し、一時停止のボタンを隠す。
+		 * 押されたらもう1周動かし、一時停止のボタンを戻す。押したボタンは隠れるので、キーボードで操作している人の場所が消えないよう、
+		 * フォーカスを次のボタンに移す（一時停止のボタンにいたら「もう一度見る」へ、「もう一度見る」で押したら一時停止のボタンへ）
 		 */
 		const replay = root.querySelector<HTMLButtonElement>('[data-sc-replay]')!;
-		const device = root.querySelector<HTMLElement>('[data-sc-device]')!;
+		const pauseBtn = root.querySelector<HTMLButtonElement>('[data-sc-pause]')!;
 		void (async () => {
 			for (;;) {
 				await cycle();
+				const fromPause = document.activeElement === pauseBtn;
+				pause.setDone(true);
 				replay.hidden = false;
+				if (fromPause) replay.focus({ preventScroll: true });
 				await new Promise<void>((resolve) => replay.addEventListener('click', () => resolve(), { once: true }));
 				const refocus = document.activeElement === replay;
 				replay.hidden = true;
-				if (refocus) device.focus({ preventScroll: true });
+				pause.setDone(false);
+				if (refocus) pauseBtn.focus({ preventScroll: true });
 			}
 		})();
 	}
@@ -544,7 +605,7 @@ const navOf = (it: DrillItem) => {
 	 * 下の要素ごとの余白が勝つよう、:where で詳しさを下げる。
 	 * 状態の帯の電波と電池（.sc-icons の中の2つの svg）も入れる。前は電池の svg にだけ上の余白（16px）が付き、電波より下にずれていた（書き手の指摘 2026-12-03）
 	 */
-	:where(.sc-text, .sc-actions, .sc-main, .sc-demo, .sc-viewport, .sc-status, .sc-icons, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
+	:where(.sc-text, .sc-actions, .sc-main, .sc-demo, .sc-stage, .sc-ctrl, .sc-viewport, .sc-status, .sc-icons, .sc-scroll, .sc-page, .sc-body, .sc-block, .sc-item, .sc-panel-in, .sc-foot) > *,
 	:where(.sc-demo, .sc-device, .sc-phone, .sc-screen, .sc-viewport, .sc-scroll, .sc-page) {
 		margin: 0;
 	}
@@ -656,10 +717,67 @@ const navOf = (it: DrillItem) => {
 	 * - 外側の輪郭に細いハイライト（上が明るい）を重ね、影は数段に分けて柔らかく広げる（帯の深い緑の上で浮いて見えるように）。
 	 * - 画面の上に、状態の帯（時刻・電波・電池）と、中央の小さな横長の丸いカメラを描く（.sc-status）。
 	 */
-	/* スマホの見本と「もう一度見る」のボタンを重ねる入れ物 */
+	/* スマホの見本（と重ねる「もう一度見る」）と、その下の一時停止のボタンの行 */
 	.sc-demo {
-		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
 		justify-self: center;
+	}
+	/* スマホの見本と「もう一度見る」のボタンを重ねる入れ物 */
+	.sc-stage {
+		position: relative;
+	}
+	/*
+	 * 一時停止のボタン（上のコメントの「一時停止のボタン」）。見本の右下、スマホの枠の外に置く。
+	 * 形・大きさ・色はトップの帯の ‹ ⏸ › のボタン（HeroCarousel.astro の .btn）と同じ
+	 */
+	.sc-ctrl {
+		display: flex;
+		justify-content: flex-end;
+	}
+	.sc-pause {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		margin: 0;
+		padding: 0;
+		border-radius: 50%;
+		border: 1px solid rgba(244, 241, 230, 0.22);
+		background: rgba(244, 241, 230, 0.1);
+		color: var(--brand-paper);
+		cursor: pointer;
+		transition: background 0.15s ease;
+	}
+	.sc-pause:hover {
+		background: rgba(244, 241, 230, 0.2);
+	}
+	.sc-pause:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 2px;
+	}
+	.sc-pause svg {
+		width: 1rem;
+		height: 1rem;
+		fill: currentColor;
+	}
+	.sc-pause .i-play,
+	.sc-pause.is-paused .i-pause {
+		display: none;
+	}
+	.sc-pause.is-paused .i-play {
+		display: block;
+	}
+	/* 1周して止まったあと（「もう一度見る」を出しているあいだ）は隠す。場所は空けたままにして、ページの並びをずらさない */
+	.sc-pause.is-done {
+		visibility: hidden;
+	}
+	/* 「視差効果を減らす」設定では、見本は動かないので出さない（行ごと外す） */
+	@media (prefers-reduced-motion: reduce) {
+		.sc-ctrl {
+			display: none;
+		}
 	}
 	.sc-device:focus {
 		outline: none;

@@ -1,6 +1,6 @@
 ---
 /**
- * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役の節「たとえば、こんなテーマの日」: 1回の練習会の4つの段（基礎 → 応用 → 実戦形式 → 対戦形式。名前は src/config/nerima-pickle.ts）を、
+ * 練馬ピックルの紹介ページ（src/pages/nerima-pickle.astro）の主役の節「練習会の流れ」: 1回の練習会の4つの段（基礎 → 応用 → 実戦形式 → 対戦形式。名前は src/config/nerima-pickle.ts）を、
  * 階段の形のボタンと、このサイトの動く図で順に見せる。段とドリルは src/pages/fragments/nerima-pickle/_stages.ts。
  *
  * 節の組み立て（2026-12-08。書き手の指摘: 画像から階段と図までが1つの帯だと長くてだれる。PM が決めた試作）:
@@ -27,7 +27,7 @@
 import Court from '../Court.astro';
 import { courtPlaceholder } from '../../lib/frame-pack';
 import ball from '../../assets/logo.svg';
-import { npStageLabelHtml, NP_STAGE_LABELS } from '../../config/nerima-pickle';
+import { npStageLabelHtml } from '../../config/nerima-pickle';
 import type { Stage, StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 
 interface Props {
@@ -78,15 +78,17 @@ const tail = (name: string) => {
 		</div>
 	) : (
 		<section class="stages" data-stages style="--k: 0">
-			{/* 例の回の紹介（書き手と決めた 2026-12-08）: 帯の見出しの「毎回テーマを1つ決めて」を受けて、例だと分かる見出し → テーマ → 4段で練習することの順に読ませる */}
+			{/*
+				例の回の紹介: 見出し「練習会の流れ」→ テーマの例。帯の見出し「毎回テーマを1つ決めて、…順に練習します。」を受け、例のテーマの回がどう進むかを、下の階段と図で見せる。
+				前は見出しを「たとえば、こんなテーマの日」とし、テーマの下に「この1つのテーマを、基礎 → 応用 → 実戦形式 → 対戦形式の順に練習します。」と書いていた。
+				見出しは日本語として不自然で、説明の文は帯の見出しと下の図で伝わるので、見出しを変えて説明の文を外した（書き手の指摘 2026-12-08）。見出しに「1回の」を付けない（数を言っているように聞こえて固い。書き手の指摘）
+			*/}
 			<div class="intro">
-				{/* 狭い幅で2行になるときは「たとえば、／こんなテーマの日」で折り返す（こんなメンバーと…の見出しと同じ決まり） */}
-				<h2 class="intro-title"><span class="h2-text">たとえば、<wbr />こんなテーマの日</span></h2>
+				<h2 class="intro-title"><span class="h2-text">練習会の流れ</span></h2>
 				<p class="theme">
-					<span class="theme-tag">テーマ</span>
+					<span class="theme-tag">テーマの例</span>
 					<span class="theme-name">{data?.theme}</span>
 				</p>
-				<p class="intro-lead">この1つのテーマを、{NP_STAGE_LABELS.join(' → ')}の順に練習します。</p>
 			</div>
 			{/* 階段。左から右へ1段ずつ高くなる。今の段（aria-pressed）は図の進み具合（--fill）だけ下から満ち、ボールがその段の上に乗る */}
 			<div class="stairs">
@@ -453,12 +455,6 @@ const tail = (name: string) => {
 	.h2-text {
 		word-break: keep-all;
 		overflow-wrap: anywhere;
-	}
-	.intro-lead {
-		font-size: var(--sl-text-sm);
-		line-height: 1.6;
-		color: rgba(244, 241, 230, 0.85);
-		word-break: auto-phrase;
 	}
 	.theme {
 		display: flex;

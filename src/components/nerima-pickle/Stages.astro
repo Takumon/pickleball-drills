@@ -637,14 +637,14 @@ const tail = (name: string) => {
 	.now-link.is-on {
 		visibility: visible;
 	}
+	/* 段の番号と名前は上の階段の札と同じなので、図のカードでは見せない（書き手の指摘 2026-12-08: 縦の高さを削りたい）。読み上げには残す */
 	.now-label {
-		display: flex;
-		align-items: baseline;
-		gap: var(--np-space-2);
-		font-size: var(--sl-text-xs);
-		font-weight: 800;
-		letter-spacing: 0.04em;
-		color: var(--lime);
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.now-num {
 		font-variant-numeric: tabular-nums;
@@ -652,7 +652,6 @@ const tail = (name: string) => {
 	}
 	.now-name {
 		display: block;
-		margin-top: var(--np-space-1);
 		font-weight: 700;
 		line-height: 1.4;
 		word-break: auto-phrase;

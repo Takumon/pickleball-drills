@@ -34,14 +34,17 @@
  * - 開くのは全部の行ではなく、図の違いが伝わる4行（OPEN_IDS）だけ。開く前に、その行が見える所まで一覧を動かしてから、閉じた一覧を見せる。
  * - 行の開閉は練習メニューの開閉と同じ 300ms の動きで、開く前に行の上に波紋を出す。開いた行は画面の上へ送り、本物のコート図が動く。
  *   閉じるときは閉じた行をその場に残して一覧に戻す。最後の行を閉じたら、一覧の先頭へ戻して止める。
- * - 1周したら止め、見本の上に「もう一度見る」のボタン（高さ 44px 以上）を出す。押すと、もう1周動かす
+ * - 1周したら止め、「もう一度見る」のボタン（高さ 44px 以上）を出す。押すと、もう1周動かす
  *   （UI レビューの指摘 2026-12-07: 止まらずに動き続け、止める手段がなかった〔WCAG 2.2.2〕。書き手がまとめて直すと決めた）。
- * - 動いている途中でも止められるよう、見本の右下（スマホの枠の外）に一時停止のボタンを置く（書き手が決めた 2026-12-07。WCAG 2.2.2 では、
+ * - 動いている途中でも止められるよう、一時停止のボタンを置く（書き手が決めた 2026-12-07。WCAG 2.2.2 では、
  *   5秒より長く動くものに止める手段が要る。1周は約1分ある）。形と大きさ（44px の丸）、ラベルの切り替え（「一時停止」⇔「再生」）は、
  *   トップの帯の一時停止のボタン（HeroCarousel.astro）と同じにする。押すと、一覧の流れ・行の開閉・開いた行の図がその場で止まり、もう一度押すと続きから動く。
  *   - 書き手が止めたことと、区画が画面の外に出て止まることは別に扱う。止めたまま画面の外へ出て戻っても、動かさない。
- *   - 1周して止まったあとは、一時停止のボタンを隠し（visibility: hidden。場所は空けたまま、ページの並びをずらさない）、「もう一度見る」だけを出す。
- *     同じ働き（動かす）のボタンが2つ並ばないようにするため。もう1周を始めたら、一時停止のボタンを戻す。
+ * - 見本の操作のボタン（一時停止・再生、もう一度見る）は、見本のスマホの枠の真下の中央に置き、枠との間は小さく空ける（余白の段階の 3。12px）。
+ *   ボタンの下から帯の下までは、ほかの帯の下の余白と同じにする（ボタンの分だけ帯は伸びてよいが、ボタンの下を空けすぎない）。
+ *   なぜ（書き手の指摘 2026-12-07「再生ボタンの位置が変」）: 前は枠の右下の外に置いていて、スマホの実機では枠から離れ、帯の空いた所に浮いて見えた。
+ *   - 「もう一度見る」と一時停止のボタンは、同じ場所を入れ替えで使う。1周して止まったあとは、一時停止のボタンを隠して「もう一度見る」だけを出す
+ *     （同じ働き〔動かす〕のボタンが2つ並ばないように）。もう1周を始めたら、一時停止のボタンに戻す。どちらも高さ 44px なので、入れ替えてもページの並びはずれない。
  *   - 「視差効果を減らす」設定では、見本は動かないので出さない（帯と同じ）。
  *   - ボタンは HTML の時点から場所を取る（あとから出すと、帯の高さが変わってページがずれるため）。見本が動き出す前に押されたら、止めた状態から始める。
  *
@@ -159,7 +162,7 @@ const navOf = (it: DrillItem) => {
 		</div>
 	</div>
 
-	{/* 「もう一度見る」と一時停止のボタンは、見本（role="img"）の外に置く。「もう一度見る」は見本の下のほうに重ね、一時停止は見本の右下に置く（スクリプトの「1周したら止める」「一時停止」） */}
+	{/* 見本の操作のボタン（一時停止・再生、もう一度見る）は、見本（role="img"）の外の、スマホの枠の真下の中央に置き、入れ替えで使う（上のコメント） */}
 	<div class="sc-demo">
 	<div class="sc-stage">
 	<div class="sc-device" role="img" aria-label="練習メニューの画面の見本。メニューの行が順に開き、ドリルの図が動きます" tabindex="-1" data-sc-device>
@@ -250,9 +253,9 @@ const navOf = (it: DrillItem) => {
 			</div>
 		</div>
 	</div>
-	<button type="button" class="sc-replay" data-sc-replay hidden>もう一度見る</button>
 	</div>
 	<div class="sc-ctrl">
+		<button type="button" class="sc-replay" data-sc-replay hidden>もう一度見る</button>
 		<button type="button" class="sc-pause" data-sc-pause aria-label="一時停止">
 			<svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
 			<svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" /></svg>
@@ -313,7 +316,7 @@ const navOf = (it: DrillItem) => {
 		return {
 			paused: () => paused,
 			onChange: (fn) => fns.push(fn),
-			// 1周して止まったあとは隠す（場所は空けたまま）。押せないよう、読み上げにも出ないようにする
+			// 1周して止まったあとは隠す（同じ場所に「もう一度見る」を出す）
 			setDone: (done) => {
 				btn.classList.toggle('is-done', done);
 				btn.inert = done;
@@ -717,24 +720,23 @@ const navOf = (it: DrillItem) => {
 	 * - 外側の輪郭に細いハイライト（上が明るい）を重ね、影は数段に分けて柔らかく広げる（帯の深い緑の上で浮いて見えるように）。
 	 * - 画面の上に、状態の帯（時刻・電波・電池）と、中央の小さな横長の丸いカメラを描く（.sc-status）。
 	 */
-	/* スマホの見本（と重ねる「もう一度見る」）と、その下の一時停止のボタンの行 */
+	/* スマホの見本と、その真下の操作のボタンの行（上のコメントの「見本の操作のボタン」） */
 	.sc-demo {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		justify-self: center;
 	}
-	/* スマホの見本と「もう一度見る」のボタンを重ねる入れ物 */
 	.sc-stage {
 		position: relative;
 	}
 	/*
-	 * 一時停止のボタン（上のコメントの「一時停止のボタン」）。見本の右下、スマホの枠の外に置く。
-	 * 形・大きさ・色はトップの帯の ‹ ⏸ › のボタン（HeroCarousel.astro の .btn）と同じ
+	 * 操作のボタンの行。スマホの枠の真下の中央に置く（書き手の指摘 2026-12-07「再生ボタンの位置が変」。前は枠の右下の外で、枠から離れて浮いて見えた）。
+	 * 一時停止のボタンの形・大きさ・色は、トップの帯の ‹ ⏸ › のボタン（HeroCarousel.astro の .btn）と同じ
 	 */
 	.sc-ctrl {
 		display: flex;
-		justify-content: flex-end;
+		justify-content: center;
 	}
 	.sc-pause {
 		display: grid;
@@ -769,9 +771,9 @@ const navOf = (it: DrillItem) => {
 	.sc-pause.is-paused .i-play {
 		display: block;
 	}
-	/* 1周して止まったあと（「もう一度見る」を出しているあいだ）は隠す。場所は空けたままにして、ページの並びをずらさない */
+	/* 1周して止まったあと（同じ場所に「もう一度見る」を出しているあいだ）は隠す */
 	.sc-pause.is-done {
-		visibility: hidden;
+		display: none;
 	}
 	/* 「視差効果を減らす」設定では、見本は動かないので出さない（行ごと外す） */
 	@media (prefers-reduced-motion: reduce) {
@@ -783,21 +785,17 @@ const navOf = (it: DrillItem) => {
 		outline: none;
 	}
 	/*
-	 * 1周したら出す「もう一度見る」（スクリプトの「1周したら止める」）。見本の画面の下のほうに重ねる（出しても、ページの並びがずれない）。
-	 * 2番目の行動なので、ライムで塗らず、縁だけの丸いボタンにする。画面の明るさ（ライト・ダーク）によらず読めるよう、地は帯の深い緑で塗る
+	 * 1周したら出す「もう一度見る」（スクリプトの「1周したら止める」）。一時停止のボタンと同じ場所（枠の真下の中央）に、入れ替えで出す。
+	 * 2番目の行動なので、ライムで塗らず、縁だけの丸いボタンにする（高さは一時停止のボタンと同じ 44px）
 	 */
 	.sc-replay {
-		position: absolute;
-		left: 50%;
-		bottom: var(--space-7);
-		z-index: 1;
+		box-sizing: border-box;
 		min-height: 2.75rem;
 		margin: 0;
 		padding: var(--space-2) var(--space-5);
-		transform: translateX(-50%);
 		border: 1.5px solid var(--brand-lime);
 		border-radius: 999px;
-		background: var(--brand-bg);
+		background: transparent;
 		color: var(--brand-lime);
 		font: inherit;
 		font-size: var(--sl-text-sm);
@@ -805,13 +803,12 @@ const navOf = (it: DrillItem) => {
 		line-height: 1.4;
 		white-space: nowrap;
 		cursor: pointer;
-		box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.6);
 	}
 	.sc-replay[hidden] {
 		display: none;
 	}
 	.sc-replay:hover {
-		background: #1b4a2f;
+		background: rgba(198, 223, 74, 0.12);
 	}
 	.sc-replay:focus-visible {
 		outline: 2px solid var(--brand-lime);

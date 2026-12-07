@@ -1030,7 +1030,8 @@ const tail = (name: string) => {
 	 * - 上の端: 左の題の上の端を、右の階段の上の端（ボールが乗る余白の上）にそろえる。題の高さと、題と枠の間（合わせて 6）が、ボールの余白（6）と同じなので、
 	 *   枠の上の端は、いちばん高い段（04）の上の端にそろう。下の端: 枠の下の端を、図のカードの下の端にそろえる（枠の大きさはスクリプトが右の列の高さから決める）。
 	 * - 右の列の幅は 28rem まで（1280×800 で、節の見出しから2列の下までが画面に収まる大きさ）。図（縦長のコート）の縦横の比に近い面（--stage-ar 0.95）にして、カードの中で図の左右が大きく空かないようにする。
-	 *   2列のまとまりは、節の見出しと同じ左の端から置く（右に残る幅は、ページの中身の幅 64rem のときで約 14rem）。
+	 *   2列のまとまりは、節の真ん中に寄せる（書き手が選んだ 2026-12-07。前は見出しと同じ左の端から置き、右に約 14rem の空きが残ってつり合いが悪かった）。
+	 *   見出しとテーマの例は、今までどおり節の左の端から置く（見出しの左の端と2列の左の端はそろわない）。
 	 * - 2列の間は 7、見出しのまとまりと2列の間は 7（ページの「まとまりの間」の段階）。
 	 * - 60rem より狭い幅（タブレットの縦など）は2列にしない。右の列が細くなり、図が小さくなるため（820px で試した）。狭い幅と同じく縦に積む。
 	 *   そのうち 40〜60rem では、階段と図のカードを 2列のときと同じ 28rem までにして真ん中に置き、図の面も同じ縦横の比にする
@@ -1055,9 +1056,9 @@ const tail = (name: string) => {
 	}
 	@media (min-width: 60rem) {
 		.has-phone {
-			grid-template-columns: auto minmax(0, 28rem);
-			justify-content: start;
-			column-gap: var(--np-space-7);
+			/* 左右の 1fr で2列のまとまりを真ん中に寄せる。2列の間（7）は列にして、左右の 1fr には隙間を足さない */
+			grid-template-columns: 1fr auto var(--np-space-7) minmax(0, 28rem) 1fr;
+			column-gap: 0;
 		}
 		.has-phone .intro {
 			grid-column: 1 / -1;
@@ -1066,7 +1067,7 @@ const tail = (name: string) => {
 			margin-bottom: var(--np-space-7);
 		}
 		.has-phone .preview {
-			grid-column: 1;
+			grid-column: 2;
 			grid-row: 2 / span 2;
 			align-self: start;
 			margin-top: 0;
@@ -1077,11 +1078,11 @@ const tail = (name: string) => {
 			line-height: calc(var(--np-space-6) - var(--np-space-3));
 		}
 		.has-phone .stairs {
-			grid-column: 2;
+			grid-column: 4;
 			grid-row: 2;
 		}
 		.has-phone .card {
-			grid-column: 2;
+			grid-column: 4;
 			grid-row: 3;
 		}
 		.has-phone .stage {

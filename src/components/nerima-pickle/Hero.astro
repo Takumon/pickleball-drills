@@ -1,6 +1,7 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字3つ。
+ * 帯は数字で終える。4つの段の階段と図は、帯の外の次の節（Stages.astro）にした（書き手の指摘 2026-12-08: 画像から図までが1つの帯だと長くてだれる）。
  * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）→ 次の行動（下の固定のボタン）」と
  * 一目で読めるようにする（書き手の指摘 2026-12-08: 名前の文字と画像が同じことを言っていて、最初の画面の意図が見えない。名前は画像だけで示す）。
  * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字3つが、下の固定のボタンより上に収まる。
@@ -18,16 +19,10 @@
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
-import Stages from './Stages.astro';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
-import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 import circleBanner from '../../assets/circle-banner.jpg';
 import ball from '../../assets/logo.svg';
 
-interface Props {
-	stages: StagesData;
-}
-const { stages } = Astro.props;
 ---
 
 <section class="band">
@@ -60,7 +55,6 @@ const { stages } = Astro.props;
 			</li>
 		</ul>
 	</div>
-	<Stages data={stages} />
 </section>
 
 <style>
@@ -69,9 +63,7 @@ const { stages } = Astro.props;
 	}
 	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション・角・影 */
 	.band {
-		/* 画像・見出し・数字のまとまりと、「たとえば、こんなテーマの日」のまとまりの間（余白の段階は nerima-pickle.astro） */
 		display: grid;
-		gap: var(--np-space-8);
 		padding: var(--np-space-4) var(--np-space-4) var(--np-space-6);
 		border-radius: 1.25rem;
 		background:
@@ -218,13 +210,27 @@ const { stages } = Astro.props;
 			margin-inline: calc(-1 * var(--np-space-4));
 		}
 	}
-	/* パソコンの幅では、左に名前・見出し・数字、右に階段と動く図 */
+	/* パソコンの幅では、左に画像のカード、右に見出しと数字（見出しの文字の大きさは、右の列の幅 ÷ 13.6 にする） */
 	@media (min-width: 50rem) {
 		.band {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-			align-items: center;
-			gap: var(--np-space-8);
 			padding: var(--np-space-7);
+		}
+		.intro {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-rows: auto auto;
+			align-content: center;
+			column-gap: var(--np-space-7);
+		}
+		.brand {
+			grid-row: 1 / span 2;
+			align-self: center;
+		}
+		.headline {
+			font-size: clamp(1.1rem, (100cqi - var(--np-space-7)) / 2 / 13.6, 2rem);
+			align-self: end;
+		}
+		.facts {
+			align-self: start;
 		}
 		/* パソコンの幅では、左の列に角丸のカードとして置く（大きくなりすぎないよう 28rem まで） */
 		.brand {

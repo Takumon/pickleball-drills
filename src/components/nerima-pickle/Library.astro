@@ -147,9 +147,10 @@ const samples = SAMPLE_IDS.map((id) => {
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: 7.5rem;
-		gap: var(--np-space-3);
-		margin: var(--np-space-3) calc(-1 * var(--np-space-5)) 0;
-		padding: 0 var(--np-space-5) var(--np-space-2);
+		gap: var(--np-space-5);
+		margin: 0 calc(-1 * var(--np-space-5));
+		/* 札の浮き出しの影が列の端で切れないよう、上下に余白を取る（スクロールする箱は影も切るため） */
+		padding: var(--np-space-4) var(--np-space-5) var(--np-space-4);
 		list-style: none;
 		overflow-x: auto;
 		scroll-snap-type: x mandatory;
@@ -171,23 +172,50 @@ const samples = SAMPLE_IDS.map((id) => {
 	 * 共有の画像のうち、右のコートのタイル（400×558）だけを見せる。
 	 * コートの大きさはドリルごとに違う（半面・全面など）ので、タイルの枠を線で見せ、同じ大きさの札が並んで見えるようにする
 	 * （書き手の指摘 2026-12-08: ダークではタイルの地がカードの地と同じ色で、コートの縁だけが見えて上下がガタガタに見えた）
+	 * 札はニューモフィズムで、カードの地と同じ色の面に明るい影と暗い影を付けて浮かせ、押すとへこませる（書き手の指摘 2026-12-08:
+	 * ニューモフィズムの実験版を見て、この横にスワイプする列はニューモフィズムだと分かりやすい。色を増やさずにすっきり見える）。
+	 * 影の色はカードの地（ライト: 生成り、ダーク: 深い緑）に合わせる。光は左上から。ほかの所にはニューモフィズムを広げない（今の見た目のまま）
 	 */
 	.tile {
 		display: block;
 		aspect-ratio: 400 / 558;
 		overflow: hidden;
 		border-radius: 0.75rem;
-		margin-bottom: var(--np-space-1);
+		margin-bottom: var(--np-space-2);
 		background: #1c4a2f;
 		position: relative;
+		--neu-hi: #ffffff;
+		--neu-lo: #cfcab9;
+		box-shadow:
+			-4px -4px 9px var(--neu-hi),
+			4px 4px 10px var(--neu-lo);
+		transition: box-shadow 0.15s ease;
+	}
+	:global(:root[data-theme='dark']) .tile {
+		--neu-hi: #285d3d;
+		--neu-lo: #0e2c1b;
+	}
+	.samples a:active .tile {
+		box-shadow: none;
+	}
+	.samples a:active .tile::after {
+		box-shadow:
+			inset 3px 3px 7px rgba(5, 22, 12, 0.7),
+			inset -2px -2px 5px rgba(60, 120, 80, 0.35);
+	}
+	.samples a:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 4px;
+		border-radius: 0.75rem;
 	}
 	.tile::after {
 		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		box-shadow: inset 0 0 0 1px rgba(244, 241, 230, 0.22);
+		box-shadow: inset 0 0 0 1px rgba(244, 241, 230, 0.12);
 		pointer-events: none;
+		transition: box-shadow 0.15s ease;
 	}
 	.tile img {
 		display: block;

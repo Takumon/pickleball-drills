@@ -43,21 +43,26 @@ import circleBanner from '../../assets/circle-banner.jpg';
 			<span class="line lead">{NP_LEAD}</span>
 			{NP_HEADLINE_LINES.map((line, i) => <span class="line" style={`animation-delay: ${0.12 * (i + 1)}s`} set:html={npHeadlineLineHtml(line)} />)}
 		</p>
-		{/* 数字3つ（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの）。3つ目は4時間のうち3時間20分（200分 / 240分）を塗った帯を下に敷く */}
+		{/*
+		  数字3つ（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの）。ドリル練習の時間には4時間のうち3時間20分（200分 / 240分）を塗った帯を下に敷く。
+		  並べる順: ドリル練習の時間 → 練習球 → 1面の人数（書き手が選んだ 2026-12-08）。
+		  吹き出し「ゲームだけでは、なかなか上手くならない。」にいちばんまっすぐ答える数字を、最初（左）に置く。数十秒でざっと見る読み手は左から読み、右は読まれないこともあるため。
+		  CSS は何番目かではなく、項目の名前（.time など）で当てる
+		*/}
 		<ul class="stats">
-			<li>
-				<span class="pre">{NP_FACTS.court.pre}</span>
-				<span class="val"><b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
-			</li>
-			<li>
-				<span class="pre">{NP_FACTS.balls.pre}</span>
-				<span class="val"><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
-			</li>
-			<li>
+			<li class="time">
 				<span class="pre">{NP_FACTS.time.pre}</span>
 				<span class="val"><b>{NP_FACTS.time.num}</b></span>
 				<span class="post">{NP_FACTS.time.post}</span>
 				<span class="meter" aria-hidden="true"><span class="meter-fill" style={`--share: ${NP_BASIC_SHARE}`}></span></span>
+			</li>
+			<li class="balls">
+				<span class="pre">{NP_FACTS.balls.pre}</span>
+				<span class="val"><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+			</li>
+			<li class="court">
+				<span class="pre">{NP_FACTS.court.pre}</span>
+				<span class="val"><b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
 			</li>
 		</ul>
 		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
@@ -123,29 +128,39 @@ import circleBanner from '../../assets/circle-banner.jpg';
 	 * 見出しの上の小さな1行（src/config/nerima-pickle.ts の NP_LEAD）は、読み手の声として吹き出しに入れる。
 	 * 吹き出し（読み手の声）と見出し（練馬ピックルの答え）で話し手が違うと見た目で分かるので、見出しに「だから」を書かずに、問い → 答えの流れが伝わる
 	 * （書き手の指摘 2026-12-08: 同じ人が言っているように見えるので「だから」が要る。話し手の違いを UI で見せれば接続詞を省ける）。
-	 * 見出しより小さく、帯より少し明るい緑で塗った角丸の吹き出しにする。縁の線は付けない（帯の中の押せるボタンは縁の線の形なので、見分けがつくように）。ライムは使わない。しっぽは見出しの側（下）に向ける
+	 * 形: 帯より少し明るい緑で塗った角丸の四角（角の丸み 10px）。下の辺から見出しの側へ細いしっぽを出す。縁の線は付けず、ライムも使わない
+	 * （帯の中の押せるボタンは、ライムの縁の線の丸い形。それと見分けがつき、押せそうに見えないように。前の、端が半円の形もボタンに似ていた）。
+	 * 文字は見出しより小さく（0.72em）、太さは控えめ（600）にし、字間を少し空ける。答え（見出し）より目立たせない。
+	 * 見た目の細部が荒いとダサく見える。しっぽと本体は1つの形としてなめらかにつなぐ
+	 * （書き手の指摘 2026-12-08: しっぽの三角が丸い吹き出しにくっついている所が段になって見え、ダサい）。
+	 * 前は45° 回した四角をしっぽにして、端が半円の本体の下に重ねていた。本体の曲がった辺に角を当てたので、つなぎ目に段ができた。
+	 * 今はしっぽを clip-path の path() で描く。しっぽの付け根は本体の平らな下の辺に接するように曲線で広げる。
+	 * しっぽの上の端は本体の中へ 2px 重ね、同じ色で塗る。重ねた所は本体に隠れるので、継ぎ目の線は出ない。
+	 * しっぽは角の丸みより内側（左から 16px）に置き、丸い角にかからないようにする。
+	 * 吹き出しは見出しの1行目と一緒に浮かび上がる（.line の動き）。しっぽは疑似要素なので、本体と一緒に動く
 	 */
 	.headline .lead {
 		display: table;
 		position: relative;
-		font-size: 0.75em;
-		font-weight: 700;
+		font-size: 0.72em;
+		font-weight: 600;
 		line-height: 1.4;
-		padding: var(--np-space-1) var(--np-space-3);
-		margin-bottom: var(--np-space-3);
-		border-radius: 999px;
+		letter-spacing: 0.02em;
+		padding: var(--np-space-2) var(--np-space-4);
+		margin-bottom: var(--np-space-4);
+		border-radius: 10px;
 		background: #2f6343;
-		color: rgba(244, 241, 230, 0.92);
+		color: rgba(244, 241, 230, 0.9);
 	}
 	.headline .lead::after {
 		content: '';
 		position: absolute;
-		left: 1.25rem;
-		bottom: -6px;
-		width: 10px;
-		height: 10px;
-		background: #2f6343;
-		transform: rotate(45deg);
+		left: 16px;
+		top: calc(100% - 2px);
+		width: 22px;
+		height: 12px;
+		background: inherit;
+		clip-path: path('M0 0H22V2C15 2 10.5 5 6.6 10.6C5.9 11.7 4.6 11.5 4.6 10.3C4.7 6.8 3.8 3.2 0 2Z');
 	}
 	/* em は set:html で入れるので、スコープの印が付かない（:global で当てる）。今の見出しではライムにする言葉を置いていない（NP_HEADLINE_EM） */
 	.headline :global(em) {
@@ -159,10 +174,10 @@ import circleBanner from '../../assets/circle-banner.jpg';
 			filter: blur(6px);
 		}
 	}
-	/* 数字3つ: 1行に横に並べ、間を細い縦線で区切る。3つ目（時間）は字が長いので広めに取る */
+	/* 数字3つ: 1行に横に並べ、間を細い縦線で区切る。最初の項目（ドリル練習の時間）は字が長いので広めに取る */
 	.stats {
 		display: grid;
-		grid-template-columns: 1fr 1fr 1.45fr;
+		grid-template-columns: 1.45fr 1fr 1fr;
 		padding: 0;
 		list-style: none;
 	}
@@ -175,6 +190,7 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		border-left: 1px solid rgba(244, 241, 230, 0.2);
 		min-width: 0;
 	}
+	/* 左の端の項目は、左の余白と区切りの線をなくす（どの数字が左に来ても同じ） */
 	.stats li:first-child {
 		padding-left: 0;
 		border-left: none;
@@ -198,7 +214,7 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
 	}
-	.stats li:last-child .val b {
+	.stats .time .val b {
 		font-size: 1.375rem;
 	}
 	/* 4時間のうち3時間20分を塗った細い帯（言葉の下に敷く） */
@@ -260,7 +276,7 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		.val b {
 			font-size: 1.5rem;
 		}
-		.stats li:last-child .val b {
+		.stats .time .val b {
 			font-size: 1.125rem;
 		}
 		.stats li {
@@ -306,6 +322,10 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		.headline .lead {
 			margin-inline: auto;
 		}
+		.headline .lead {
+			font-size: 0.64em;
+		}
+		/* しっぽの先（左から 5px ほどの所）を真ん中に合わせる */
 		.headline .lead::after {
 			left: calc(50% - 5px);
 		}
@@ -322,7 +342,7 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		.val b {
 			font-size: 2.25rem;
 		}
-		.stats li:last-child .val b {
+		.stats .time .val b {
 			font-size: 2.25rem;
 		}
 		.pre,

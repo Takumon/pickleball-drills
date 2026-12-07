@@ -1,0 +1,104 @@
+---
+/**
+ * 練馬ピックルの紹介ページの見比べ用の版（/nerima-pickle-2/。書き手の指示 2026-12-08: 今の分かりやすさを 60 点として、100 点にする案を別の URL で）。
+ * 今のページ（src/pages/nerima-pickle.astro）は残し、書き手が見比べて決める。検索に出さず（noindex・pagefind: false）、ほかのページからリンクしない。
+ *
+ * 読み手: メンバーから LINE などで URL を受け取った経験者（テニスベアのレベル4以上が目安）。スマホで、数十秒でざっと見る。
+ * 知りたい順: どんなサークルか → 自分のレベルに合うか → どんな練習か（しっかり練習しているか）→ どうすれば参加できるか。
+ *
+ * 今のページから変えたこと:
+ * - 並び: 帯 → こんなメンバーと練習しています → たとえば、こんなテーマの日 → ドリルは… → 一緒に練習しませんか。
+ *   「自分のレベルに合うか」が、今のページでは4つ目の節（いちばん下の近く）にあった。合うかどうかは、練習の中身を見る前に決めたいので、帯のすぐ下に上げる。
+ * - 帯の数字を、1回の練習会の中身（1面の人数・練習球・ドリル練習の時間）の3つだけにし、数字を大きく・言葉を小さくして横に並べる（ドリルの本数は、ドリルの節に移す）。
+ * - 帯の最後に、参加のしかたの節へ移るボタンを置く。数十秒で見る人が、どうすればよいかを最初の画面から知れるようにする（画面の下の固定のボタンは置かない）。
+ * 4つの段の節（Stages.astro）と一緒に練習しませんかの節（Join.astro）は、今のページの部品をそのまま使う。
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Hero from '../components/nerima-pickle-2/Hero.astro';
+import Who from '../components/nerima-pickle-2/Who.astro';
+import Stages from '../components/nerima-pickle/Stages.astro';
+import Library from '../components/nerima-pickle-2/Library.astro';
+import Join from '../components/nerima-pickle/Join.astro';
+import { circle } from '../config/circle';
+import { NP_HEADLINE } from '../config/nerima-pickle';
+import { nerimaStages } from './fragments/nerima-pickle/_stages';
+import '../styles/court.css';
+
+const data = await nerimaStages();
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const image = new URL(`${base}/og/nerima-pickle.png`, Astro.site);
+const hash: string | undefined = existsSync('public/og/manifest.json') ? JSON.parse(readFileSync('public/og/manifest.json', 'utf8'))['nerima-pickle'] : undefined;
+if (hash) image.searchParams.set('v', hash.slice(0, 8));
+const ogHead = existsSync('public/og/nerima-pickle.png')
+	? [
+			{ tag: 'meta' as const, attrs: { property: 'og:image', content: image.href } },
+			{ tag: 'meta' as const, attrs: { property: 'og:image:width', content: '1200' } },
+			{ tag: 'meta' as const, attrs: { property: 'og:image:height', content: '630' } },
+			{ tag: 'meta' as const, attrs: { name: 'twitter:image', content: image.href } },
+		]
+	: [];
+const head = [{ tag: 'meta' as const, attrs: { name: 'robots', content: 'noindex' } }, ...ogHead];
+---
+
+<StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: NP_HEADLINE, head, pagefind: false }}>
+	<div class="np not-content">
+		<Hero />
+		<Who />
+		<Stages data={data} />
+		<Library />
+		<Join />
+	</div>
+</StarlightPage>
+
+<style>
+	/* 余白の段階と配色は今のページ（src/pages/nerima-pickle.astro）と同じ。説明もそちら */
+	:global(html:has(.np)) {
+		--np-space-1: 0.25rem;
+		--np-space-2: 0.5rem;
+		--np-space-3: 0.75rem;
+		--np-space-4: 1rem;
+		--np-space-5: 1.5rem;
+		--np-space-6: 2rem;
+		--np-space-7: 3rem;
+		--np-space-8: 4rem;
+	}
+	.np {
+		--brand-bg: #123521;
+		--brand-tile: #1b4a2f;
+		--brand-paper: #f4f1e6;
+		--brand-ink: #10241a;
+		--brand-lime: #c6df4a;
+		display: grid;
+		gap: var(--np-space-7);
+		max-width: 64rem;
+		margin-inline: auto;
+	}
+	/* 帯のすぐ下の節（こんなメンバーと…）は、帯の数字を受ける続きなので、ほかの節の間より狭く空ける */
+	.np > :global(section:nth-child(2)) {
+		margin-top: calc(var(--np-space-6) - var(--np-space-7));
+	}
+	.np > :global(section) {
+		scroll-margin-top: var(--np-space-4);
+	}
+	/* サイトの共通のヘッダーは出さない（今のページと同じ） */
+	:global(html:has(.np)) {
+		--sl-nav-height: 0px;
+	}
+	:global(html:has(.np) .page > .header) {
+		display: none;
+	}
+	/* Starlight の題名（h1）は見た目では隠し、読み上げと検索のために残す（名前は帯の画像が示す） */
+	:global(main:has(.np) > .content-panel:first-child) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	:global(main:has(.np) > .content-panel:first-child + .content-panel) {
+		border-top: none;
+		padding-top: 0;
+	}
+</style>

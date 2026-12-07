@@ -1,0 +1,266 @@
+---
+/**
+ * 見比べ用の紹介ページ（/nerima-pickle-2/）の帯。今のページの帯（src/components/nerima-pickle/Hero.astro）を写して変えたもの。
+ * 上から: サークルの横長の画像（名前入り。主役）→ 見出し → 1回の練習会の数字3つ → 参加のしかたの節へ移るボタン。
+ *
+ * 今の帯から変えたこと:
+ * - 数字は、1回の練習会の中身（1面の人数・練習球・ドリル練習の時間）の3つだけにする。ドリルの本数は練習会の中身ではないので、ドリルの節（Library.astro）に移す。
+ * - 数字を小さな丸いバッジに入れず、横に3つ並べ、数字を大きく、前後の言葉を小さくする（文字の大きさのメリハリ）。読む順は元の言葉のまま（src/config/nerima-pickle.ts の NP_FACTS）。
+ * - 見出しは画面を埋める大きさにしない。主役は画像で、見出しは本文よりはっきり大きい太字にとどめる（スマホ 1.25rem・パソコン 1.75rem）。
+ * - 最後に「参加のしかたを見る ↓」のボタンを置く。数十秒で見る人に、どうすれば参加できるかが下にあることを最初の画面で知らせる。
+ */
+import { Image } from 'astro:assets';
+import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
+import circleBanner from '../../assets/circle-banner.jpg';
+---
+
+<section class="band">
+	<div class="intro">
+		<div class="brand">
+			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
+		</div>
+		<p class="headline">
+			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
+		</p>
+		<ul class="stats">
+			<li>
+				<span class="pre">{NP_FACTS.court.pre}</span>
+				<span class="val"><b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
+			</li>
+			<li>
+				<span class="pre">{NP_FACTS.balls.pre}</span>
+				<span class="val"><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+			</li>
+			<li>
+				<span class="pre">{NP_FACTS.time.pre}</span>
+				<span class="val"><b>{NP_FACTS.time.num}</b></span>
+				<span class="post">{NP_FACTS.time.post}</span>
+				<span class="meter" aria-hidden="true"><span class="meter-fill" style={`--share: ${NP_BASIC_SHARE}`}></span></span>
+			</li>
+		</ul>
+		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
+	</div>
+</section>
+
+<style>
+	.band :where(p, ul) {
+		margin: 0;
+	}
+	.band {
+		display: grid;
+		padding: var(--np-space-4) var(--np-space-4) var(--np-space-6);
+		background:
+			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
+			linear-gradient(160deg, var(--brand-tile), var(--brand-bg));
+		color: var(--brand-paper);
+	}
+	/* まとまり: 画像 / 見出しと数字 / ボタン。見出しと数字の間（16）より、画像との間・ボタンとの間（24）を広くする */
+	.intro {
+		display: grid;
+		gap: var(--np-space-4);
+		align-content: start;
+		min-width: 0;
+		container-type: inline-size;
+	}
+	.brand {
+		overflow: hidden;
+		margin-bottom: var(--np-space-2);
+	}
+	.banner {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.headline {
+		font-size: clamp(1.05rem, 100cqi / 13.6, 1.25rem);
+		font-weight: 800;
+		line-height: 1.45;
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.headline .line {
+		display: block;
+		animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+	}
+	.headline .line:nth-child(2) {
+		animation-delay: 0.12s;
+	}
+	.headline .line:nth-child(3) {
+		animation-delay: 0.24s;
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(0.4em);
+			filter: blur(6px);
+		}
+	}
+	/* 数字3つ: 横に並べ、間を細い縦線で区切る。3つ目（時間）は字が長いので広めに取る */
+	.stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.45fr;
+		padding: 0;
+		list-style: none;
+	}
+	.stats li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--np-space-1);
+		margin: 0;
+		padding-inline: var(--np-space-3);
+		border-left: 1px solid rgba(244, 241, 230, 0.2);
+		min-width: 0;
+	}
+	.stats li:first-child {
+		padding-left: 0;
+		border-left: none;
+	}
+	.pre,
+	.post {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		line-height: 1.3;
+		opacity: 0.8;
+	}
+	.val {
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.val b {
+		font-size: 1.75rem;
+		font-weight: 900;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	.stats li:last-child .val b {
+		font-size: 1.375rem;
+	}
+	.meter {
+		display: block;
+		height: 4px;
+		margin-top: var(--np-space-1);
+		border-radius: 999px;
+		background: rgba(244, 241, 230, 0.2);
+		overflow: hidden;
+	}
+	.meter-fill {
+		display: block;
+		width: calc(var(--share) * 100%);
+		height: 100%;
+		border-radius: inherit;
+		background: var(--brand-lime);
+		transform-origin: left center;
+		animation: fill 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.5s both;
+	}
+	@keyframes fill {
+		from {
+			transform: scaleX(0);
+		}
+	}
+	/* 参加のしかたの節へ移るボタン。押せるものなのでライム。帯の主役（画像）より目立たないよう、縁だけの小さな形にする */
+	.jump {
+		justify-self: start;
+		margin-top: var(--np-space-2);
+		padding: var(--np-space-2) var(--np-space-4);
+		border-radius: 999px;
+		border: 1.5px solid var(--brand-lime);
+		color: var(--brand-lime);
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.4;
+		text-decoration: none;
+	}
+	.jump:hover {
+		background: rgba(198, 223, 74, 0.12);
+	}
+	.jump:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 3px;
+	}
+
+	/* スマホ・タブレットの縦: 帯と画像を画面の左右いっぱいに広げる */
+	@media (max-width: 49.99rem) {
+		.band {
+			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			padding-top: 0;
+		}
+		.brand {
+			margin-inline: calc(-1 * var(--np-space-4));
+		}
+	}
+	/* 幅の狭いスマホ（約360px 未満）では、時間の数字を少し小さくして3つを1行に収める */
+	@container (max-width: 21rem) {
+		.val b {
+			font-size: 1.5rem;
+		}
+		.stats li:last-child .val b {
+			font-size: 1.125rem;
+		}
+		.stats li {
+			padding-inline: var(--np-space-2);
+		}
+	}
+	@media (min-width: 36rem) and (max-width: 49.99rem) {
+		.headline {
+			font-size: 1.375rem;
+		}
+		.stats {
+			max-width: 32rem;
+		}
+	}
+	/* パソコン: 画像・見出し・数字を真ん中にそろえて縦に並べる。帯の地は左右いっぱい（今の帯と同じ border-image の広げ方） */
+	@media (min-width: 50rem) {
+		.band {
+			padding: var(--np-space-6) 0 var(--np-space-7);
+			background: radial-gradient(60% 80% at 100% 0%, rgba(198, 223, 74, 0.16), transparent 60%);
+			border-image: linear-gradient(160deg, var(--brand-tile), var(--brand-bg)) fill 0 / / 0 100vw;
+		}
+		.intro {
+			justify-items: center;
+			text-align: center;
+			gap: var(--np-space-5);
+		}
+		.brand {
+			width: min(100%, 40rem, 36svh * 1600 / 878);
+			border-radius: 1rem;
+			box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+		}
+		.headline {
+			font-size: 1.75rem;
+		}
+		.stats {
+			grid-template-columns: repeat(3, auto);
+		}
+		.stats li {
+			align-items: center;
+			padding-inline: var(--np-space-6);
+		}
+		.stats li:first-child {
+			padding-left: var(--np-space-6);
+		}
+		.val b {
+			font-size: 2.25rem;
+		}
+		.stats li:last-child .val b {
+			font-size: 2.25rem;
+		}
+		.pre,
+		.post {
+			font-size: var(--sl-text-sm);
+		}
+		.meter {
+			align-self: stretch;
+		}
+		.jump {
+			justify-self: center;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.headline .line,
+		.meter-fill {
+			animation: none;
+		}
+	}
+</style>

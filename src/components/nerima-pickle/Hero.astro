@@ -1,13 +1,21 @@
 ---
 /**
- * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。サークルの横長の画像（名前入り） → 見出し → 小さな数字のバッジ。
- * 帯は数字で終える。4つの段の階段と図は、帯の外の次の節（Stages.astro）にした（書き手の指摘 2026-12-08: 画像から図までが1つの帯だと長くてだれる）。
- * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）」と
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。上から、サークルの横長の画像（名前入り。主役）→ 見出し → 1回の練習会の数字3つ → 参加のしかたの節へ移るボタン。
+ * 帯はボタンで終える。4つの段の階段と図は、帯の外の節（Stages.astro）にした（書き手の指摘 2026-12-08: 画像から図までが1つの帯だと長くてだれる）。
+ * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）→ どうすれば参加できるか（ボタン）」と
  * 一目で読めるようにする（書き手の指摘 2026-12-08: 名前の文字と画像が同じことを言っていて、最初の画面の意図が見えない。名前は画像だけで示す）。
- * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字のバッジが収まる（画面の下の固定のボタンは外した 2026-12-08）。
- * iPhone SE（375×667。見える高さ約560px）でも、なるべく数字まで。そのため、帯はヘッダーのすぐ下から始め（隙間をなくす。nerima-pickle.astro）、余白を詰める。
+ * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字・ボタンが収まる。
+ * iPhone SE（375×667。見える高さ約560px）でも、なるべく数字まで。そのため、帯は画面のいちばん上から始め（nerima-pickle.astro）、余白を詰める。
  * 「ピックルボールサークル」の添え書きは外した（書き手の指摘 2026-12-08: 画像のパドルとボールで分かる）。共有の画像には残す。
  * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
+ *
+ * 帯の形はページ全体の見直し（nerima-pickle.astro の「見直し」）で次のように変え、書き手がそのまま採った（2026-12-08）:
+ * - 数字は、1回の練習会の中身（1面の人数・練習球・ドリル練習の時間）の3つだけにする。前は4つ目に「93本のドリル」のバッジを置いていた（ビルドのときに数える。書き手の指示 2026-12-08）が、
+ *   ドリルの本数は練習会の中身ではないので、ドリルの節（Library.astro）の説明の文に移した。
+ * - 数字を小さな丸いバッジに入れず、横に3つ並べ、数字を大きく、前後の言葉を小さくする（文字の大きさのメリハリ）。読む順は元の言葉のまま（NP_FACTS）。
+ *   帯の数字は共有の画像（src/pages/og/nerima-pickle.astro）の数字3つと同じになった。
+ * - 最後に「参加のしかたを見る ↓」のボタンを置き、一緒に練習しませんかの節（Join.astro の #join）へ移す。数十秒で見る人に、どうすれば参加できるかが下にあることを最初の画面で知らせる。
+ *   画面の下に固定するボタンは今も置かない（nerima-pickle.astro の説明）。帯の中の、スクロールすると流れていくボタンにする。
  *
  * 画像は、テニスベアの練習会のページで使っているサークルの横長の画像（src/assets/circle-banner.jpg）をもとに、次の手直しをしたもの（書き手が任せた 2026-12-08）:
  * 崩れていた地の青海波を描き直し、深い緑の枠と外の白い所も同じ青海波で埋めて枠をなくし（端まで出すと額縁に見えるため）、
@@ -15,56 +23,42 @@
  * 絵（パドル・ボール・月桂樹・桜・大根）と色は元のまま。
  * 画像の文字は Noto Sans JP Bold（SIL OFL 1.1）で描いた（書き手が見本から選んだ 2026-12-08。前のヒラギノ角ゴ Heavy は太くて読みにくかった）。書体ファイルはリポジトリに入れない。
  * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-08）。
- * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る。パソコンの幅では、左の列に角丸のカードとして置く。
+ * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る（書き手の指摘 2026-12-08: グラデーションは汚く見える）。パソコンの幅では、角丸のカードにして真ん中に置く。
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import circleBanner from '../../assets/circle-banner.jpg';
-import ball from '../../assets/logo.svg';
-import { getCollection } from 'astro:content';
-
-const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
-
 ---
 
 <section class="band">
 	<div class="intro">
 		{/* 名前は h1 で読むので、画像は飾りとして扱う */}
 		<div class="brand">
-			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 44rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
+			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字は画像より控えめな大きさにする（CSS の .headline の説明） */}
 		<p class="headline">
 			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
 		</p>
-		{/* 数字は見出しの下に小さく並べる（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの） */}
-		<ul class="facts">
+		{/* 数字3つ（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの）。3つ目は4時間のうち3時間20分（200分 / 240分）を塗った帯を下に敷く */}
+		<ul class="stats">
 			<li>
-				<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-					<rect x="4" y="1.5" width="12" height="17" rx="1" />
-					<path d="M4 10h12M4 7.2h12M4 12.8h12M10 1.5v5.7M10 12.8v5.7" />
-				</svg>
-				<span>{NP_FACTS.court.pre}<b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
+				<span class="pre">{NP_FACTS.court.pre}</span>
+				<span class="val"><b>{NP_FACTS.court.num}</b>{NP_FACTS.court.post}</span>
 			</li>
 			<li>
-				<img class="icon" src={ball.src} alt="" width="20" height="20" aria-hidden="true" />
-				<span>{NP_FACTS.balls.pre}<b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
+				<span class="pre">{NP_FACTS.balls.pre}</span>
+				<span class="val"><b>{NP_FACTS.balls.num}</b>{NP_FACTS.balls.post}</span>
 			</li>
-			{/* ドリルの本数（ビルドのときに数える。書き手の指示 2026-12-08） */}
 			<li>
-				<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-					<rect x="3" y="1.5" width="14" height="17" rx="1.5" />
-					<path d="M7 14.5 13 6.5M9.8 6.2h3.5v3.5" fill="none" />
-				</svg>
-				<span><b>{drillCount}</b>本のドリル</span>
-			</li>
-			<li class="time">
-				<span>{NP_FACTS.time.pre}<b>{NP_FACTS.time.num}</b>{NP_FACTS.time.post}</span>
-				{/* 4時間のうち3時間20分（200分 / 240分）を塗った帯 */}
+				<span class="pre">{NP_FACTS.time.pre}</span>
+				<span class="val"><b>{NP_FACTS.time.num}</b></span>
+				<span class="post">{NP_FACTS.time.post}</span>
 				<span class="meter" aria-hidden="true"><span class="meter-fill" style={`--share: ${NP_BASIC_SHARE}`}></span></span>
 			</li>
 		</ul>
+		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
 	</div>
 </section>
 
@@ -72,57 +66,49 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	.band :where(p, ul) {
 		margin: 0;
 	}
-	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション・角・影 */
+	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション */
 	.band {
 		display: grid;
 		padding: var(--np-space-4) var(--np-space-4) var(--np-space-6);
-		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
 			linear-gradient(160deg, var(--brand-tile), var(--brand-bg));
 		color: var(--brand-paper);
-		box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.5);
 	}
 	/*
 	 * 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする。
-	 * 余白: 見出しと数字は1つのまとまりなので間を狭く（12px）、画像との間はそれより広く（16px）する
+	 * まとまり: 画像 / 見出しと数字 / ボタン。見出しと数字の間（16）より、画像との間・ボタンとの間（24）を広くする
 	 */
 	.intro {
 		display: grid;
-		gap: var(--np-space-3);
+		gap: var(--np-space-4);
 		align-content: start;
 		min-width: 0;
 		container-type: inline-size;
 	}
-	/*
-	 * 画像の入れ物。枠の内側の縦横の比にして、はみ出した枠を隠す。画像は入れ物の幅の「画像の幅 ÷ 内側の幅」倍に広げ、
-	 * 枠の分だけ左上へずらす（margin の % は入れ物の幅に対する割合）
-	 */
 	.brand {
 		overflow: hidden;
-		margin-bottom: var(--np-space-1);
+		margin-bottom: var(--np-space-2);
 	}
 	.banner {
 		display: block;
 		width: 100%;
 		height: auto;
 	}
-	/* 画像の下は、グラデーションを敷かず、帯の緑とくっきり区切る（書き手の指摘 2026-12-08: グラデーションは汚く見える） */
 	/*
-	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、太さを一段落とす。
+	 * 見出しは3行に分ける（読点の後ろ）。
 	 * 見出しは画面を埋める大きさにしない（書き手の指摘 2026-12-08: 文字が大きすぎて、最初の画面に入る情報が少ない。大きさにメリハリをつける）。
-	 * いちばん大きく見せるのは帯の画像。見出しは本文よりはっきり大きい太字にとどめ、最初の画面に次の節の見出しまで入るようにする。
-	 * 大きさ: スマホ 1.5rem（24px）、タブレットの縦 1.75rem、パソコン 2rem。下の節の見出し（h2。1.5rem）より小さくしない（小さいと、ページの見出しより節の見出しが目立って順が逆になる）。
-	 * 前は帯の幅に合わせて 3.25rem まで大きくしていたが、見出しが画面の大半を占めたのでやめた。
+	 * いちばん大きく見せるのは帯の画像。見出しは本文よりはっきり大きい太字にとどめる。
+	 * 大きさ: スマホ 1.25rem（20px）、タブレットの縦 1.375rem、パソコン 1.75rem（帯の形を書き手が採った 2026-12-08。上の説明）。
+	 *   前は帯の幅に合わせて 3.25rem まで大きくしていた。次に、スマホ 1.5rem・タブレットの縦 1.75rem・パソコン 2rem にして、
+	 *   「下の節の見出し（h2。1.5rem）より小さくしない」としていたが、数字3つとボタンまで最初の画面に入れるため、さらに一段小さくした。
 	 * 幅の狭いスマホ（約360px 未満）では、2行目（13字）が1行に収まるよう、帯の幅に合わせて少し小さくする（帯の中の幅 ÷ 13.6）。
 	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「毎回テーマを／1つ決めて、」「基礎練習から／対戦形式まで、」）で折り返す
 	 */
 	.headline {
-		font-size: 1.3rem;
-		font-size: clamp(1.1rem, 100cqi / 13.6, 1.5rem);
+		font-size: clamp(1.05rem, 100cqi / 13.6, 1.25rem);
 		font-weight: 800;
-		line-height: 1.4;
-		letter-spacing: 0;
+		line-height: 1.45;
 		word-break: keep-all;
 		overflow-wrap: anywhere;
 	}
@@ -137,7 +123,7 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	.headline .line:nth-child(3) {
 		animation-delay: 0.24s;
 	}
-	/* em は set:html で入れるので、スコープの印が付かない（:global で当てる） */
+	/* em は set:html で入れるので、スコープの印が付かない（:global で当てる）。今の見出しではライムにする言葉を置いていない（NP_HEADLINE_EM） */
 	.headline :global(em) {
 		font-style: normal;
 		color: var(--brand-lime);
@@ -149,54 +135,53 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 			filter: blur(6px);
 		}
 	}
-	.facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--np-space-2);
+	/* 数字3つ: 1行に横に並べ、間を細い縦線で区切る。3つ目（時間）は字が長いので広めに取る */
+	.stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr 1.45fr;
 		padding: 0;
 		list-style: none;
 	}
-	.facts li {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--np-space-2);
+	.stats li {
+		display: flex;
+		flex-direction: column;
+		gap: var(--np-space-1);
 		margin: 0;
-		padding: var(--np-space-1) var(--np-space-3);
-		border-radius: 999px;
-		border: 1px solid rgba(244, 241, 230, 0.2);
-		background: rgba(4, 18, 10, 0.25);
-		font-size: var(--sl-text-sm);
-		font-weight: 700;
-		line-height: 1.35;
+		padding-inline: var(--np-space-3);
+		border-left: 1px solid rgba(244, 241, 230, 0.2);
+		min-width: 0;
 	}
-	/* 数字だけを太く大きくして、一目で拾えるようにする（言葉は変えない） */
-	.facts b {
-		font-size: 1.2em;
+	.stats li:first-child {
+		padding-left: 0;
+		border-left: none;
+	}
+	.pre,
+	.post {
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		line-height: 1.3;
+		opacity: 0.8;
+	}
+	.val {
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.val b {
+		font-size: 1.75rem;
 		font-weight: 900;
-		letter-spacing: -0.01em;
+		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
 	}
-	.facts .icon {
-		width: 1.05rem;
-		height: 1.05rem;
-		flex: none;
+	.stats li:last-child .val b {
+		font-size: 1.375rem;
 	}
-	.facts svg.icon {
-		fill: rgba(35, 102, 63, 0.9);
-		stroke: var(--brand-paper);
-		stroke-width: 1.3;
-	}
-	/* 4時間のうち3時間20分を塗った細い帯（文の下に敷く） */
-	.facts .time {
-		flex-direction: column;
-		align-items: stretch;
-		gap: var(--np-space-1);
-		padding-bottom: var(--np-space-2);
-		border-radius: 0.9rem;
-	}
+	/* 4時間のうち3時間20分を塗った細い帯（言葉の下に敷く） */
 	.meter {
 		display: block;
 		height: 4px;
+		margin-top: var(--np-space-1);
 		border-radius: 999px;
 		background: rgba(244, 241, 230, 0.2);
 		overflow: hidden;
@@ -215,70 +200,109 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 			transform: scaleX(0);
 		}
 	}
+	/* 参加のしかたの節へ移るボタン。押せるものなのでライム。帯の主役（画像）より目立たないよう、縁だけの小さな形にする */
+	.jump {
+		justify-self: start;
+		margin-top: var(--np-space-2);
+		padding: var(--np-space-2) var(--np-space-4);
+		border-radius: 999px;
+		border: 1.5px solid var(--brand-lime);
+		color: var(--brand-lime);
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.4;
+		text-decoration: none;
+	}
+	.jump:hover {
+		background: rgba(198, 223, 74, 0.12);
+	}
+	.jump:focus-visible {
+		outline: 2px solid var(--brand-lime);
+		outline-offset: 3px;
+	}
 
-	/* スマホでは、帯を画面の左右の端まで広げて角丸をなくす（トップページの帯と同じ） */
+	/* スマホ・タブレットの縦: 帯を画面の左右の端まで広げて角丸をなくし（トップページの帯と同じ）、画像は帯の左右の余白を打ち消して、画面の端から端まで出す */
 	@media (max-width: 49.99rem) {
 		.band {
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
 			padding-top: 0;
-			border-radius: 0;
-			box-shadow: none;
 		}
-		/* 画像は帯の左右の余白を打ち消して、画面の端から端まで出す */
 		.brand {
 			margin-inline: calc(-1 * var(--np-space-4));
 		}
 	}
-	/*
-	 * タブレットの縦（スマホと同じ1列）: 見出しは 1.5rem。一番上のインパクトは文字ではなく画面の幅いっぱいの画像で出す
-	 * （前は 3rem まで大きくしていた。書き手の指摘 2026-12-08 で小さくした。上の .headline の説明）
-	 */
+	/* 幅の狭いスマホ（約360px 未満）では、時間の数字を少し小さくして3つを1行に収める */
+	@container (max-width: 21rem) {
+		.val b {
+			font-size: 1.5rem;
+		}
+		.stats li:last-child .val b {
+			font-size: 1.125rem;
+		}
+		.stats li {
+			padding-inline: var(--np-space-2);
+		}
+	}
 	@media (min-width: 36rem) and (max-width: 49.99rem) {
 		.headline {
-			font-size: 1.75rem;
+			font-size: 1.375rem;
 		}
-		.facts li {
-			font-size: var(--sl-text-base);
+		.stats {
+			max-width: 32rem;
 		}
 	}
 	/*
-	 * パソコン・タブレットの横の幅でも、スマホ・タブレットの縦と同じく、上に画像、下に見出しと数字を縦に並べ、真ん中にそろえる。
+	 * パソコン・タブレットの横の幅でも、スマホと同じく、上に画像、下に見出し・数字・ボタンを縦に並べ、真ん中にそろえる。
 	 * 前は左に画像のカード、右に見出しの2列にしていたが、見出しが列の幅で小さく止まり、インパクトが弱かった（書き手の指摘 2026-12-08）。
-	 * 帯はカードにせず、スマホと同じく画面の左右いっぱいに広げる。左右いっぱいの地は border-image の外側への広がり（outset）で描く
+	 * 帯はカードにせず、画面の左右いっぱいに広げる。左右いっぱいの地は border-image の外側への広がり（outset）で描く
 	 * （100vw の幅にすると、スクロールバーの分だけ横にはみ出すため）。
-	 * 画像は角丸のカードにし、最初の画面に見出しまで入るよう、高さを画面の高さの半分ほどに抑える。見出しは 2rem にする（前は 3.25rem。上の .headline の説明）。
-	 * 帯の下の余白は上と同じ 48px にして、1280×800 でも最初の画面に次の節の見出しが入るようにする
+	 * 画像は角丸のカードにし、最初の画面にボタンまで入るよう、高さを画面の高さの 36% ほどに抑える。
+	 * 画像は 1600px の幅で作り直した（書き手の指摘 2026-12-08: 1200px くらいの幅で粗い。線のがたつきもなめらかにした）。幅は 40rem で止める
 	 */
 	@media (min-width: 50rem) {
 		.band {
-			padding: var(--np-space-7) 0;
-			border-radius: 0;
-			box-shadow: none;
+			padding: var(--np-space-6) 0 var(--np-space-7);
 			background: radial-gradient(60% 80% at 100% 0%, rgba(198, 223, 74, 0.16), transparent 60%);
 			border-image: linear-gradient(160deg, var(--brand-tile), var(--brand-bg)) fill 0 / / 0 100vw;
 		}
 		.intro {
 			justify-items: center;
 			text-align: center;
-			gap: var(--np-space-4);
+			gap: var(--np-space-5);
 		}
 		.brand {
-			/* 画像は 1600px の幅で作り直した（書き手の指摘 2026-12-08: 1200px くらいの幅で粗い。線のがたつきもなめらかにした）。画素の細かい画面でもくっきり見える 44rem で止める */
-			width: min(100%, 44rem, 50svh * 1600 / 878);
+			width: min(100%, 40rem, 36svh * 1600 / 878);
 			border-radius: 1rem;
 			box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
 		}
-		.brand {
-			margin-bottom: var(--np-space-2);
-		}
 		.headline {
-			font-size: 2rem;
+			font-size: 1.75rem;
 		}
-		.facts {
-			justify-content: center;
+		.stats {
+			grid-template-columns: repeat(3, auto);
 		}
-		.facts li {
-			font-size: var(--sl-text-base);
+		.stats li {
+			align-items: center;
+			padding-inline: var(--np-space-6);
+		}
+		.stats li:first-child {
+			padding-left: var(--np-space-6);
+		}
+		.val b {
+			font-size: 2.25rem;
+		}
+		.stats li:last-child .val b {
+			font-size: 2.25rem;
+		}
+		.pre,
+		.post {
+			font-size: var(--sl-text-sm);
+		}
+		.meter {
+			align-self: stretch;
+		}
+		.jump {
+			justify-self: center;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

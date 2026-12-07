@@ -3,16 +3,28 @@
  * 練馬ピックルの紹介ページ（/nerima-pickle/。書き手の指示 2026-12-07）。
  * 長い文を並べず、見出し・数字・動く図で見せる。サイドバーからはリンクしない（書き手の指示）。全部のページの下の運営者の名前（src/components/Footer.astro）と、トップページの「運営しているサークル」のボタン（src/pages/index.astro）からリンクする（書き手の指示 2026-12-08）。
  *
+ * 読み手: メンバーから LINE などで URL を受け取った経験者（テニスベアのレベル4以上が目安）。スマホで、数十秒でざっと見る。
+ * 知りたい順: どんなサークルか → 自分のレベルに合うか → どんな練習か（しっかり練習しているか）→ どうすれば参加できるか。節はこの順に並べる。
+ *
  * 並び（節ごとに src/components/nerima-pickle/ の部品にする。節を足すときは、部品を作って下の .np の中に並べる。
  * 節どうしの間はこのページで決めるので、部品の外側には余白を付けない）:
- * 1. Hero.astro: 深い緑の帯。名前入りのサークルの横長の画像 → 見出し → 小さな数字のバッジ。帯はここで終える
- * 2. Stages.astro: たとえば、こんなテーマの日（テーマ・説明 → 1回の練習会の4つの段を、階段と動く図で順に見せる）。
+ * 1. Hero.astro: 深い緑の帯。名前入りのサークルの横長の画像 → 見出し → 1回の練習会の数字3つ → 参加のしかたの節へ移るボタン。帯はここで終える
+ * 2. Who.astro: こんなメンバーと練習しています（箇条書き3つ）
+ * 3. Stages.astro: 練習会の流れ（テーマの例 → 1回の練習会の4つの段を、階段と動く図で順に見せる）。
  *    前は帯の中に置いていたが、帯が長くてだれるので、帯の外の節にした（書き手の指摘 2026-12-08）。枠では囲まず、図を節の幅いっぱいに出す
- * 3. Library.astro: 練習のドリルは、すべてこのサイトで見られます（ドリルの本数・カテゴリ・見本の図・一覧と記録へのリンク。書き手の指示 2026-12-08）
- * 4. Who.astro: こんなメンバーと練習しています（箇条書き3つ）
- * 5. Join.astro: 一緒に練習しませんか（受け付け方・近道・2つの手順・テニスベアのサークル紹介へのボタン）
+ * 4. Library.astro: ドリルは、すべて動く図で見られます（ドリルの本数・見本の図・ドリル集と記録へのリンク。書き手の指示 2026-12-08）
+ * 5. Join.astro: 一緒に練習しませんか（受け付け方・2つのカード・テニスベアのサークル紹介へのボタン）
+ *
+ * 見直し（2026-12-08）: 書き手が前の形の分かりやすさを 60 点として、100 点にする案を別の URL で作るよう指示した。案を見比べ、書き手がそのまま採った
+ * （「なんかすごく見やすくなりました」）。60 点だった所と、変えたこと:
+ * - 「自分のレベルに合うか」（Who.astro）が4つ目の節（いちばん下の近く）にあった。合うかどうかは練習の中身を見る前に決めたいので、帯のすぐ下（2つ目）に上げた。
+ *   前の並びは 帯 → 練習会の流れ → ドリル → こんなメンバー → 一緒に練習しませんか。
+ * - 帯の数字が小さな丸いバッジ4つで、一目で拾いにくかった。1回の練習会の中身の3つだけにし、数字を大きく・言葉を小さくして横に並べた。
+ *   ドリルの本数は練習会の中身ではないので、帯から外し、ドリルの節（Library.astro）の説明の文に移した。
+ * - どうすれば参加できるかが、最初の画面から分からなかった。帯の最後に、参加のしかたの節へ移るボタン（「参加のしかたを見る ↓」）を置いた。
  * 画面の下に固定の行動のボタンは置かない。前は置いていたが、外した（書き手の指摘 2026-12-08: 短い言葉だけで次の行動を促すのは無理がある。
  * 下まで読んだ人は興味を持った人なので、次の行動は最後の節（Join.astro）に書けば足りる。スマホの貴重な縦の領域をいつも占めるのは割に合わない）。
+ * 帯の中のボタンは画面に固定せず、節へ移るだけのもの（見直しで足した）。参加のしかたそのものは、今も最後の節にだけ書く。
  *
  * 見た目は、Figma の「2026年のトップWebデザイントレンド」から、このページの目的に効くものだけを採った（2026-12-07。書き手の指示）:
  * ボールドなタイポグラフィ（大きな見出し・段の番号・数字を太く）、ダーク（今のテーマのまま）、
@@ -34,9 +46,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Hero from '../components/nerima-pickle/Hero.astro';
+import Who from '../components/nerima-pickle/Who.astro';
 import Stages from '../components/nerima-pickle/Stages.astro';
 import Library from '../components/nerima-pickle/Library.astro';
-import Who from '../components/nerima-pickle/Who.astro';
 import Join from '../components/nerima-pickle/Join.astro';
 import { circle } from '../config/circle';
 import { NP_HEADLINE } from '../config/nerima-pickle';
@@ -61,9 +73,9 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 <StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: NP_HEADLINE, head: ogHead }}>
 	<div class="np not-content">
 		<Hero />
+		<Who />
 		<Stages data={data} />
 		<Library />
-		<Who />
 		<Join />
 	</div>
 </StarlightPage>
@@ -81,8 +93,9 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	 * - 部品の中とまとまりの中（印と文字の間、ボタンの内側、題とテーマと説明、箇条書きの行どうし、見出しと数字）: 1〜4。
 	 * - 帯やカードの縁から中身まで: 3〜7。
 	 * - まとまりの間（同じ節の中で、別のまとまりが始まる所）: 6〜8。両側のまとまりの中でいちばん広い余白の2倍以上にする。
-	 *   （たとえば、こんなテーマの日の節では、説明と階段の間の 6 は、階段の上にボールが乗る分。図の一部として数えない）
+	 *   （練習会の流れの節では、テーマと階段の間の 6 は、階段の上にボールが乗る分。図の一部として数えない）
 	 * - 節の間（.np の gap）: 7。節の内側の余白を足した中身どうしの距離が、まとまりの間より広くなる。
+	 *   ただし帯のすぐ下の節（こんなメンバーと…）との間だけは 6 にする（下の .np > section:nth-child(2)）。
 	 */
 	:global(html:has(.np)) {
 		--np-space-1: 0.25rem;
@@ -107,7 +120,11 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 		margin-inline: auto;
 	}
 
-	/* ボタンで節へ移ったとき、節の頭が画面の端に張り付かないように */
+	/* 帯のすぐ下の節（こんなメンバーと…）は、帯の数字を受ける続きなので、ほかの節の間（7）より狭く 6 で空ける（見直し 2026-12-08） */
+	.np > :global(section:nth-child(2)) {
+		margin-top: calc(var(--np-space-6) - var(--np-space-7));
+	}
+	/* ボタン（帯の「参加のしかたを見る ↓」など）で節へ移ったとき、節の頭が画面の端に張り付かないように */
 	.np > :global(section) {
 		scroll-margin-top: var(--np-space-4);
 	}

@@ -207,6 +207,8 @@ const tail = (name: string) => {
 	 *   - 広い幅（2列）: 左右の列の上と下の端をそろえる（書き手の指摘 2026-12-07: 隙間と縦横の位置をそろえて、ごちゃっとさせない）。
 	 *     枠の高さを、右の列の「いちばん高い段（04）の上の端から、図のカードの下の端まで」に合わせ、幅はその高さと縦横の比から決める。
 	 *     右の列の高さは右の列の幅と図の面の縦横の比で決まり、左の枠の大きさには左右されない（測り直しが回り続けない）。
+	 *     そのために、階段と図のカードは grid の行に引き伸ばされないよう align-self で止めている（スタイルの 60rem から）。
+	 *     前は止めておらず、見本が右の列より高いと行が伸びてカードも伸び、狭い幅から広い幅に変えたとき測り直しが約60回続いた（コードレビューの指摘 2026-12-07）。
 	 * - iframe の中のリンクで行き先の窓を決めていないもの（ヘッダーのサイト名など）は、枠の中ではなく、このページ自体を移す（枠の中で別のページへ行くと戻れないため）。
 	 *   ドリルの中身のリンクは、練習メニューのページの決まりのまま別のタブで開く。
 	 * - 重さ（docs/decisions.md「最初に見える1枚のほかは HTML に入れず、あとから読み込む」）: ページの HTML には枠だけを書き、iframe は、この見本が画面に近づいてから作る（スマホでも）。
@@ -221,6 +223,8 @@ const tail = (name: string) => {
 		const card = root.querySelector<HTMLElement>('.card');
 		const src = box?.dataset.src;
 		if (!box || !phBox || !page || !stairs || !card || !src) return;
+		// 大きさを決める仕組みと、近づいたら読み込む仕組みがない古い端末では、見本を出さない（印だけ付いて空の枠が残らないように。コードレビューの指摘 2026-12-07）
+		if (!('ResizeObserver' in window) || !('IntersectionObserver' in window)) return;
 		root.classList.add('has-phone');
 		/** 中の画面の大きさ（スマホの幅の CSS ピクセル）と、縮める前の縁の幅。スタイルの .preview と同じ値 */
 		const VW = 360;
@@ -1080,10 +1084,12 @@ const tail = (name: string) => {
 		.has-phone .stairs {
 			grid-column: 4;
 			grid-row: 2;
+			align-self: end;
 		}
 		.has-phone .card {
 			grid-column: 4;
 			grid-row: 3;
+			align-self: start;
 		}
 		.has-phone .stage {
 			--stage-ar: 0.95;
@@ -1096,7 +1102,7 @@ const tail = (name: string) => {
 		line-height: 1.4;
 		color: rgba(244, 241, 230, 0.72);
 	}
-	/* 枠を置ける所（節の幅いっぱい）。スクリプトがこの幅だけから、縮める倍率 --s を決める（画面の高さは使わない） */
+	/* 枠を置ける所（節の幅いっぱい）。狭い幅では、スクリプトがこの幅だけから縮める倍率 --s を決める（2列では右の列の高さから。どちらも画面の高さは使わない） */
 	.ph-box {
 		display: flex;
 		justify-content: center;

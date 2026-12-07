@@ -27,7 +27,7 @@
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
-import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, npHeadlineLineHtml } from '../../config/nerima-pickle';
+import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, NP_LEAD, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import circleBanner from '../../assets/circle-banner.jpg';
 ---
 
@@ -38,8 +38,10 @@ import circleBanner from '../../assets/circle-banner.jpg';
 			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
 		</div>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字は画像より控えめな大きさにする（CSS の .headline の説明） */}
+		{/* 上の小さな1行（共感の言い切り）→ 見出し（「だから…」で答える）。読み上げでも1つの続いた文として読む */}
 		<p class="headline">
-			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
+			<span class="line lead">{NP_LEAD}</span>
+			{NP_HEADLINE_LINES.map((line, i) => <span class="line" style={`animation-delay: ${0.12 * (i + 1)}s`} set:html={npHeadlineLineHtml(line)} />)}
 		</p>
 		{/* 数字3つ（言葉は src/config/nerima-pickle.ts。共有の画像と同じもの）。3つ目は4時間のうち3時間20分（200分 / 240分）を塗った帯を下に敷く */}
 		<ul class="stats">
@@ -102,11 +104,11 @@ import circleBanner from '../../assets/circle-banner.jpg';
 	 * 大きさ: スマホ 1.25rem（20px）、タブレットの縦 1.375rem、パソコン 1.75rem（帯の形を書き手が採った 2026-12-08。上の説明）。
 	 *   前は帯の幅に合わせて 3.25rem まで大きくしていた。次に、スマホ 1.5rem・タブレットの縦 1.75rem・パソコン 2rem にして、
 	 *   「下の節の見出し（h2。1.5rem）より小さくしない」としていたが、数字3つとボタンまで最初の画面に入れるため、さらに一段小さくした。
-	 * 幅の狭いスマホ（約360px 未満）では、2行目（13字）が1行に収まるよう、帯の幅に合わせて少し小さくする（帯の中の幅 ÷ 13.6）。
-	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「毎回テーマを／1つ決めて、」「基礎練習から／対戦形式まで、」）で折り返す
+	 * 幅の狭いスマホ（約350px 未満）では、1行目（「だから」を足して15字）が1行に収まるよう、帯の幅に合わせて少し小さくする（帯の中の幅 ÷ 15.6）。
+	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「だから毎回テーマを／1つ決めて、」「基礎練習から／対戦形式まで、」）で折り返す
 	 */
 	.headline {
-		font-size: clamp(1.05rem, 100cqi / 13.6, 1.25rem);
+		font-size: clamp(1.05rem, 100cqi / 15.6, 1.25rem);
 		font-weight: 800;
 		line-height: 1.45;
 		word-break: keep-all;
@@ -117,11 +119,12 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		display: block;
 		animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 	}
-	.headline .line:nth-child(2) {
-		animation-delay: 0.12s;
-	}
-	.headline .line:nth-child(3) {
-		animation-delay: 0.24s;
+	/* 見出しの上の小さな1行。見出しより小さく・少し薄くし、見出しとは1つのまとまりとして近くに置く（src/config/nerima-pickle.ts の NP_LEAD） */
+	.headline .lead {
+		font-size: 0.75em;
+		font-weight: 700;
+		opacity: 0.8;
+		margin-bottom: var(--np-space-1);
 	}
 	/* em は set:html で入れるので、スコープの印が付かない（:global で当てる）。今の見出しではライムにする言葉を置いていない（NP_HEADLINE_EM） */
 	.headline :global(em) {

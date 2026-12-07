@@ -51,7 +51,7 @@ import Stages from '../components/nerima-pickle/Stages.astro';
 import Library from '../components/nerima-pickle/Library.astro';
 import Join from '../components/nerima-pickle/Join.astro';
 import { circle } from '../config/circle';
-import { NP_HEADLINE } from '../config/nerima-pickle';
+import { NP_DESCRIPTION } from '../config/nerima-pickle';
 import { nerimaStages } from './fragments/nerima-pickle/_stages';
 import '../styles/court.css';
 
@@ -70,7 +70,7 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	: [];
 ---
 
-<StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: NP_HEADLINE, head: ogHead }}>
+<StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: NP_DESCRIPTION, head: ogHead }}>
 	<div class="np not-content">
 		<Hero />
 		<Who />

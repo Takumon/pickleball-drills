@@ -8,9 +8,9 @@
  *
  * 量の多さは言葉で言わない（「こんなにたくさん」などと書かない）。数と、スワイプしても続く見本の図で、読んだ人が自分でそう思うようにする。
  *   見本の列の最後に「ほかにN本」の札も置かない（書き手と決めた 2026-12-08）。
- * ドリルの本数は、最初の帯の数字のバッジ（Hero.astro）に出す。この節では数を書かない（同じことを二度言わない。書き手の指示 2026-12-08: 帯の数字に「93本のドリル」を足す）。カテゴリの数も書かない（カテゴリの幅は、カテゴリごとに1本並べた見本の図で伝わる）。
+ * ドリルの本数は、最初の帯の数字のバッジ（Hero.astro）に出す。この節では数を書かない（同じことを二度言わない。書き手の指示 2026-12-08: 帯の数字に「93本のドリル」を足す）。カテゴリの数も書かない（カテゴリの幅は、見本の図で伝わる）。
  * 練習の記録の回数は書かない（書き手の指摘 2026-12-08: 直近の1〜2か月で大きく変わる数なので載せたくない）。練習の記録へのリンクだけ置く。
- * 見本の図は、カテゴリごとに1本（各カテゴリの並びの先頭）を、横にスワイプできる列で並べる。カテゴリの数だけ並ぶので、練習の幅も伝わる。
+ * 見本の図は、書き手が選んだドリル（SAMPLE_IDS。ほぼカテゴリごとに1本）を、横にスワイプできる列で並べる。カテゴリの名前も出るので、練習の幅も伝わる。
  *   図は共有の画像（public/og/<id>.png）の右のコートのタイル（1200×630 のうち x 736〜1136・y 36〜594。DrillRow.astro と同じ）だけを切り出して見せる。
  *   画像の左（題名）まで見せると、小さくて読めない字が下の題名と重なった（2026-12-08）。
  * 節の見た目（カード・見出しの印）は Who.astro・Join.astro と同じ。直すときはそろえる。
@@ -25,15 +25,18 @@ const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs
 	.map((e) => ({ d: e.data.drill!, title: e.data.title, order: e.data.sidebar?.order ?? 999, url: `${base}/${e.id}/` }))
 	.sort((a, b) => a.order - b.order || a.d.id.localeCompare(b.d.id));
-const usedCategories = categories.filter((c) => drills.some((x) => x.d.category === c.code));
-
-/** 見本: カテゴリごとに1本（並びの先頭） */
-const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.code))
-	.filter((x): x is (typeof drills)[number] => !!x && existsSync(`public/og/${x.d.id}.png`))
-	.map((x) => {
-		const hash = manifest[x.d.id];
-		return { ...x, thumb: `${base}/og/${x.d.id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}`, label: categories.find((c) => c.code === x.d.category)!.label };
-	});
+/**
+ * 見本に出すドリル（書き手が選んだ 2026-12-08）。カテゴリの並びの先頭は初歩的なものが多く、見応えがなかったので、
+ * 練習会でしっかり動く・見て面白いものを選ぶ。カテゴリの順に並べる。フットワークは今1本（サイドステップ）しかなく、
+ * 見応えのあるものがないので出さない。ゲーム形式は2本。ID が見つからないとビルドで止める（名前を変えたときに気づくため）
+ */
+const SAMPLE_IDS = ['dnk017', 'drp003', 'rst010', 'spd001', 'vly004', '4th011', 'lob004', 'drv004', 'rtn002', 'gam006', 'gam004'];
+const samples = SAMPLE_IDS.map((id) => {
+	const x = drills.find((y) => y.d.id === id);
+	if (!x) throw new Error(`[練馬ピックルの紹介ページ] 見本のドリル ${id} が見つからない（Library.astro の SAMPLE_IDS）`);
+	const hash = manifest[id];
+	return { ...x, thumb: `${base}/og/${id}.png${hash ? `?v=${hash.slice(0, 8)}` : ''}`, label: categories.find((c) => c.code === x.d.category)!.label };
+});
 ---
 
 <section class="library">

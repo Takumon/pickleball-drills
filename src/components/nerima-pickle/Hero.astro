@@ -34,7 +34,7 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 		<div class="brand">
 			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 44rem, 100vw" quality={96} class="banner" loading="eager" fetchpriority="high" />
 		</div>
-		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字の大きさは帯の幅に合わせ、ふつうは2行目も1行に収める */}
+		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字は画像より控えめな大きさにする（CSS の .headline の説明） */}
 		<p class="headline">
 			{NP_HEADLINE_LINES.map((line) => <span class="line" set:html={npHeadlineLineHtml(line)} />)}
 		</p>
@@ -83,10 +83,13 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 		color: var(--brand-paper);
 		box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.5);
 	}
-	/* 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする */
+	/*
+	 * 文字の大きさを帯の幅（cqi）に合わせるため、入れ物の幅を測れるようにする。
+	 * 余白: 見出しと数字は1つのまとまりなので間を狭く（12px）、画像との間はそれより広く（16px）する
+	 */
 	.intro {
 		display: grid;
-		gap: var(--np-space-4);
+		gap: var(--np-space-3);
 		align-content: start;
 		min-width: 0;
 		container-type: inline-size;
@@ -97,6 +100,7 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	 */
 	.brand {
 		overflow: hidden;
+		margin-bottom: var(--np-space-1);
 	}
 	.banner {
 		display: block;
@@ -106,14 +110,18 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	/* 画像の下は、グラデーションを敷かず、帯の緑とくっきり区切る（書き手の指摘 2026-12-08: グラデーションは汚く見える） */
 	/*
 	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、太さを一段落とす。
-	 * 文字の大きさは、いちばん長い2行目（13字）が1行に収まるよう帯の幅に合わせる（帯の中の幅 ÷ 13.6。400px で約27px、320px で約21px）。
+	 * 見出しは画面を埋める大きさにしない（書き手の指摘 2026-12-08: 文字が大きすぎて、最初の画面に入る情報が少ない。大きさにメリハリをつける）。
+	 * いちばん大きく見せるのは帯の画像。見出しは本文よりはっきり大きい太字にとどめ、最初の画面に次の節の見出しまで入るようにする。
+	 * 大きさ: スマホ 1.5rem（24px）、タブレットの縦 1.75rem、パソコン 2rem。下の節の見出し（h2。1.5rem）より小さくしない（小さいと、ページの見出しより節の見出しが目立って順が逆になる）。
+	 * 前は帯の幅に合わせて 3.25rem まで大きくしていたが、見出しが画面の大半を占めたのでやめた。
+	 * 幅の狭いスマホ（約360px 未満）では、2行目（13字）が1行に収まるよう、帯の幅に合わせて少し小さくする（帯の中の幅 ÷ 13.6）。
 	 * それでも収まらないときだけ、行の中の切れ目（<wbr>。「毎回テーマを／1つ決めて、」「基礎練習から／対戦形式まで、」）で折り返す
 	 */
 	.headline {
 		font-size: 1.3rem;
-		font-size: clamp(1.1rem, 100cqi / 13.6, 2rem);
+		font-size: clamp(1.1rem, 100cqi / 13.6, 1.5rem);
 		font-weight: 800;
-		line-height: 1.35;
+		line-height: 1.4;
 		letter-spacing: 0;
 		word-break: keep-all;
 		overflow-wrap: anywhere;
@@ -222,12 +230,12 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 		}
 	}
 	/*
-	 * タブレットの縦（スマホと同じ1列）: 見出しが 2rem で止まり、広い帯の中で小さく見えた（書き手の指摘 2026-12-08: 幅の広い画面で一番上のインパクトが弱い）。
-	 * 帯の幅に合わせて 3rem まで大きくする
+	 * タブレットの縦（スマホと同じ1列）: 見出しは 1.5rem。一番上のインパクトは文字ではなく画面の幅いっぱいの画像で出す
+	 * （前は 3rem まで大きくしていた。書き手の指摘 2026-12-08 で小さくした。上の .headline の説明）
 	 */
 	@media (min-width: 36rem) and (max-width: 49.99rem) {
 		.headline {
-			font-size: clamp(1.1rem, 100cqi / 13.6, 3rem);
+			font-size: 1.75rem;
 		}
 		.facts li {
 			font-size: var(--sl-text-base);
@@ -238,11 +246,12 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 	 * 前は左に画像のカード、右に見出しの2列にしていたが、見出しが列の幅で小さく止まり、インパクトが弱かった（書き手の指摘 2026-12-08）。
 	 * 帯はカードにせず、スマホと同じく画面の左右いっぱいに広げる。左右いっぱいの地は border-image の外側への広がり（outset）で描く
 	 * （100vw の幅にすると、スクロールバーの分だけ横にはみ出すため）。
-	 * 画像は角丸のカードにし、最初の画面に見出しまで入るよう、高さを画面の高さの半分ほどに抑える。見出しは 3.25rem まで大きくする
+	 * 画像は角丸のカードにし、最初の画面に見出しまで入るよう、高さを画面の高さの半分ほどに抑える。見出しは 2rem にする（前は 3.25rem。上の .headline の説明）。
+	 * 帯の下の余白は上と同じ 48px にして、1280×800 でも最初の画面に次の節の見出しが入るようにする
 	 */
 	@media (min-width: 50rem) {
 		.band {
-			padding: var(--np-space-7) 0 var(--np-space-8);
+			padding: var(--np-space-7) 0;
 			border-radius: 0;
 			box-shadow: none;
 			background: radial-gradient(60% 80% at 100% 0%, rgba(198, 223, 74, 0.16), transparent 60%);
@@ -251,7 +260,7 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 		.intro {
 			justify-items: center;
 			text-align: center;
-			gap: var(--np-space-5);
+			gap: var(--np-space-4);
 		}
 		.brand {
 			/* 画像は 1600px の幅で作り直した（書き手の指摘 2026-12-08: 1200px くらいの幅で粗い。線のがたつきもなめらかにした）。画素の細かい画面でもくっきり見える 44rem で止める */
@@ -259,8 +268,11 @@ const drillCount = (await getCollection('docs', (e) => !!e.data.drill)).length;
 			border-radius: 1rem;
 			box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
 		}
+		.brand {
+			margin-bottom: var(--np-space-2);
+		}
 		.headline {
-			font-size: clamp(1.1rem, 100cqi / 13.6, 3.25rem);
+			font-size: 2rem;
 		}
 		.facts {
 			justify-content: center;

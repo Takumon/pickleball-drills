@@ -1,5 +1,23 @@
 ---
 /**
+ * 帯の紋章の画像は、開いたときに1回だけ動かす。別の URL（/nerima-pickle-anim/）で試作を作り、UI のレビューを受けて直してから、書き手が採った（2026-12-07）。
+ *
+ * 画像の動き（書き手の指示 2026-12-07: 作り直した帯の画像に、開いたときのかっこいいアニメーションを入れる。案のおすすめで作る）:
+ * - ページを開いたときに1回だけ動く（繰り返さない）。約1秒で終わる（今は約 0.85 秒。書き手の指摘 2026-12-07: もう少し早く → 前の 2.0 秒の 0.65 倍にし、UI のレビューで名前の動きを外した）。
+ * - 順に、(1) 月桂樹の枝が根元から伸び、葉・つぼみ・大根・桜が下から順に広がる（0〜0.85秒）
+ *   (2) パドルが、握り（手で持つ所）を中心に振られて入ってくる（0.3〜0.7秒）
+ *   (3) ボールは動かさず、最初から出しておく（書き手の指摘 2026-12-07）
+ *   (4) 名前「練馬ピックル」は動かさず、最初から出しておく（UI のレビューの指摘 2026-12-07）
+ * - 「視差効果を減らす」設定（prefers-reduced-motion: reduce）では動かさず、最初から終わった絵を出す。
+ * - 終わった絵は、今の画像（src/assets/circle-banner.jpg、1600×878）と見た目が同じ。どの動きも「始まりの形 → 何もしない形」へ戻るだけにし、終わった後に形を変えない。
+ * - 落ち着いた見た目（深い緑。にぎやかにしない）を保つ。行き過ぎて戻る動きや光り物は付けない。動きは CSS のアニメーション（transform・opacity・stroke-dashoffset）だけ。
+ * 作り方: 地（青海波だけ）を画像にし（src/assets/nerima-pickle/banner-bg.jpg。今の画像と同じ作り方で、紋章と名前を描かない）、
+ * その上に紋章と名前をインラインの SVG（src/assets/nerima-pickle/crest.svg。座標は画像と同じ 1600×878）で重ねる。部品ごとに g に分けてある。
+ * 名前は書体ファイルを読まず、Noto Sans JP Bold の字形をパスにして埋めてある（白い塗りに深い緑の縁）。
+ * 地の画像と SVG は、書き手の手元の紋章の作り方（menus-raw/emblem/ の emblem.mjs と build.mjs。git に入れない）を写して、部品ごとに分けて書き出すように直したスクリプトで作った。
+ * 紋章や文字を直すときは、そちらを直してから両方を書き出し直す。名前の縁の太さ（14）は、今の画像と重ねて差がいちばん小さくなる値にした。
+ * 地の画像が届く前に動きが終わらないよう、画像がまだ読み込まれていないときだけ、届くまで動きを止めておく（下の小さなスクリプト。0.5秒で待つのをやめる）。
+ *
  * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。上から、サークルの横長の画像（名前入り。主役）→ 見出し → 1回の練習会の数字3つ → 参加のしかたの節へ移るボタン。
  * 帯はボタンで終える。4つの段の階段と図は、帯の外の節（Stages.astro）にした（書き手の指摘 2026-12-07: 画像から図までが1つの帯だと長くてだれる）。
  * 最初の画面（スクロールする前）で、上から「どんなサークルか（画像の名前）→ どんな練習か（見出し）→ 裏付け（数字）→ どうすれば参加できるか（ボタン）」と
@@ -21,6 +39,7 @@
  * 崩れていた地の青海波を描き直し、深い緑の枠と外の白い所も同じ青海波で埋めて枠をなくし（端まで出すと額縁に見えるため）、
  * 英字の名前を「練馬ピックル」（白い文字に深い緑の縁取り 3.5px）に描き替え、文字の上と月桂樹の下の余白がそろう範囲（800×439）に切った。
  * 絵（パドル・ボール・月桂樹・桜・大根）と色は元のまま。
+ * 名前の文字は、白い塗りに深い緑の縁のままにする。濃い緑の塗りに白の太い縁（袋文字）も作って見比べ、一度入れたが、書き手が元に戻した（2026-12-07）。
  * 画像の文字は Noto Sans JP Bold（SIL OFL 1.1）で描いた（書き手が見本から選んだ 2026-12-07。前のヒラギノ角ゴ Heavy は太くて読みにくかった）。書体ファイルはリポジトリに入れない。
  * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-07）。
  * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る（書き手の指摘 2026-12-07: グラデーションは汚く見える）。パソコンの幅では、角丸のカードにして真ん中に置く。
@@ -28,7 +47,11 @@
  */
 import { Image } from 'astro:assets';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, NP_LEAD, npHeadlineLineHtml } from '../../config/nerima-pickle';
-import circleBanner from '../../assets/circle-banner.jpg';
+import bannerBg from '../../assets/nerima-pickle/banner-bg.jpg';
+import crestSvg from '../../assets/nerima-pickle/crest.svg?raw';
+
+// 紋章と名前の SVG。飾りなので読み上げない。中の部品の class（np-stem など）は下の CSS で動かす
+const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" focusable="false" ');
 ---
 
 <section class="band">
@@ -37,8 +60,40 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		   画質は 88（最初に出る主役の画像なので、重くしすぎない）。開発サーバーは画像を替えても同じ URL で古い画像を返すので、
 		   画像を替えたときは、前に使っていない値に変えて読み込み直させる（使った値: 90〜96。2026-12-07） */}
 		<div class="brand">
-			<Image src={circleBanner} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={88} class="banner" loading="eager" fetchpriority="high" />
+			<Image src={bannerBg} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={88} class="banner" loading="eager" fetchpriority="high" />
+			<Fragment set:html={crest} />
 		</div>
+		{/*
+		  紋章を動かすかを、描く前に決める（コードのレビューの UI の指摘 2026-12-07。書き手がそのとおりにすると決めた）:
+		  - 同じ訪問（タブ）の中で2回目に開いたとき（sessionStorage）と、戻るボタン・進むボタンで来たときは動かさない（印 still）。何度も見る人を待たせない。
+		  - 地の画像がまだ届いていないときだけ、届くまで（長くても 0.5秒）紋章の動きを止めておく（印 wait）。前は 3秒まで待っていて、遅い回線で名前が出なかった。
+		  スクリプトが動かない環境では、待たずに動く。
+		*/}
+		<script is:inline>
+			(() => {
+				const brand = document.currentScript.previousElementSibling;
+				const KEY = 'np-crest-played';
+				let seen = false;
+				try {
+					seen = sessionStorage.getItem(KEY) === '1';
+					sessionStorage.setItem(KEY, '1');
+				} catch {}
+				const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+				if (seen || (nav && nav.type === 'back_forward')) {
+					brand.classList.add('still');
+					return;
+				}
+				// ページを丸ごと保存して戻す仕組み（bfcache）で戻ったときも、動き終わった絵のままにする
+				addEventListener('pageshow', (e) => e.persisted && brand.classList.add('still'));
+				const img = brand.querySelector('img');
+				if (!img || img.complete) return;
+				brand.classList.add('wait');
+				const go = () => brand.classList.remove('wait');
+				img.addEventListener('load', go, { once: true });
+				img.addEventListener('error', go, { once: true });
+				setTimeout(go, 500);
+			})();
+		</script>
 		{/* 行ごとに分け、行の中は切れ目（<wbr>）でだけ折り返す。文字は画像より控えめな大きさにする（CSS の .headline の説明） */}
 		{/* 上の吹き出し（読み手の声）→ 見出し（練馬ピックルの答え）。読み上げでも続けて読む */}
 		<p class="headline">
@@ -76,6 +131,12 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		margin: 0;
 	}
 	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション */
+	/*
+	 * 吹き出し・見出し・時間の帯は、開いた直後から動かす。紋章の動きを待たない。
+	 * 試作では紋章の名前が出てから動かしていた（書き手の指摘 2026-12-07）が、UI のレビューで、見出しの所が約2秒空いて数字だけが先に読まれ、
+	 * 中身が読めるまで約1.5秒延びると分かったのでやめた（書き手がレビューのとおりにすると決めた 2026-12-07）。名前は最初から出ているので、重なっても名前を読む邪魔はしない。
+	 * 帯より下の節を、スクロールして画面に入ったときにふわっと出す案も、同じレビューでやめた（主な中身を隠し、ページ内リンクや戻るボタンで真っ黒な画面になるため）
+	 */
 	.band {
 		display: grid;
 		padding: var(--np-space-4) var(--np-space-4) var(--np-space-6);
@@ -96,6 +157,7 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		container-type: inline-size;
 	}
 	.brand {
+		position: relative;
 		overflow: hidden;
 		margin-bottom: var(--np-space-2);
 	}
@@ -103,6 +165,89 @@ import circleBanner from '../../assets/circle-banner.jpg';
 		display: block;
 		width: 100%;
 		height: auto;
+	}
+	/*
+	 * 紋章と名前の SVG は、地の画像とぴったり同じ範囲に重ねる（縦横の比は同じ 1600×878 なので、画像の場所の大きさは今と変わらない）。
+	 * 中の部品は set:html で入れるので、スコープの印が付かない（:global で当てる）。動きの中心（transform-origin）は SVG の中に、画像の座標で書いてある。
+	 * どの動きも、終わりの形は何もしない形（今の画像と同じ）にし、fill-mode は backwards にする。終わった後は動きを当てない状態に戻るので、
+	 * 終わった絵は「視差効果を減らす」設定の絵と、線の縁のにじみまで同じになる（both にすると、終わった後も動きの層で描かれ、縁がわずかに違った）。
+	 * 時刻の目安（ページを開いてから）: 枝 0〜0.46秒、葉など 0.05〜0.8秒、パドル 0.29〜0.68秒
+	 */
+	.brand :global(.crest) {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+	.brand :global(.crest *) {
+		transform-box: view-box;
+	}
+	/* (1) 枝: 根元（下）から先（上）へ描く。pathLength="1" なので、線の長さを 1 として数える */
+	.brand :global(.np-stem) {
+		animation: np-stem 0.45s linear backwards;
+	}
+	/* 葉・つぼみ・大根は、枝の付け根を中心に小さな所から広がる。枝の伸びに合わせ、根元の近く（--f が 0）から順に出す */
+	.brand :global(.np-leaf) {
+		animation: np-leaf 0.29s cubic-bezier(0.2, 0.8, 0.3, 1) calc(0.05s + var(--f) * 0.42s) backwards;
+	}
+	/* 桜は、花の真ん中を中心に少し回りながら開く */
+	.brand :global(.np-bloom) {
+		animation: np-bloom 0.36s cubic-bezier(0.2, 0.8, 0.3, 1) calc(0.05s + var(--f) * 0.42s) backwards;
+	}
+	/* (2) パドル: 握りの真ん中（手で持つ所）を中心に、上（反時計回りに 24°）から振り下ろし、構えの位置で止まる。止まる手前で緩め、行き過ぎない */
+	.brand :global(.np-paddle) {
+		animation: np-paddle 0.39s cubic-bezier(0.25, 0.7, 0.3, 1) 0.29s backwards;
+	}
+	/* (3) ボール: 動かさず、最初から今の位置に出しておく（書き手の指摘 2026-12-07: ボールは落ちなくてよい。前は上から落ちて1回弾ませていた） */
+	/*
+	 * (4) 名前: 動かさず、最初から出しておく（UI のレビューの指摘 2026-12-07: 「どんなサークルか」に答える名前が最後に出ていた。書き手がそのとおりにすると決めた）。
+	 * 前は最後に一度に浮かび上がらせていた（その前は1字ずつ出していたが、書き手の指摘: 1字ずつささっと出るのはダサい）
+	 */
+	/* 地の画像が届くまで待つあいだ（上のスクリプト）は、どの動きも始まりの形で止めておく */
+	.brand:global(.wait) :global(.crest *) {
+		animation-play-state: paused;
+	}
+	/* 2回目に開いたとき・戻ってきたときは動かさない（上のスクリプト） */
+	.brand:global(.still) :global(.crest *) {
+		animation: none;
+	}
+	@keyframes np-stem {
+		from {
+			stroke-dasharray: 1 1;
+			stroke-dashoffset: 1;
+		}
+		to {
+			stroke-dasharray: 1 1;
+			stroke-dashoffset: 0;
+		}
+	}
+	@keyframes np-leaf {
+		from {
+			opacity: 0;
+			transform: scale(0);
+		}
+		30% {
+			opacity: 1;
+		}
+	}
+	@keyframes np-bloom {
+		from {
+			opacity: 0;
+			transform: scale(0) rotate(-60deg);
+		}
+		30% {
+			opacity: 1;
+		}
+	}
+	@keyframes np-paddle {
+		from {
+			opacity: 0;
+			transform: rotate(-24deg);
+		}
+		35% {
+			opacity: 1;
+		}
 	}
 	/*
 	 * 見出しは3行に分ける（読点の後ろ）。
@@ -356,9 +501,11 @@ import circleBanner from '../../assets/circle-banner.jpg';
 			justify-self: center;
 		}
 	}
+	/* 「視差効果を減らす」設定では、紋章も動かさず、最初から終わった絵を出す（書き手の指示 2026-12-07） */
 	@media (prefers-reduced-motion: reduce) {
 		.headline .line,
-		.meter-fill {
+		.meter-fill,
+		.brand :global(.crest *) {
 			animation: none;
 		}
 	}

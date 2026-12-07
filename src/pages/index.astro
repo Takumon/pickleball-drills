@@ -28,6 +28,17 @@ const MENU_MODE_SCRIPT = `if ([...new URLSearchParams(location.search).keys()].s
 
 // トップページは、サークルのメンバー（B）とサークルの外の人（C）のためのページ（docs/principles.md の「読者」）。
 // 最初に「練習がたくさんあって、図が動くから分かりやすそう」と感じてもらう（書き手と決めた並び: 案A）
+/*
+ * 見た目の決まり（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた。練馬ピックルの紹介ページ src/pages/nerima-pickle.astro と同じ決まり）:
+ * - 余白は、サイト全体の余白の段階（src/styles/custom.css の --space-1..8）だけで書く。区画の間は 7（48px）、帯のカードの中は 3（12px）にする。
+ *   前は区画の間が 40px で、帯のカードの中の空き（題名の下から図まで約50px）のほうが広く、まとまりが読み取りにくかった。
+ * - ライムの決まり: ライムで塗った面は、押せるものだけにする。細い線の飾り（チェックの印・見出しの縦の線・進み具合の線）はよい。
+ *   帯やカードの地に敷く薄いライムの光（グラデーション）は、塗った面に数えない。
+ *   ライムで塗るボタンは1画面に1つ（このページでは「練習メニューを作る」の帯の主ボタン。幅で入れ替わる。MenuShowcase.astro）。
+ *   2番目の行動は、縁だけの丸いボタン（高さ 44px）にそろえる（すべてのドリルを見る・サークルの紹介ページを見る・これまでの練習会のメニュー。下の .sub-btn）。
+ *   カテゴリのタイルはそのまま。前は、ほかのページへ行くリンクの見た目が6種類以上あり、ライムで塗ったボタンが2つ（練習メニューを作る・サークルの紹介ページを見る）で主ボタンを争っていた。
+ * - 押せる所は高さ 44px 以上にする（一番下の図の見方・大原則・用語集は、文字の大きさはそのまま、押せる高さだけを 44px にする）。
+ */
 
 const docs = await getCollection('docs', (e) => !!e.data.drill);
 const drills = docs.map((e) => e.data.drill!);
@@ -85,7 +96,7 @@ const tiles = categories
 				}
 			</ul>
 			{/* カテゴリを決めずに全体を見たい人のための入口（書き手の指摘 2026-12-01: トップからドリル一覧へ行けなかった。案A） */}
-			<a class="all-drills" href={`${base}/drills/`}>すべてのドリルを見る（全{docs.length}本）<span aria-hidden="true">→</span></a>
+			<a class="sub-btn all-drills" href={`${base}/drills/`}>すべてのドリルを見る（全{docs.length}本）<span aria-hidden="true">→</span></a>
 		</section>
 
 		{/*
@@ -105,6 +116,14 @@ const tiles = categories
 
 	<div id="menu-view" hidden data-base={base}>
 		<p class="menu-summary"><span class="menu-theme"></span><span class="menu-total"></span></p>
+		{/*
+		  メニューを描き終えるまでの仮の表示（「読み込み中…」と行の形）。描き終えたら、スクリプトの render が中身と差し替える。
+		  なぜ（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）: 遅い回線では、メニューを描き終えるまで本文の欄が空で、待つ間の表示がなく、
+		  ページの一番下の行（ライセンスと練馬ピックルの名前。Footer.astro の .site-footer）が上に出てから押し下げられていた（CLS 0.113）。
+		  仮の表示は、メニューの行の入れ物（.menu-list）の外に置く。中に置くと、テーマと合計の行（.menu-summary）が空から2行に増えたときに、
+		  仮の表示の入った入れ物ごと押し下げられ、それもずれに数えられた（CLS 0.048）
+		*/}
+		<div class="menu-loading" role="status"><p>読み込み中…</p><div class="menu-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
 		<div class="menu-list"></div>
 		{/* 「このメニューを編集」は出さない。練習を受ける人には意味が分からないノイズになるため（書き手の指摘）。
 		    書き手は、ビルダー（/builder/）が前に作ったメニューを覚えているので、そこから直す。URL を /builder/?… にしても開ける */}
@@ -128,12 +147,14 @@ const tiles = categories
 					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={64} height={64} densities={[1, 2, 3]} quality={90} class="avatar" />
 					<p class="circle-name">{circle.name}</p>
 				</div>
-				{/* 練習会のメニュー（/history/）へは、紹介文の後ろの文字のリンクで行けるようにし、ボタンは1つだけにする。
-				    同じ形のボタンが2つ並ぶと、どちらを押せばよいかがぼんやりするため。ボタンの行き先は練馬ピックルの紹介ページ（/nerima-pickle/）。テニスベアへは紹介ページの参加の節から行く（書き手の指示 2026-12-07。前はテニスベアのサークルのページへ直接つないでいた） */}
+				{/* 紹介ページ（/nerima-pickle/）と練習会のメニュー（/history/）へは、どちらも縁だけの丸いボタンにする（2番目の行動。上の「見た目の決まり」）。
+				    紹介ページを先に置く（サークルを知ってもらうのが、このカードの役目のため）。テニスベアへは紹介ページの参加の節から行く（書き手の指示 2026-12-07。前はテニスベアのサークルのページへ直接つないでいた）。
+				    前は、同じ形のボタンが2つ並ぶとどちらを押せばよいかがぼんやりするとして、練習会のメニューを紹介文の後ろの文字のリンク（高さ18px）にしていたが、
+				    押せる所が小さく、リンクの見た目も増えるので、ボタンにそろえた（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた） */}
 				<p>{circle.intro}</p>
-				<p class="circle-more"><a href={`${base}/history/`}>これまでの練習会のメニュー<span aria-hidden="true"> →</span></a></p>
 				<div class="circle-links">
-					<a class="circle-link" href={`${base}/nerima-pickle/`}>{circle.name}の紹介ページを見る<span aria-hidden="true"> →</span></a>
+					<a class="sub-btn" href={`${base}/nerima-pickle/`}>{circle.name}の紹介ページを見る<span aria-hidden="true">→</span></a>
+					<a class="sub-btn" href={`${base}/history/`}>これまでの練習会のメニュー<span aria-hidden="true">→</span></a>
 				</div>
 			</div>
 		</section>
@@ -201,6 +222,8 @@ const tiles = categories
 		view.querySelector('.menu-theme')!.textContent = m.theme ? `テーマ：${m.theme}` : '';
 		view.querySelector('.menu-total')!.textContent = `合計 ${fmtMin(totalMinutes(m))}`;
 		const list = view.querySelector('.menu-list')!;
+		// 仮の表示（読み込み中…）を消して、中身を入れる（どちらも描く前に済むので、画面では一度に入れ替わる）
+		view.querySelector('.menu-loading')?.remove();
 		for (const b of blocks(m)) {
 			const sec = document.createElement('section');
 			sec.className = 'menu-block';
@@ -916,6 +939,10 @@ const tiles = categories
 		font-size: var(--sl-text-base);
 		color: var(--sl-color-gray-2);
 	}
+	/* トップページでは、シェア（ShareButtons.astro。ほかのページと同じ部品）も1つの区画として、区画の間（48px）を空ける。部品の既定は 32px */
+	:global(html:not(.menu-mode)) .site-foot > :global(.share) {
+		margin-top: var(--space-7);
+	}
 	/* 練習メニューではサークルの紹介を出さない（一番下の紋章と名前で足りる。書き手と決めた 2026-12-02） */
 	:global(html.menu-mode main) .site-foot .circle {
 		display: none;
@@ -929,8 +956,8 @@ const tiles = categories
 	 * 前は図を3枚並べるために帯だけを 90rem まで広げていて、ほかの区画と幅がそろわず、統一感がなかった（書き手の指摘 2026-12-03）
 	 */
 	.hero {
-		margin: 0.5rem 0 0;
-		padding: 1.75rem 1rem 2rem;
+		margin: var(--space-2) 0 0;
+		padding: var(--space-6) var(--space-4);
 		border-radius: 1.25rem;
 		background:
 			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
@@ -953,30 +980,30 @@ const tiles = categories
 	@media (max-width: 49.99rem) {
 		.hero {
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
-			padding: 1.75rem 1rem 2.25rem;
 			border-radius: 0;
 			box-shadow: none;
 		}
 		.hero .tagline {
-			padding-inline: 0.25rem;
+			padding-inline: var(--space-1);
 		}
 	}
 	/* パソコンの幅では、左に見出しと今の図の題名、右に図（HeroCarousel.astro。MenuShowcase の帯と同じ組み方と余白） */
 	@media (min-width: 50rem) {
 		.hero {
-			padding: 2.5rem 2.5rem 2.5rem 3rem;
+			padding: var(--space-6) var(--space-7);
 		}
 		.hero .tagline {
 			font-size: clamp(2.4rem, 4.2vw, 3.4rem);
 		}
 	}
+	/* 区画の間は 48px（余白の段階の 7。上の「見た目の決まり」。前は 40px） */
 	.block {
-		margin-top: 2.5rem;
+		margin-top: var(--space-7);
 	}
 	.block h2 {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-2);
 		font-size: var(--sl-text-xl);
 	}
 	.block h2::before {
@@ -989,10 +1016,10 @@ const tiles = categories
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 0.6rem;
+		gap: var(--space-2);
 		list-style: none;
 		padding: 0;
-		margin-top: 1rem;
+		margin-top: var(--space-4);
 	}
 	.tiles li {
 		margin: 0;
@@ -1001,10 +1028,10 @@ const tiles = categories
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
-		gap: 0.5rem;
+		gap: var(--space-2);
 		height: 100%;
 		min-height: 5rem;
-		padding: 0.75rem 0.85rem;
+		padding: var(--space-3);
 		border: 1px solid var(--sl-color-gray-5);
 		border-radius: 0.9rem;
 		background: var(--sl-color-gray-7, var(--sl-color-black));
@@ -1018,9 +1045,13 @@ const tiles = categories
 		border-color: var(--sl-color-accent);
 		box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.45);
 	}
+	/* カテゴリの名前は文節の切れ目で折り返し、行の長さをそろえる（「スピードアップ・ファイヤーファイ／ト」のように1字だけ次の行に落ちないように。
+	   UI レビューの指摘 2026-12-07）。効かないブラウザでは、ふつうの折り返しになるだけで崩れない */
 	.tiles .name {
 		font-weight: 700;
 		font-size: var(--sl-text-sm);
+		word-break: auto-phrase;
+		text-wrap: balance;
 	}
 	.tiles .foot {
 		display: flex;
@@ -1028,7 +1059,7 @@ const tiles = categories
 		justify-content: space-between;
 	}
 	.tiles .count {
-		padding: 0.05rem 0.5rem;
+		padding: 0 var(--space-2);
 		border-radius: 999px;
 		font-size: var(--sl-text-xs);
 		font-weight: 600;
@@ -1043,27 +1074,45 @@ const tiles = categories
 		transform: translateX(3px);
 		color: var(--sl-color-accent-high);
 	}
-	.all-drills {
-		display: flex;
+	/*
+	 * 2番目の行動のボタン（上の「見た目の決まり」）: 縁だけの丸いボタン。高さ 44px。縁と文字はアクセントの色
+	 * （ダークではライム、ライトでは深い緑。練馬ピックルの紹介ページのドリルの節のボタン〔Library.astro の .links a〕と同じ形）。
+	 * ページの地の上でも、サークルのカードの上（ライトは生成り、ダークは深い緑）でも読める
+	 */
+	.sub-btn {
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.4rem;
-		margin-top: 0.75rem;
-		padding: 0.7rem 0.85rem;
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.9rem;
-		font-weight: 700;
+		gap: var(--space-1);
+		box-sizing: border-box;
+		min-height: 2.75rem;
+		padding: var(--space-2) var(--space-5);
+		border: 1.5px solid var(--sl-color-accent);
+		border-radius: 999px;
+		color: var(--sl-color-accent);
+		font-weight: 800;
 		font-size: var(--sl-text-sm);
-		color: var(--sl-color-white);
+		line-height: 1.4;
+		text-align: center;
 		text-decoration: none;
+		transition: background-color 0.15s ease;
 	}
-	.all-drills:hover {
-		border-color: var(--sl-color-accent);
+	.sub-btn:hover {
+		background: color-mix(in srgb, var(--sl-color-accent) 12%, transparent);
+	}
+	.sub-btn:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+	.all-drills {
+		display: flex;
+		width: fit-content;
+		margin: var(--space-4) auto 0;
 	}
 	/* カードの幅は、トップの中身の幅（カテゴリのタイルなど）とそろえる。別の最大幅を付けない（書き手の指摘） */
 	.circle-card {
-		margin-top: 1rem;
-		padding: 1.25rem;
+		margin-top: var(--space-4);
+		padding: var(--space-5);
 		border-radius: 1.1rem;
 		background: var(--brand-paper);
 		color: var(--brand-ink);
@@ -1080,8 +1129,8 @@ const tiles = categories
 	.circle-head {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		margin-bottom: 0.75rem;
+		gap: var(--space-3);
+		margin-bottom: var(--space-3);
 	}
 	.avatar {
 		width: 4rem;
@@ -1097,48 +1146,30 @@ const tiles = categories
 	.circle-links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-top: 1rem;
+		gap: var(--space-2);
+		margin-top: var(--space-4);
 	}
-	.circle-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.6rem 1.1rem;
-		border-radius: 999px;
-		background: var(--brand-bg);
-		color: var(--brand-paper);
-		font-weight: 700;
-		font-size: var(--sl-text-sm);
-		text-decoration: none;
-	}
-	:global(:root[data-theme='dark']) .circle-link {
-		background: var(--brand-lime);
-		color: var(--brand-ink);
-	}
-	.circle-card .circle-more {
-		margin-top: 0.5rem;
-		font-weight: 700;
-	}
-	.circle-more a {
-		color: inherit;
-		text-underline-offset: 0.2em;
-	}
-	.circle-link:hover {
-		filter: brightness(1.1);
-	}
-	/* 図の見方・大原則・用語集へのリンクは目立たせない */
-	.builder-link {
-		margin-top: 3rem;
-		font-size: var(--sl-text-xs);
-	}
+	/*
+	 * 図の見方・大原則・用語集へのリンクは目立たせない（文字は小さく灰色のまま）。押せる高さだけを 44px にする
+	 * （UI レビューの指摘 2026-12-07: 前は高さ 23px で押しにくかった）。押せる所どうしが重ならないよう、横の間も空ける
+	 */
 	.builder-link {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
+		gap: 0 var(--space-2);
+		margin-top: var(--space-7);
+		font-size: var(--sl-text-xs);
 	}
 	.builder-link a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		padding-inline: var(--space-2);
 		color: var(--sl-color-gray-3);
+	}
+	/* 押せる所を左右に広げた分、1つ目の文字の頭をほかの区画の左の端にそろえる */
+	.builder-link a:first-child {
+		margin-left: calc(-1 * var(--space-2));
 	}
 </style>
 
@@ -1155,8 +1186,49 @@ const tiles = categories
 	html.menu-mode #menu-view {
 		display: block;
 	}
-	html.menu-mode:not(.menu-ready) .site-foot {
+	/*
+	 * メニューを描き終える（スクリプトが html に menu-ready を付ける）までは、メニューの下の欄（.site-foot）と、ページの一番下の行
+	 * （Footer.astro の .site-footer。ライセンスと練馬ピックルの名前）を隠し、メニューの枠に最小の高さを付けておく。
+	 * 先に出すと、メニューが後から入ってきて下の欄が下へずれ落ちて見える（書き手の指摘。一番下の行は UI レビューの指摘 2026-12-07: CLS 0.113）
+	 */
+	html.menu-mode:not(.menu-ready) .site-foot,
+	html.menu-mode:not(.menu-ready) .site-footer {
 		visibility: hidden;
+	}
+	html.menu-mode:not(.menu-ready) #menu-view {
+		min-height: 100vh;
+	}
+	/* 待つ間の仮の表示（「読み込み中…」と、メニューの行の形）。行の形は、メニューの行（.menu-drill）と同じ高さと区切りの線にする。
+	   読み込めなかったとき（スクリプトの render が消さずに終わったとき）も、描き終えた印で隠す */
+	html.menu-ready #menu-view .menu-loading {
+		display: none;
+	}
+	#menu-view .menu-loading p {
+		margin: var(--space-5) 0 0;
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+	#menu-view .menu-skeleton {
+		margin-top: var(--space-2);
+	}
+	#menu-view .menu-skeleton span {
+		display: block;
+		height: 3rem;
+		margin: 0;
+		border-bottom: 1px solid var(--sl-color-gray-6);
+		background: linear-gradient(var(--sl-color-gray-6), var(--sl-color-gray-6)) var(--space-1) 50% / 55% 0.9rem no-repeat;
+		animation: menu-skeleton-pulse 1.2s ease-in-out infinite alternate;
+	}
+	#menu-view .menu-skeleton span:nth-child(3n + 2) {
+		background-size: 40% 0.9rem;
+	}
+	#menu-view .menu-skeleton span:nth-child(3n) {
+		background-size: 65% 0.9rem;
+	}
+	@keyframes menu-skeleton-pulse {
+		to {
+			opacity: 0.5;
+		}
 	}
 	/* 練習メニューも サイドバーなし（splash）で表示するので、広い画面では読みやすい幅にして真ん中に置く */
 	#menu-view {
@@ -1467,7 +1539,8 @@ const tiles = categories
 		#menu-view .menu-hint .hint-in {
 			transition: none;
 		}
-		#menu-view .menu-hint .hint-tag {
+		#menu-view .menu-hint .hint-tag,
+		#menu-view .menu-skeleton span {
 			animation: none;
 		}
 	}

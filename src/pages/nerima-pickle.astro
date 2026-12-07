@@ -97,16 +97,24 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	 *   （練習会の流れの節では、テーマと階段の間の 6 は、階段の上にボールが乗る分。図の一部として数えない）
 	 * - 節の間（.np の gap）: 7。節の内側の余白を足した中身どうしの距離が、まとまりの間より広くなる。
 	 *   ただし帯のすぐ下の節（こんなメンバーと…）との間だけは 6 にする（下の .np > section:nth-child(2)）。
+	 * この段階はサイト全体の決まりにした（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）。値は src/styles/custom.css の
+	 * --space-1..8 が1か所で持ち、--np-space-* はその別名にする（値は前と同じ。見た目は変わらない）。トップページも同じ段階を使う。
+	 *
+	 * ライムの決まり（サイト全体。トップページ src/pages/index.astro と同じ。UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）:
+	 * - ライムで塗った面は、押せるものだけにする。細い線の飾り（チェックの印・見出しの縦の線・進み具合の線）はよい。
+	 *   帯やカードの地に敷く薄いライムの光（グラデーション）は、塗った面に数えない。
+	 * - ライムで塗るボタンは1画面に1つ（このページでは、一緒に練習しませんかの節の「テニスベアのサークル紹介を見る」。Join.astro の .more）。
+	 * - 2番目の行動は、縁だけの丸いボタンにする（帯の「参加のしかたを見る ↓」・ドリルの節のリンク。Hero.astro の .jump、Library.astro の .links a）。
 	 */
 	:global(html:has(.np)) {
-		--np-space-1: 0.25rem;
-		--np-space-2: 0.5rem;
-		--np-space-3: 0.75rem;
-		--np-space-4: 1rem;
-		--np-space-5: 1.5rem;
-		--np-space-6: 2rem;
-		--np-space-7: 3rem;
-		--np-space-8: 4rem;
+		--np-space-1: var(--space-1);
+		--np-space-2: var(--space-2);
+		--np-space-3: var(--space-3);
+		--np-space-4: var(--space-4);
+		--np-space-5: var(--space-5);
+		--np-space-6: var(--space-6);
+		--np-space-7: var(--space-7);
+		--np-space-8: var(--space-8);
 	}
 	/* 配色はトップページと共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム。節の部品はこの変数を使う */
 	.np {

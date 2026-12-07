@@ -24,11 +24,11 @@ export const SESSION_KEY = '2026-12-12';
 
 /** 段の名前（書き手と決めた言葉。順もこのまま） */
 const STAGES = [
-	{ label: '基礎', heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2 },
-	{ label: '応用', heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2 },
-	{ label: '試合の一部', heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3 },
+	{ label: '基礎', heading: '3rdドロップ① 基礎', item: 'drp001', from: 1, to: 2, plays: 2 },
+	{ label: '応用', heading: '3rdドロップ② 応用', item: 'drp003', from: 1, to: 2, plays: 2 },
+	{ label: '試合の一部', heading: '3rdドロップ③ 試合の一部', item: 'drp003.serve', from: 1, to: 3, plays: 1 },
 	// 上がる途中の足元への球をリセットして、キッチンに着くまで（5手目）
-	{ label: '勝負', heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5 },
+	{ label: '勝負', heading: '3rdドロップ④ 勝負', item: 'gam013', from: 1, to: 5, plays: 1 },
 ] as const;
 
 export interface Stage {
@@ -41,6 +41,8 @@ export interface Stage {
 	diagram: Diagram;
 	from: number;
 	to: number;
+	/** 範囲を続けて何回再生してから次の段へ送るか（2手の短い図は2回。1回ではドリル名を読む間がないため） */
+	plays: number;
 }
 
 export interface StagesData {
@@ -79,7 +81,7 @@ export async function nerimaStages(): Promise<StagesData> {
 		}),
 	);
 
-	const stages = STAGES.map(({ label, heading, item, from, to }) => {
+	const stages = STAGES.map(({ label, heading, item, from, to, plays }) => {
 		const [id, variant] = item.split('.');
 		// その回の、見出しが heading で始まる段（同じ段が「勝負（1対1）」「勝負（1対2・4人）」のように分かれていてもよい）に、このドリルと派生形があるか
 		const inBlock = menuBlocks.some(
@@ -108,7 +110,7 @@ export async function nerimaStages(): Promise<StagesData> {
 		if (startsMid(to + 1)) throw new Error(`${where}: ${item} の終わりの手 ${to} は、次の手（startAt）へ球を渡す手なので、終わりにできない`);
 		if (startsMid(from)) throw new Error(`${where}: ${item} の始まりの手 ${from} は、前の手の球の途中から始まる手（startAt）なので、始まりにできない`);
 		const name = drillName({ kind: 'drill', id, variant, min: 0, sets: 0 }, byId);
-		return { label, name, url: `${base}/${e.id}/${query}`, diagram, from, to };
+		return { label, name, url: `${base}/${e.id}/${query}`, diagram, from, to, plays };
 	});
 	return { theme: menu.theme, menuUrl: `${base}/m/${SESSION_KEY}/`, stages };
 }

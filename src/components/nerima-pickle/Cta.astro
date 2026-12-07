@@ -1,0 +1,103 @@
+---
+/**
+ * 練馬ピックルの紹介ページの、画面の下にいつも見えている行動のボタン（書き手の注文 2026-12-07: 上だけ見て、
+ * 行動のボタンが見えずに離れてしまうことがないように）。最初の画面から見えるよう、画面の下に固定する。
+ *
+ * - 言葉（label）と行き先（href）は、ページ（nerima-pickle.astro の CTA）から渡す。どちらも書き手に確かめている途中の仮のもの。
+ *   押したときの動きを変えるときは、ここではなく、ページの CTA を書き換える（外のページへ行くときは external を true にする）。
+ * - 本文の最後とページの足もとを隠さないよう、ボタンの高さの分だけページの下に余白を取る（--np-cta-space。body の下の余白）。
+ * - iPhone の下の端（ホームバーの所。safe-area）に重ならないよう、その分だけ下を空ける。
+ * - 帯は半透明の暗い面にし、後ろの文字がうっすら透ける（ぼかす）。ボタンはライム（押してほしいもの。docs/principles.md の色の決まり）。
+ * - 「視差効果を減らす」設定では、下から出てくる動きを付けない。
+ */
+interface Props {
+	label: string;
+	href: string;
+	/** 外のページへ行くか（別のタブで開き、↗ を付ける） */
+	external?: boolean;
+}
+const { label, href, external = false } = Astro.props;
+---
+
+<div class="np-cta">
+	<a class="np-cta-btn" href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined}>
+		<span>{label}</span>
+		<span class="np-cta-arrow" aria-hidden="true">{external ? '↗' : '→'}</span>
+	</a>
+</div>
+
+<style>
+	/* ボタンの帯の高さ（ボタン 3rem と上下の余白）。ページの下の余白にも使う */
+	:global(html:has(.np-cta)) {
+		--np-cta-space: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+	}
+	:global(html:has(.np-cta) body) {
+		padding-bottom: var(--np-cta-space);
+	}
+	.np-cta {
+		position: fixed;
+		inset-inline: 0;
+		bottom: 0;
+		/* Starlight のヘッダー（--sl-z-index-navbar）とメニューより下、本文より上 */
+		z-index: 9;
+		display: flex;
+		justify-content: center;
+		padding: 0.6rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+		background: linear-gradient(180deg, rgba(10, 26, 17, 0.55), rgba(10, 26, 17, 0.9));
+		-webkit-backdrop-filter: blur(10px);
+		backdrop-filter: blur(10px);
+		border-top: 1px solid rgba(244, 241, 230, 0.1);
+		animation: np-cta-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) 0.4s both;
+	}
+	@keyframes np-cta-in {
+		from {
+			transform: translateY(100%);
+		}
+	}
+	.np-cta-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		width: 100%;
+		max-width: 24rem;
+		min-height: 3rem;
+		padding: 0 1.25rem;
+		border-radius: 999px;
+		background: linear-gradient(180deg, #d6ea6a, #c6df4a);
+		color: #10241a;
+		font-size: var(--sl-text-base);
+		font-weight: 900;
+		letter-spacing: 0.02em;
+		text-decoration: none;
+		box-shadow:
+			0 0 0 1px rgba(198, 223, 74, 0.4),
+			0 6px 20px -6px rgba(198, 223, 74, 0.55);
+		transition: transform 0.15s ease;
+	}
+	.np-cta-btn:hover {
+		transform: translateY(-1px);
+	}
+	.np-cta-btn:active {
+		transform: translateY(1px);
+	}
+	.np-cta-btn:focus-visible {
+		outline: 2px solid #f4f1e6;
+		outline-offset: 3px;
+	}
+	.np-cta-arrow {
+		transition: transform 0.15s ease;
+	}
+	.np-cta-btn:hover .np-cta-arrow {
+		transform: translateX(3px);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.np-cta {
+			animation: none;
+		}
+		.np-cta-btn,
+		.np-cta-arrow {
+			transition: none;
+		}
+	}
+</style>

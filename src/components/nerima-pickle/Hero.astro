@@ -1,0 +1,253 @@
+---
+/**
+ * 練馬ピックルの紹介ページの1つ目の節: 深い緑の帯。紋章とサークルの名前 → 見出し → 小さな数字3つ → 4つの段（Stages.astro）。
+ * 見出しと数字の言葉は書き手と決めた（2026-12-07）。言い方を変えない。
+ * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠し（nerima-pickle.astro）、ここで紋章と並べて見せる。読み上げは h1 だけにする。
+ */
+import { Image } from 'astro:assets';
+import Stages from './Stages.astro';
+import { circle } from '../../config/circle';
+import type { StagesData } from '../../pages/fragments/nerima-pickle/_stages';
+import circleLogo from '../../assets/circle-logo.jpg';
+import ball from '../../assets/logo.svg';
+
+interface Props {
+	stages: StagesData;
+}
+const { stages } = Astro.props;
+---
+
+<section class="band">
+	{/* 帯の後ろの大きな「4」（4段）。縁だけの文字にして薄く置き、読む文字の邪魔をしない */}
+	<span class="big-4" aria-hidden="true">4</span>
+	<div class="intro">
+		<p class="brand" aria-hidden="true">
+			<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={44} height={44} densities={[1, 2, 3]} quality={90} class="logo" />
+			<span>{circle.name}</span>
+		</p>
+		<p class="headline">
+			<span class="line">1回1テーマ。</span><span class="line">基礎から勝負まで、</span><span class="line"><em>4段</em>で上がる。</span>
+		</p>
+		{/* 数字は見出しの下に小さく並べる（言い方を変えない） */}
+		<ul class="facts">
+			<li>
+				<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+					<rect x="4" y="1.5" width="12" height="17" rx="1" />
+					<path d="M4 10h12M4 7.2h12M4 12.8h12M10 1.5v5.7M10 12.8v5.7" />
+				</svg>
+				<span>1面<b>5</b>人以下</span>
+			</li>
+			<li>
+				<img class="icon" src={ball.src} alt="" width="20" height="20" aria-hidden="true" />
+				<span><b>120</b>球</span>
+			</li>
+			<li class="time">
+				<span>4時間なら<b>3時間20分</b>が基礎練習</span>
+				{/* 4時間のうち3時間20分（200分 / 240分）を塗った帯 */}
+				<span class="meter" aria-hidden="true"><span class="meter-fill"></span></span>
+			</li>
+		</ul>
+	</div>
+	<Stages data={stages} />
+</section>
+
+<style>
+	.band :where(p, ul) {
+		margin: 0;
+	}
+	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション・角・影 */
+	.band {
+		position: relative;
+		overflow: hidden;
+		display: grid;
+		gap: 1.75rem;
+		padding: 1.5rem 1rem 1.75rem;
+		border-radius: 1.25rem;
+		background:
+			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
+			linear-gradient(160deg, var(--brand-tile), var(--brand-bg));
+		color: var(--brand-paper);
+		box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.5);
+	}
+	/*
+	 * 帯の後ろの大きな「4」（ボールドなタイポグラフィ）。縁だけの文字を薄いライムで描き、帯の右上からはみ出させる。
+	 * 文字や図より後ろに置き、押せないようにする
+	 */
+	.big-4 {
+		position: absolute;
+		top: -0.18em;
+		right: -0.06em;
+		font-size: clamp(15rem, 72vw, 22rem);
+		font-weight: 900;
+		line-height: 1;
+		color: transparent;
+		-webkit-text-stroke: 2px rgba(198, 223, 74, 0.16);
+		pointer-events: none;
+		user-select: none;
+		animation: big-in 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+	}
+	@keyframes big-in {
+		from {
+			opacity: 0;
+			transform: translateY(0.08em);
+		}
+	}
+	.intro,
+	.band > :global(.stages) {
+		position: relative;
+	}
+	.intro {
+		display: grid;
+		gap: 1.1rem;
+		align-content: start;
+		min-width: 0;
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		font-weight: 800;
+		font-size: var(--sl-text-base);
+		letter-spacing: 0.04em;
+	}
+	.logo {
+		width: 2.75rem;
+		height: 2.75rem;
+		border-radius: 50%;
+		flex: none;
+		box-shadow: 0 0 0 2px rgba(244, 241, 230, 0.6);
+	}
+	/* 見出しは3行に分ける（句点・読点の後ろ）。狭い幅では、行の中も文節の切れ目で折り返す */
+	.headline {
+		font-size: clamp(1.95rem, 9.4vw, 2.7rem);
+		font-weight: 900;
+		line-height: 1.16;
+		letter-spacing: -0.01em;
+		word-break: auto-phrase;
+		text-wrap: balance;
+	}
+	/* 行ごとに、少しぼかした所から下から浮かび上がる（モーションのタイポグラフィ） */
+	.headline .line {
+		display: block;
+		animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+	}
+	.headline .line:nth-child(2) {
+		animation-delay: 0.12s;
+	}
+	.headline .line:nth-child(3) {
+		animation-delay: 0.24s;
+	}
+	.headline em {
+		font-style: normal;
+		color: var(--brand-lime);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(0.4em);
+			filter: blur(6px);
+		}
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		padding: 0;
+		list-style: none;
+	}
+	.facts li {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0.3rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid rgba(244, 241, 230, 0.2);
+		background: rgba(4, 18, 10, 0.25);
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		line-height: 1.35;
+	}
+	/* 数字だけを太く大きくして、一目で拾えるようにする（言葉は変えない） */
+	.facts b {
+		font-size: 1.2em;
+		font-weight: 900;
+		letter-spacing: -0.01em;
+		font-variant-numeric: tabular-nums;
+	}
+	.facts .icon {
+		width: 1.05rem;
+		height: 1.05rem;
+		flex: none;
+	}
+	.facts svg.icon {
+		fill: rgba(35, 102, 63, 0.9);
+		stroke: var(--brand-paper);
+		stroke-width: 1.3;
+	}
+	/* 4時間のうち3時間20分を塗った細い帯（文の下に敷く） */
+	.facts .time {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.3rem;
+		padding-bottom: 0.45rem;
+		border-radius: 0.9rem;
+	}
+	.meter {
+		display: block;
+		height: 4px;
+		border-radius: 999px;
+		background: rgba(244, 241, 230, 0.2);
+		overflow: hidden;
+	}
+	.meter-fill {
+		display: block;
+		width: calc(200 / 240 * 100%);
+		height: 100%;
+		border-radius: inherit;
+		background: var(--brand-lime);
+		transform-origin: left center;
+		animation: fill 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.5s both;
+	}
+	@keyframes fill {
+		from {
+			transform: scaleX(0);
+		}
+	}
+
+	/* スマホでは、帯を画面の左右の端まで広げて角丸をなくす（トップページの帯と同じ） */
+	@media (max-width: 49.99rem) {
+		.band {
+			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			border-radius: 0;
+			box-shadow: none;
+		}
+	}
+	/* パソコンの幅では、左に名前・見出し・数字、右に階段と動く図 */
+	@media (min-width: 50rem) {
+		.band {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+			align-items: center;
+			gap: 2.5rem;
+			padding: 2.5rem 2.5rem 2.5rem 3rem;
+		}
+		.headline {
+			font-size: clamp(2.3rem, 3.7vw, 2.9rem);
+		}
+		/* 大きな「4」は、左の見出しの後ろから中ほどへ置く（右の図の後ろに重ねない） */
+		.big-4 {
+			top: auto;
+			bottom: -0.2em;
+			right: auto;
+			left: 26%;
+			font-size: 26rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.big-4,
+		.headline .line,
+		.meter-fill {
+			animation: none;
+		}
+	}
+</style>

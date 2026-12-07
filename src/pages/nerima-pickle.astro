@@ -3,9 +3,18 @@
  * 練馬ピックルの紹介ページ（/nerima-pickle/。書き手の指示 2026-12-07）。
  * 長い文を並べず、見出し・数字・動く図で見せる。サイドバーとトップページからはリンクしない（書き手の指示）。
  *
- * 並び:
- * 1. 深い緑の帯: 紋章とサークルの名前 → 見出し → 小さな数字3つ → 1回の練習会の4つの段を、階段と動く図で順に見せる（NerimaStages.astro）
- * 2. こんな人と練習しています（箇条書き3つ・参加の受け付け方・テニスベアのサークル紹介へのリンク）
+ * 並び（節ごとに src/components/nerima-pickle/ の部品にする。節を足すときは、部品を作って下の .np の中に並べる。
+ * 節どうしの間はこのページで決めるので、部品の外側には余白を付けない）:
+ * 1. Hero.astro: 深い緑の帯。紋章とサークルの名前 → 見出し → 小さな数字3つ → 1回の練習会の4つの段を、階段と動く図で順に見せる（Stages.astro）
+ * 2. Who.astro: こんな人と練習しています（箇条書き3つ・参加の受け付け方・テニスベアのサークル紹介へのリンク）
+ * 画面の下には、いつも見えている行動のボタン（Cta.astro）を置く。言葉と行き先は下の CTA（書き手に確かめている途中の仮のもの）。
+ *
+ * 見た目は、Figma の「2026年のトップWebデザイントレンド」から、このページの目的に効くものだけを採った（2026-12-07。書き手の指示）:
+ * ボールドなタイポグラフィ（大きな見出し・帯の後ろの大きな「4」・数字を太く）、ダーク（今のテーマのまま）、
+ * モーション（見出しの行ごとの出方・階段・こんな人と…の節が見える所で浮かぶ。どれも「視差効果を減らす」設定では動かさない）、
+ * ゲーミフィケーションのうち進み具合だけ（Stages.astro の階段が満ちる）、サステナブル（飾りは CSS だけ。画像と書体を増やさない）。
+ * 3D・実験的なナビゲーション・マキシマリズム・コラージュ・ネオブルータリズム・ニューモフィズム・レトロフューチャリズム・色を増やすことは採らない
+ * （数秒で読めること・スマホの回線での軽さ・サイトのほかのページとの調和を崩すため）。
  *
  * 言葉は書き手と決めた（2026-12-07）。見出し・数字・最後の節の文は言い方を変えない。
  * 載せないもの: 会場・開始と終わりの時刻・参加費・今後の予定・テニスベアのイベントの URL・参加者・大会の成績。
@@ -15,18 +24,22 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import { Image } from 'astro:assets';
-import NerimaStages from '../components/NerimaStages.astro';
+import Hero from '../components/nerima-pickle/Hero.astro';
+import Who from '../components/nerima-pickle/Who.astro';
+import Cta from '../components/nerima-pickle/Cta.astro';
 import { circle } from '../config/circle';
 import { nerimaStages } from './fragments/nerima-pickle/_stages';
-import circleLogo from '../assets/circle-logo.jpg';
-import ball from '../assets/logo.svg';
 import '../styles/court.css';
 
 /** 見出し（書き手と決めた）。共有のプレビューの説明にも使う */
 const HEADLINE = '1回1テーマ。基礎から勝負まで、4段で上がる。';
 
 const data = await nerimaStages();
+/**
+ * 画面の下の行動のボタンの言葉と行き先。どちらも仮（書き手に確かめている途中。2026-12-07）。
+ * いまは「こんな人と練習しています」の節（参加の受け付け方が書いてある所）へ移る。外のページへ行くなら external: true にする
+ */
+const CTA = { label: '行ってみたい', href: '#join', external: false };
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const image = new URL(`${base}/og/nerima-pickle.png`, Astro.site);
@@ -44,68 +57,34 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 
 <StarlightPage frontmatter={{ title: circle.name, template: 'splash', description: HEADLINE, head: ogHead }}>
 	<div class="np not-content">
-		<section class="band">
-			<div class="intro">
-				{/* ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠し、ここで紋章と並べて見せる。読み上げは h1 だけにする */}
-				<p class="brand" aria-hidden="true">
-					<Image src={circleLogo} alt={`${circle.name}のロゴ`} width={44} height={44} densities={[1, 2, 3]} quality={90} class="logo" />
-					<span>{circle.name}</span>
-				</p>
-				<p class="headline">
-					<span class="line">1回1テーマ。</span><span class="line">基礎から勝負まで、</span><span class="line"><em>4段</em>で上がる。</span>
-				</p>
-				{/* 数字は見出しの下に小さく並べる（言い方を変えない） */}
-				<ul class="facts">
-					<li>
-						<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-							<rect x="4" y="1.5" width="12" height="17" rx="1" />
-							<path d="M4 10h12M4 7.2h12M4 12.8h12M10 1.5v5.7M10 12.8v5.7" />
-						</svg>
-						1面5人以下
-					</li>
-					<li>
-						<img class="icon" src={ball.src} alt="" width="20" height="20" aria-hidden="true" />
-						120球
-					</li>
-					<li class="time">
-						<span>4時間なら3時間20分が基礎練習</span>
-						{/* 4時間のうち3時間20分（200分 / 240分）を塗った帯 */}
-						<span class="meter" aria-hidden="true"><span class="meter-fill"></span></span>
-					</li>
-				</ul>
-			</div>
-			<NerimaStages data={data} />
-		</section>
-
-		<section class="who">
-			<h2>こんな人と練習しています</h2>
-			<ul class="traits">
-				<li>ベアレベル4以上</li>
-				<li>自分で考えて、試して、直せる</li>
-				<li>ピックルボールの原理原則を、自分の言葉で説明できる</li>
-			</ul>
-			<div class="join">
-				<p>参加は、メンバーからの紹介で受け付けています。</p>
-				<p>何度かビジターとして来てもらったあと、こちらから入会のお声がけをしています。</p>
-				<p>行きたい回は、紹介してくれた人に聞いてください。</p>
-			</div>
-			<a class="more" href={circle.url} target="_blank" rel="noopener">くわしい条件 → テニスベアのサークル紹介<span aria-hidden="true"> ↗</span></a>
-		</section>
+		<Hero stages={data} />
+		<Who />
 	</div>
+	<Cta label={CTA.label} href={CTA.href} external={CTA.external} />
 </StarlightPage>
 
 <style>
-	/* 配色はトップページと共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム */
+	/* 配色はトップページと共有の画像（src/config/og.ts）と同じ: 深い緑・生成り・ライム。節の部品はこの変数を使う */
 	.np {
 		--brand-bg: #123521;
 		--brand-tile: #1b4a2f;
 		--brand-paper: #f4f1e6;
 		--brand-ink: #10241a;
 		--brand-lime: #c6df4a;
+		display: grid;
+		gap: 2.5rem;
 		max-width: 64rem;
 		margin-inline: auto;
 	}
-	/* Starlight の題名（h1）は見た目では隠す（読み上げには残す）。紋章と並べた名前を帯の中に出すため */
+	/* 帯は上に少しだけ空ける（ヘッダーとの間） */
+	.np > :first-child {
+		margin-top: 0.5rem;
+	}
+	/* ボタンで節へ移ったとき、節の頭が画面の端に張り付かないように */
+	.np > :global(section) {
+		scroll-margin-top: 1rem;
+	}
+	/* Starlight の題名（h1）は見た目では隠す（読み上げには残す）。紋章と並べた名前を帯の中に出すため（Hero.astro） */
 	:global(main:has(.np) > .content-panel:first-child) {
 		position: absolute;
 		width: 1px;
@@ -116,243 +95,5 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	}
 	:global(main:has(.np) > .content-panel:first-child + .content-panel) {
 		border-top: none;
-	}
-	.np :where(p, ul, h2) {
-		margin: 0;
-	}
-
-	/* 帯: トップページの帯（index.astro の .hero）と同じ深い緑のグラデーション・角・影 */
-	.band {
-		display: grid;
-		gap: 1.75rem;
-		margin: 0.5rem 0 0;
-		padding: 1.5rem 1rem 1.75rem;
-		border-radius: 1.25rem;
-		background:
-			radial-gradient(120% 80% at 100% 0%, rgba(198, 223, 74, 0.18), transparent 60%),
-			linear-gradient(160deg, var(--brand-tile), var(--brand-bg));
-		color: var(--brand-paper);
-		box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.5);
-	}
-	.intro {
-		display: grid;
-		gap: 1.1rem;
-		align-content: start;
-		min-width: 0;
-	}
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		font-weight: 800;
-		font-size: var(--sl-text-base);
-		letter-spacing: 0.04em;
-	}
-	.logo {
-		width: 2.75rem;
-		height: 2.75rem;
-		border-radius: 50%;
-		flex: none;
-		box-shadow: 0 0 0 2px rgba(244, 241, 230, 0.6);
-	}
-	/* 見出しは3行に分ける（句点・読点の後ろ）。狭い幅では、行の中も文節の切れ目で折り返す */
-	.headline {
-		font-size: clamp(1.85rem, 8.6vw, 2.5rem);
-		font-weight: 800;
-		line-height: 1.22;
-		letter-spacing: 0.01em;
-		word-break: auto-phrase;
-	}
-	.headline .line {
-		display: block;
-		animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
-	}
-	.headline .line:nth-child(2) {
-		animation-delay: 0.08s;
-	}
-	.headline .line:nth-child(3) {
-		animation-delay: 0.16s;
-	}
-	.headline em {
-		font-style: normal;
-		color: var(--brand-lime);
-	}
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translateY(8px);
-		}
-	}
-	.facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.45rem;
-		padding: 0;
-		list-style: none;
-	}
-	.facts li {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0;
-		padding: 0.3rem 0.7rem;
-		border-radius: 999px;
-		border: 1px solid rgba(244, 241, 230, 0.2);
-		background: rgba(4, 18, 10, 0.25);
-		font-size: var(--sl-text-sm);
-		font-weight: 700;
-		line-height: 1.35;
-	}
-	.facts .icon {
-		width: 1.05rem;
-		height: 1.05rem;
-		flex: none;
-	}
-	.facts svg.icon {
-		fill: rgba(35, 102, 63, 0.9);
-		stroke: var(--brand-paper);
-		stroke-width: 1.3;
-	}
-	/* 4時間のうち3時間20分を塗った細い帯（文の下に敷く） */
-	.facts .time {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0.3rem;
-		padding-bottom: 0.45rem;
-		border-radius: 0.9rem;
-	}
-	.meter {
-		display: block;
-		height: 4px;
-		border-radius: 999px;
-		background: rgba(244, 241, 230, 0.2);
-		overflow: hidden;
-	}
-	.meter-fill {
-		display: block;
-		width: calc(200 / 240 * 100%);
-		height: 100%;
-		border-radius: inherit;
-		background: var(--brand-lime);
-		transform-origin: left center;
-		animation: fill 1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.5s both;
-	}
-	@keyframes fill {
-		from {
-			transform: scaleX(0);
-		}
-	}
-
-	/* こんな人と練習しています */
-	.who {
-		display: grid;
-		gap: 1rem;
-		margin-top: 2.5rem;
-		padding: 1.4rem 1.25rem 1.5rem;
-		border-radius: 1.1rem;
-		background: var(--brand-paper);
-		color: var(--brand-ink);
-	}
-	:global(:root[data-theme='dark']) .who {
-		background: var(--brand-tile);
-		color: var(--brand-paper);
-	}
-	.who h2 {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: var(--sl-text-xl);
-		color: inherit;
-	}
-	.who h2::before {
-		content: '';
-		flex: none;
-		width: 0.35rem;
-		height: 1.2em;
-		border-radius: 999px;
-		background: var(--brand-lime);
-	}
-	.traits {
-		display: grid;
-		gap: 0.55rem;
-		padding: 0;
-		list-style: none;
-	}
-	.traits li {
-		position: relative;
-		margin: 0;
-		padding-left: 2rem;
-		font-weight: 700;
-		line-height: 1.5;
-	}
-	/* 頭の印: ライムの丸にチェック */
-	.traits li::before {
-		content: '';
-		position: absolute;
-		left: 0;
-		top: 0.1rem;
-		width: 1.35rem;
-		height: 1.35rem;
-		border-radius: 50%;
-		background: var(--brand-lime)
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.4l3 3 6-6.4' fill='none' stroke='%2310241a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-			center / 72% no-repeat;
-	}
-	.join {
-		display: grid;
-		gap: 0.2rem;
-		padding-top: 1rem;
-		border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-		line-height: 1.75;
-	}
-	.more {
-		justify-self: start;
-		display: inline-flex;
-		align-items: center;
-		padding: 0.6rem 1.1rem;
-		border-radius: 999px;
-		background: var(--brand-lime);
-		color: var(--brand-ink);
-		font-weight: 800;
-		font-size: var(--sl-text-sm);
-		text-decoration: none;
-		line-height: 1.4;
-	}
-	.more:hover {
-		filter: brightness(1.06);
-	}
-	.more:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 3px;
-	}
-
-	/* スマホでは、帯を画面の左右の端まで広げて角丸をなくす（トップページの帯と同じ） */
-	@media (max-width: 49.99rem) {
-		.band {
-			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
-			border-radius: 0;
-			box-shadow: none;
-		}
-	}
-	/* パソコンの幅では、左に名前・見出し・数字、右に階段と動く図 */
-	@media (min-width: 50rem) {
-		.band {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-			align-items: center;
-			gap: 2.5rem;
-			padding: 2.5rem 2.5rem 2.5rem 3rem;
-		}
-		.headline {
-			font-size: clamp(2.2rem, 3.6vw, 2.8rem);
-		}
-		.who {
-			padding: 1.75rem 2rem 2rem;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.headline .line,
-		.meter-fill {
-			animation: none;
-		}
 	}
 </style>

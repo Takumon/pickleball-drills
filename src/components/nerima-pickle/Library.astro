@@ -62,7 +62,7 @@ const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.
 	</ul>
 	<div class="links">
 		<a href={`${base}/drills/`}>ドリル一覧を見る<span aria-hidden="true"> →</span></a>
-		<a href={`${base}/history/`}>練習の記録を見る<span aria-hidden="true"> →</span></a>
+		<a href={`${base}/history/`}>練馬ピックルの過去の練習メニューを見る<span aria-hidden="true"> →</span></a>
 	</div>
 </section>
 
@@ -218,7 +218,11 @@ const samples = usedCategories.map((c) => drills.find((x) => x.d.category === c.
 	.samples a:hover .sample-title {
 		text-decoration: underline;
 	}
-	/* 一覧と記録へのリンク（たとえば、の節の「この日の練習メニューを見る」と同じ見た目） */
+	/*
+	 * 一覧と記録へのリンク（たとえば、の節の「この日の練習メニューを見る」と同じ見た目）。
+	 * リンクの言葉は、このページだけを読んだ人にも開く先が分かる名前にする。サイトの中の呼び名（「練習の記録」）をそのまま使わない
+	 * （書き手の指摘 2026-12-08: 「練習の記録を見る」では、何の記録か分からない → 「練馬ピックルの過去の練習メニューを見る」）
+	 */
 	.library .links {
 		display: flex;
 		flex-wrap: wrap;

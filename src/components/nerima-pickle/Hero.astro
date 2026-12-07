@@ -13,7 +13,7 @@
  * 絵（パドル・ボール・月桂樹・桜・大根・緑の枠）と色は元のまま。角の白い所は、緑の枠の角丸に合わせて CSS で丸めて隠す。
  * スマホの幅（帯が画面の端まで広がる 50rem 未満）では、画像を画面の端から端まで出す（書き手の注文 2026-12-08）。焼き込まれた深い緑の枠と角丸は、
  * 端まで出すと額縁に見えるので、枠の内側（水色の模様の部分）だけを CSS で切り出して見せる（画像は共有の画像と同じ1枚のまま。枠の位置は下の BANNER_INNER）。
- * 画像の下は、帯の深い緑へ細いグラデーションでつなぐ。パソコンの幅では、左の列に角丸のカードとして置く。
+ * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る。内側の角丸が端に出ないよう、枠の内側からさらに約10px 内を切り出す。パソコンの幅では、左の列に角丸のカードとして置く。
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
 import { Image } from 'astro:assets';
@@ -29,9 +29,9 @@ interface Props {
 const { stages } = Astro.props;
 /**
  * circle-banner.jpg（873×482）の、深い緑の枠の内側（水色の模様の部分）の位置と大きさ（px）。枠の内側の端（x 24〜847・y 24〜457）から、
- * 内側の角丸が見えないよう、さらに 4px 内へ入れた。画像を作り直したら測り直す。
+ * 内側の角丸が見えないよう、さらに約10px 内へ入れた（4px では下の角に角丸が少し見えた）。画像を作り直したら測り直す。
  */
-const BANNER_INNER = { x: 28, y: 28, w: 816, h: 426 };
+const BANNER_INNER = { x: 36, y: 34, w: 800, h: 414 };
 ---
 
 <section class="band">
@@ -111,15 +111,7 @@ const BANNER_INNER = { x: 28, y: 28, w: 816, h: 426 };
 		margin-left: calc(var(--in-x) / var(--in-w) * -100%);
 		margin-top: calc(var(--in-y) / var(--in-w) * -100%);
 	}
-	/* 画像の下を、帯の深い緑へ細いグラデーションでつなぐ */
-	.brand::after {
-		content: '';
-		position: absolute;
-		inset: auto 0 0;
-		height: 9%;
-		background: linear-gradient(to bottom, rgba(27, 74, 47, 0), var(--brand-tile));
-		pointer-events: none;
-	}
+	/* 画像の下は、グラデーションを敷かず、帯の緑とくっきり区切る（書き手の指摘 2026-12-08: グラデーションは汚く見える） */
 	/*
 	 * 見出しは3行に分ける（読点の後ろ）。説明の文なので、太さを一段落とす。
 	 * 文字の大きさは、いちばん長い2行目（13字）が1行に収まるよう帯の幅に合わせる（帯の中の幅 ÷ 13.6。400px で約27px、320px で約21px）。
@@ -245,13 +237,10 @@ const BANNER_INNER = { x: 28, y: 28, w: 816, h: 426 };
 			gap: 2.5rem;
 			padding: 2.5rem 2.5rem 2.5rem 3rem;
 		}
-		/* パソコンの幅では、左の列に角丸のカードとして置く（大きくなりすぎないよう 28rem まで）。下のグラデーションは要らない */
+		/* パソコンの幅では、左の列に角丸のカードとして置く（大きくなりすぎないよう 28rem まで） */
 		.brand {
 			max-width: 28rem;
 			border-radius: 0.9rem;
-		}
-		.brand::after {
-			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

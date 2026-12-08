@@ -31,7 +31,7 @@
 import Court from '../Court.astro';
 import { courtPlaceholder } from '../../lib/frame-pack';
 import ball from '../../assets/logo.svg';
-import { npStageLabelHtml } from '../../config/nerima-pickle';
+import { npStageLabelHtml, NP_STAGES_LEAD } from '../../config/nerima-pickle';
 import type { Stage, StagesData } from '../../pages/fragments/nerima-pickle/_stages';
 
 interface Props {
@@ -86,9 +86,12 @@ const tail = (name: string) => {
 				例の回の紹介: 見出し「練習会の流れ」→ テーマの例。帯の見出し「毎回テーマを1つ決めて、…とことん練習します。」を受け、例のテーマの回がどう進むかを、下の階段と図で見せる。
 				前は見出しを「たとえば、こんなテーマの日」とし、テーマの下に「この1つのテーマを、基礎 → 応用 → 実戦形式 → 対戦形式の順に練習します。」と書いていた。
 				見出しは日本語として不自然で、説明の文は帯の見出しと下の図で伝わるので、見出しを変えて説明の文を外した（書き手の指摘 2026-12-07）。見出しに「1回の」を付けない（数を言っているように聞こえて固い。書き手の指摘）
+				見出しのすぐ下に、4つの段を順に練習することを1文で書く（NP_STAGES_LEAD）。文がないと、動く図と段の名前だけでは何を見せているのか分からなかった（書き手の指摘 2026-12-08）。
+				規則: 動く図だけで見せる所には、何を見せているかを文で添える。
 			*/}
 			<div class="intro">
 				<h2 class="intro-title"><span class="h2-text">練習会の流れ</span></h2>
+				<p class="lead">{NP_STAGES_LEAD}</p>
 				<p class="theme">
 					<span class="theme-tag">テーマの例</span>
 					<span class="theme-name">{data?.theme}</span>
@@ -611,6 +614,13 @@ const tail = (name: string) => {
 	.h2-text {
 		word-break: keep-all;
 		overflow-wrap: anywhere;
+	}
+	/* 見出しの下の説明の1文。テーマの例より目立たせない */
+	.lead {
+		font-size: var(--sl-text-base);
+		line-height: 1.7;
+		color: rgba(244, 241, 230, 0.86);
+		word-break: auto-phrase;
 	}
 	.theme {
 		display: flex;

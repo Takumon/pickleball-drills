@@ -1,6 +1,6 @@
 ---
 /**
- * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会の練習メニューを、新しい順に並べる。
+ * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会の練習メニューを並べる（月は新しい月が上、同じ月の中は日付の古い順。displayOrder）。
  * 読む人はサークルのメンバー（B）とサークルの外の人（C）で、家でじっくり見る（docs/principles.md の「読者」）。入口はトップページの一番下の「運営しているサークル」のカードと、サイドバーの一番下の「練習の記録」。
  * トップページには区画を置かない（大抵の人には関係がないため。書き手の指摘 2026-12-03）。
  *
@@ -26,12 +26,12 @@ const { shown, olderMonth } = recentForBuild(all);
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const script = historyScript({ recent: true, base, all: all.map((r) => [r.key, r.date]) });
 
-const DESCRIPTION = '練馬ピックルの練習会の練習メニューの記録です。前後1か月の回の開催日・練習の長さ・面数と人数の目安を、新しい順に載せています。古い回は月ごとに見られます。';
+const DESCRIPTION = '練馬ピックルの練習会の練習メニューの記録です。前後1か月の回の開催日・練習の長さ・面数と人数の目安を、月は新しい順、同じ月の中は日付の順に載せています。古い回は月ごとに見られます。';
 ---
 
 <StarlightPage frontmatter={{ title: '練習の記録', template: 'splash', description: DESCRIPTION }}>
 	<div class="history not-content">
-		<p class="lead">練馬ピックルの練習会の練習メニューです。今日の前後1か月の回を、新しい順に載せています。メニューを開くと、ドリルの図が動きます。</p>
+		<p class="lead">練馬ピックルの練習会の練習メニューです。今日の前後1か月の回を、月は新しい順、同じ月の中は日付の順に載せています。メニューを開くと、ドリルの図が動きます。</p>
 
 		<ol class="sessions">
 			{shown.map((s) => <PracticeRecordCard record={s} />)}

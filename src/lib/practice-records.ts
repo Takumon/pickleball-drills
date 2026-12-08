@@ -43,7 +43,7 @@ const fmtDate = (iso: string) => {
 	return `${y}年${m}月${d}日（${w}）`;
 };
 
-/** 全部の回を新しい順に返す。全部の回のメニューが読めるか、ドリルと派生形があるか、合計が練習の長さを超えないかを確かめ、外れたらビルドを止める */
+/** 全部の回を新しい順（データの並び）に返す。ページに並べるときは displayOrder を通す。全部の回のメニューが読めるか、ドリルと派生形があるか、合計が練習の長さを超えないかを確かめ、外れたらビルドを止める */
 export async function practiceRecords(): Promise<PracticeRecord[]> {
 	const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -137,10 +137,27 @@ const olderMonth = (records: PracticeRecord[], today: string) =>
 export function recentForBuild(records: PracticeRecord[]) {
 	const today = tokyoToday();
 	return {
-		shown: records.filter((r) => dayNumber(r.date) > dayNumber(today) - BUILD_KEEP_DAYS),
+		shown: displayOrder(records.filter((r) => dayNumber(r.date) > dayNumber(today) - BUILD_KEEP_DAYS)),
 		olderMonth: olderMonth(records, today),
 	};
 }
+
+/**
+ * ページに並べる順（書き手が決めた 2026-12-08）: 月は新しい月が上、同じ月の中は日付の古い順（1日 → 30日）。
+ * 同じ日は前半 → 後半、同じ時間帯でレベルで分けた回はデータの並びのまま。
+ * practiceRecords() の並び（新しい順）は、olderMonth や月の一覧などの「一番新しい回を探す」処理が使うので、そちらは変えない。
+ */
+export const displayOrder = (records: PracticeRecord[]) =>
+	records
+		.map((r, i) => ({ r, i }))
+		.sort(
+			(a, b) =>
+				(a.r.month < b.r.month ? 1 : a.r.month > b.r.month ? -1 : 0) ||
+				(a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : 0) ||
+				Number(a.r.part === '後半') - Number(b.r.part === '後半') ||
+				a.i - b.i,
+		)
+		.map((x) => x.r);
 
 /** データにある月（新しい順） */
 export const recordMonths = (records: PracticeRecord[]) => [...new Set(records.map((r) => r.month))];

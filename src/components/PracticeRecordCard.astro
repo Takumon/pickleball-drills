@@ -9,6 +9,9 @@
  * - 開催日は h2、メニューの見出しはその1つ下の h3 にする。
  * - li に回の id（record.key）を付ける。/history/#<id> で開くと、その回までスクロールする（ヘッダーに隠れない余白は Starlight の scroll-padding-top が取る）。
  * - 「今日」「予定」の印（.when）は、ページの台本（practice-records.ts の historyScript）が見た人の今日から付ける。HTML では隠しておく。
+ * - 見出しの行（開催日・札・#）は、カードの中を読み進めるあいだ、画面の上（広い画面ではヘッダーのすぐ下）に留める（書き手の指摘 2026-12-08: メニューが長いと、何日の回を見ているか分からなくなる）。
+ *   面数・人数の札と合計は留めない（留める所を低く保つため）。カードが終わると一緒に上へ流れる。
+ * - 前半・後半・今日・予定の札は、札の中で折り返さない。開催日も途中で折り返さない。1行に入らないときは、札をまとめて開催日の下の行へ回す（書き手の指摘 2026-12-08）。
  * - 見出しの横の「#」で、その回のリンク（/history/#<id>）をコピーする。/history/ の範囲の外になった回も、そのリンクから月のページへ移るので、
  *   どのページで押しても /history/#<id> を渡す。JS が動かないときは、ふつうのリンクとしてその回へ移る。
  */
@@ -25,19 +28,23 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <li class="session not-content" id={s.key} data-date={s.date}>
 	<div class="head">
 		<h2 class="date">
-			<time datetime={s.date}>{s.dateLabel}</time>
-			{s.part && <span class="part">{s.part}</span>}
-			{s.level && <span class="part">{s.level}</span>}
-			<span class="part when" hidden></span>
+			<span class="title">
+				<time datetime={s.date}>{s.dateLabel}</time>
+				<span class="tags">
+					{s.part && <span class="part">{s.part}</span>}
+					{s.level && <span class="part">{s.level}</span>}
+					<span class="part when" hidden></span>
+				</span>
+			</span>
 			<a class="copy" href={`${base}/history/#${s.key}`} aria-label={`${s.dateLabel}${s.part ?? ''}${s.level ?? ''}の回のリンクをコピー`} title="この回のリンクをコピー">#</a>
 			<span class="copied" role="status" aria-live="polite"></span>
 		</h2>
-		<p class="meta">
-			{s.meta.map((m) => (
-				<span>{m}</span>
-			))}
-		</p>
 	</div>
+	<p class="meta">
+		{s.meta.map((m) => (
+			<span>{m}</span>
+		))}
+	</p>
 	<p class="summary">
 		<span class="theme">{s.theme ? `テーマ：${s.theme}` : ''}</span>
 		<span class="total">{`合計 ${s.total}`}</span>
@@ -70,6 +77,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 </li>
 
 <script>
+	// 見出しの行が留まっているあいだだけ、下に薄い影を付ける（.is-stuck）。留まる位置（CSS の top）より1px下を上の端にして、行が上の端より上にはみ出したら留まっている
+	let stuckObserver: IntersectionObserver | undefined;
+	const watchStuck = () => {
+		stuckObserver?.disconnect();
+		const heads = document.querySelectorAll('.session .head');
+		if (!heads.length) return;
+		const top = parseFloat(getComputedStyle(heads[0]).top) || 0;
+		stuckObserver = new IntersectionObserver(
+			(entries) => {
+				for (const e of entries) {
+					const top = e.rootBounds?.top ?? 0;
+					e.target.classList.toggle('is-stuck', e.intersectionRatio < 1 && e.boundingClientRect.top < top);
+				}
+			},
+			// 0 も入れる: 画面の外から一度に留まる所まで飛んだとき（# のリンクなど）にも知らせが来るように
+			{ rootMargin: `-${Math.round(top) + 1}px 0px 0px 0px`, threshold: [0, 1] },
+		);
+		for (const head of heads) stuckObserver.observe(head);
+	};
+	watchStuck();
+	// 留まる位置は画面の幅で変わる（スマホは 0、広い画面はヘッダーの高さ）
+	matchMedia('(max-width: 50rem)').addEventListener('change', watchStuck);
+
 	// 見出しの横の「#」: その回のリンク（/history/#<id>）を、ページの場所を付けてコピーする。コピーできないときは、ふつうのリンクとして移る
 	document.addEventListener('click', async (e) => {
 		const a = (e.target as Element).closest?.('.session .copy');
@@ -98,8 +128,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		--brand-ink: #10241a;
 		--brand-lime: #c6df4a;
 		margin: 0;
-		padding: 1.1rem 1.25rem 1.25rem;
+		/* 上の余白は、留める見出しの行（.head）の上の余白と合わせて 1.1rem */
+		padding: 0.6rem 1.25rem 1.25rem;
 		border-radius: 1.1rem;
+		/* 留めた見出しの行の背景が、角の丸みからはみ出さないように切る（clip はスクロールの箱を作らないので、sticky は効く） */
+		overflow: clip;
 		background: var(--brand-paper);
 		color: var(--brand-ink);
 		/* # で開いたときにヘッダーに隠れないための余白は、Starlight が html の scroll-padding-top（ヘッダーの高さ + 1.5rem）で取っている。
@@ -110,16 +143,41 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		background: var(--brand-tile);
 		color: var(--brand-paper);
 	}
+	/* 見出しの行。カードの中を読み進めるあいだ、画面の上に留める。広い画面では、上に固定された Starlight のヘッダー（高さ --sl-nav-height）のすぐ下。
+	   スマホではヘッダーがスクロールで流れる（custom.css）ので、画面の一番上に留める。
+	   留まったときに下の行が透けないよう、カードと同じ色で塗り、カードの左右の余白まで広げる */
 	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.25rem 1rem;
+		position: sticky;
+		top: var(--sl-nav-height);
+		z-index: 1;
+		margin: 0 -1.25rem;
+		padding: 0.5rem 1.25rem 0.4rem;
+		background: var(--brand-paper);
+		transition: box-shadow 0.15s;
 	}
+	@media (max-width: 50rem) {
+		.head {
+			top: 0;
+		}
+	}
+	:global(:root[data-theme='dark']) .head {
+		background: var(--brand-tile);
+	}
+	.head.is-stuck {
+		box-shadow:
+			0 1px 0 rgba(18, 53, 33, 0.12),
+			0 6px 8px -6px rgba(18, 53, 33, 0.35);
+	}
+	:global(:root[data-theme='dark']) .head.is-stuck {
+		box-shadow:
+			0 1px 0 rgba(244, 241, 230, 0.16),
+			0 6px 8px -6px rgba(0, 0, 0, 0.6);
+	}
+	/* 縦棒・開催日と札・# を横に並べる。開催日と札が1行に入らないときは、札をまとめて次の行へ回し、縦棒は2行分にのびる。# は1行目の右に残る */
 	.date {
+		position: relative;
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 0.5rem;
 		margin: 0;
 		font-size: var(--sl-text-xl);
@@ -131,12 +189,35 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	.date::before {
 		content: '';
 		flex: none;
+		align-self: stretch;
 		width: 0.35rem;
-		height: 1.2em;
+		min-height: 1.2em;
 		border-radius: 999px;
 		background: var(--brand-lime);
 	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem 0.5rem;
+	}
+	/* 開催日は途中で折り返さない */
+	.title time {
+		white-space: nowrap;
+	}
+	.tags {
+		display: flex;
+		flex: none;
+		gap: 0.35rem;
+	}
+	.tags:not(:has(.part:not([hidden]))) {
+		display: none;
+	}
+	/* 札は縮めず、中で折り返さない（前に、狭い画面で「前/半」と1字ずつ折り返していた） */
 	.part {
+		flex: none;
+		white-space: nowrap;
+		line-height: 1.5;
 		padding: 0.05rem 0.55rem;
 		border-radius: 999px;
 		font-size: var(--sl-text-xs);
@@ -166,10 +247,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	/* その回のリンクをコピーする「#」。小さく薄くし、触れたときとキーボードで選んだときに濃くする。指で押せるよう、押せる所は広めにとる */
 	.copy {
 		display: inline-grid;
+		flex: none;
 		place-items: center;
 		min-width: 2rem;
 		min-height: 2rem;
-		margin-left: -0.25rem;
+		/* 開催日の1行目（高さ 1.3em）の真ん中にそろえる */
+		margin: calc((1.3 * var(--sl-text-xl) - 2rem) / 2) 0 0 -0.25rem;
 		border-radius: 0.5rem;
 		font-size: var(--sl-text-base);
 		font-weight: 700;
@@ -186,9 +269,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	:global(:root[data-theme='dark']) .copy:focus-visible {
 		background: rgba(244, 241, 230, 0.14);
 	}
+	/* 「コピーしました」は # の下に重ねて出す（行の幅を変えて開催日を折り返させないため） */
 	.copied {
+		position: absolute;
+		top: 100%;
+		right: 0;
+		padding: 0.15rem 0.55rem;
+		border-radius: 999px;
 		font-size: var(--sl-text-xs);
 		font-weight: 700;
+		white-space: nowrap;
+		background: var(--brand-bg);
+		color: var(--brand-paper);
 	}
 	.copied:empty {
 		display: none;

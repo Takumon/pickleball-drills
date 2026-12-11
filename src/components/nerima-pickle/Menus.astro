@@ -1,0 +1,451 @@
+---
+/**
+ * 練馬ピックルの紹介ページの節: 練習メニューは、事前に公開しています（書き手の指示 2026-12-12）。
+ * 「練習会の流れ」（Stages.astro）の次、「ドリルは、すべて動く図で見られます」（Library.astro）の前に置く。
+ * 見出し・文・ボタンの言葉は書き手が決めた。言い方を変えない。
+ * - 伝えること: 練習会ごとのテーマとメニューをサイトに載せていて、次の回のメニューも前もって見られる（予習してから参加できる）。
+ * - ボタンは練習の記録のページ（/history/）へ行く。前はドリルの節に「練馬ピックルの過去の練習メニューを見る →」があったが、行き先が同じなので、そちらは外した（書き手が決めた）。
+ *   ボタンの言葉はこのページだけを読んだ人にも開く先が分かる名前にする。サイトの中の呼び名（「練習の記録」）をそのまま使わない（書き手の指摘 2026-12-07）。
+ *
+ * スマホの見本（書き手の指示 2026-12-12: 予定を見るのはメンバーで、スマホで見るので、スマホの枠で見せると、初めて来る人がここで練習する様子を思い描ける）:
+ * - 中身は練習の記録のページを iframe で、スマホの幅（360px）のまま描き、枠に合わせて縮める（--s）。指でスクロールできる。自動では動かさない。
+ * - 枠の中は見た日から見て次の回（「今日」か「予定」の札が付いた回のうち、いちばん早い回）のカードの上の端から始め、札と日付が最初に目に入るようにする。
+ *   そういう回がないときは、いちばん新しい回から始める。札は練習の記録のページの台本が付けるので、読み込んだあとで中の文書を見て決める（同じサイトなので手が届く）。
+ * - 「練習会の流れ」の節のスマホの見本（Stages.astro。中身はその日の練習メニューで、図が動く）と一目で違うものに見せる（書き手の注文 2026-12-12:
+ *   同じスマホの枠が2つ続くと違いが分からない）。言葉は足さず、見た目と置き方で分ける:
+ *   - 節をカード（Who.astro・Library.astro と同じ地）にし、その中に置く。練習会の流れの見本はカードのない地にスマホ全体が立っている。
+ *   - スマホの下を切り、カードの下の端から上半分がのぞく形にする（下の縁を描かず、カードの下の端にそろえる）。中の画面もその高さ（VH）にするので、
+ *     見えない所にページが隠れることはない。練習会の流れの見本より小さく、背も低い。
+ *   - 広い幅では文を左、スマホを右に置く（練習会の流れの節は、スマホが左、図が右）。
+ *   - 枠の中の出だしに、「予定」の札と日付が入る。メニューのページ（行が並ぶ一覧）と、日付の見出しのあるカードの違いが最初の画面で見える。
+ *   傾けない（中の文字がぼやけ、指でのスクロールとずれて見えるため）。
+ * - 重さ（docs/decisions.md「最初に見える1枚のほかは HTML に入れず、あとから読み込む」）: HTML には枠だけを書き、iframe は節に近づいてから作る（Stages.astro と同じ決まり）。
+ * - スクリプトが動かないときは、スマホの見本を出さない（印 has-phone が付いたときだけ出す。iframe を作れず、空の枠になるため）。
+ * - iframe の中のリンクで行き先の窓を決めていないもの（「動く図でやり方を見る」など）は、枠の中ではなく、このページ自体を移す（枠の中で別のページへ行くと戻れないため。Stages.astro と同じ）。
+ *
+ * 枠の見た目は Stages.astro の .ph-*（もとはトップページの MenuShowcase.astro）と同じ。下を切る所だけが違う。直すときはそろえる。
+ * 節の見た目（カード・見出しの印・ボタン）は Library.astro と同じ。直すときはそろえる。
+ */
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<section class="menus" data-menus>
+	<div class="text">
+		<h2><span class="h2-text">練習メニューは、<wbr />事前に公開しています</span></h2>
+		<p class="lead">
+			練習会ごとのテーマとメニューを、サイトに載せています。次の回のメニューも前もって見られるので、予習してから参加できます。これまでの回のメニューも載っています。
+		</p>
+		<div class="links">
+			<a href={`${base}/history/`}>練馬ピックルの<wbr />練習メニューを見る<span aria-hidden="true"> →</span></a>
+		</div>
+	</div>
+	{/* スマホの見本。中身の iframe は、スクリプトが、節に近づいたときに入れる */}
+	<div class="preview" data-menus-preview data-src={`${base}/history/`}>
+		<div class="ph-phone">
+			<div class="ph-screen">
+				<div class="ph-viewport">
+					{/* 画面の上の状態の帯（Stages.astro と同じ） */}
+					<div class="ph-status" aria-hidden="true">
+						<span class="ph-clock">18:00</span>
+						<span class="ph-camera"></span>
+						<span class="ph-icons">
+							<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor">
+								<rect x="0" y="8" width="3" height="4" rx="0.8"></rect>
+								<rect x="5" y="5.5" width="3" height="6.5" rx="0.8"></rect>
+								<rect x="10" y="3" width="3" height="9" rx="0.8"></rect>
+								<rect x="15" y="0" width="3" height="12" rx="0.8"></rect>
+							</svg>
+							<svg width="26" height="12" viewBox="0 0 26 12" fill="none">
+								<rect x="0.6" y="0.6" width="22" height="10.8" rx="3.2" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"></rect>
+								<rect x="2.4" y="2.4" width="15.5" height="7.2" rx="1.8" fill="currentColor"></rect>
+								<rect x="24" y="4" width="1.6" height="4" rx="0.8" fill="currentColor" fill-opacity="0.45"></rect>
+							</svg>
+						</span>
+					</div>
+					<div class="ph-page" data-ph-page></div>
+				</div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<script>
+	document.querySelectorAll<HTMLElement>('[data-menus]').forEach(setup);
+
+	function setup(root: HTMLElement) {
+		const box = root.querySelector<HTMLElement>('[data-menus-preview]');
+		const page = box?.querySelector<HTMLElement>('[data-ph-page]');
+		const src = box?.dataset.src;
+		if (!box || !page || !src) return;
+		// 大きさを決める仕組みと、近づいたら読み込む仕組みがない古い端末では、見本を出さない（Stages.astro と同じ）
+		if (!('ResizeObserver' in window) || !('IntersectionObserver' in window)) return;
+		root.classList.add('has-phone');
+		/** 中の画面の幅（スマホの幅の CSS ピクセル）と、縮める前の縁の幅。スタイルの .preview と同じ値 */
+		const VW = 360;
+		const BZ = 9;
+		const BAND = 2;
+		/** 枠の幅: 置き場所の幅の WIDE 倍と、PMAX px の小さいほう。広い幅（2列）では右の列の幅いっぱい */
+		const WIDE = 0.78;
+		const PMAX = 280;
+		/** 2列にする幅。スタイルの @media (min-width: 50rem) と同じ */
+		const two = window.matchMedia('(min-width: 50rem)');
+		let last = '';
+		const fit = () => {
+			const w = box.clientWidth;
+			if (!w) return;
+			const s = (Math.min(PMAX, w * (two.matches ? 1 : WIDE)) - 2 * BAND) / (VW + 2 * BZ);
+			const v = String(Math.floor(s * 10000) / 10000);
+			if (v === last) return;
+			last = v;
+			box.style.setProperty('--s', v);
+		};
+		fit();
+		new ResizeObserver(fit).observe(box);
+		two.addEventListener('change', fit);
+
+		let frame: HTMLIFrameElement | null = null;
+		/** 枠の中を、次の回（今日か予定の回のうち、いちばん早い回）のカードの上の端までスクロールする。なければ、いちばん新しい回 */
+		const toNext = (f: HTMLIFrameElement) => {
+			const doc = f.contentDocument;
+			const win = f.contentWindow;
+			if (!doc || !win) return;
+			const cards = [...doc.querySelectorAll<HTMLElement>('.session[data-date]')].filter((c) => !c.hidden);
+			const ahead = cards.filter((c) => c.querySelector('.when.is-today, .when.is-planned'));
+			const pick = (list: HTMLElement[], later: boolean) =>
+				list.reduce<HTMLElement | undefined>((a, c) => (!a || (later ? c.dataset.date! > a.dataset.date! : c.dataset.date! < a.dataset.date!) ? c : a), undefined);
+			const card = pick(ahead, false) ?? pick(cards, true);
+			if (!card) return;
+			// カードの角の丸みが見えるよう、上に少しだけ空ける
+			const top = card.getBoundingClientRect().top + win.scrollY - 12;
+			win.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+		};
+		const make = () => {
+			if (frame) return;
+			const f = document.createElement('iframe');
+			frame = f;
+			f.title = '練習の記録';
+			f.addEventListener('load', () => {
+				try {
+					toNext(f);
+					// 中のリンクで、行き先の窓を決めていないものは、このページ自体を移す（ページ内の # は除く）。Stages.astro と同じ
+					f.contentDocument?.addEventListener(
+						'click',
+						(e) => {
+							const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null | undefined;
+							if (a && !a.target && !a.getAttribute('href')!.startsWith('#')) a.target = '_top';
+						},
+						true,
+					);
+				} catch {
+					/* 届かないときは、ページの上から見せ、枠の中で移る */
+				}
+				f.classList.add('is-ready');
+			});
+			f.src = src;
+			page.append(f);
+		};
+		const io = new IntersectionObserver(
+			(es) => {
+				if (es.some((e) => e.isIntersecting)) {
+					io.disconnect();
+					make();
+				}
+			},
+			{ rootMargin: '400px 0px' },
+		);
+		// 見張りを始めるのは、ページを読み込み終えて手が空いてから（帯の画像と、練習会の流れの図の準備の邪魔をしない。Stages.astro と同じ）
+		const watch = () => {
+			if ('requestIdleCallback' in window) requestIdleCallback(() => io.observe(box), { timeout: 3000 });
+			else setTimeout(() => io.observe(box), 300);
+		};
+		if (document.readyState === 'complete') watch();
+		else window.addEventListener('load', watch, { once: true });
+	}
+</script>
+
+<style>
+	.menus :where(p, h2) {
+		margin: 0;
+	}
+	/*
+	 * カードの見た目は Library.astro と同じ。スマホの見本があるときは、下の縁の余白をなくし、スマホをカードの下の端から出す（clip で影も切る）
+	 */
+	.menus {
+		display: grid;
+		gap: var(--np-space-6);
+		padding: var(--np-space-5);
+		border-radius: 1.1rem;
+		overflow: clip;
+		background: var(--brand-paper);
+		color: var(--brand-ink);
+	}
+	:global(:root[data-theme='dark']) .menus {
+		background:
+			radial-gradient(90% 70% at 0% 0%, rgba(198, 223, 74, 0.12), transparent 60%),
+			var(--brand-tile);
+		color: var(--brand-paper);
+		border: 1px solid rgba(244, 241, 230, 0.08);
+	}
+	.menus.has-phone {
+		padding-bottom: 0;
+	}
+	@supports (animation-timeline: view()) {
+		@media (prefers-reduced-motion: no-preference) {
+			.menus {
+				animation: menus-in linear both;
+				animation-timeline: view();
+				animation-range: entry 0% entry 60%;
+			}
+		}
+	}
+	@keyframes menus-in {
+		from {
+			opacity: 0;
+			transform: translateY(24px);
+		}
+	}
+	/* 見出し・文・ボタンは1つのまとまり（Library.astro と同じ 4） */
+	.text {
+		display: grid;
+		gap: var(--np-space-4);
+		align-content: start;
+		min-width: 0;
+	}
+	.menus h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--np-space-2);
+		font-size: var(--sl-text-2xl);
+		font-weight: 900;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+		color: inherit;
+	}
+	/* 狭い幅で2行になるときは「練習メニューは、／事前に公開しています」で折り返す */
+	.h2-text {
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+	}
+	.menus h2::before {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		align-self: stretch;
+		min-height: 1.2em;
+		border-radius: 999px;
+		background: var(--brand-lime);
+	}
+	.lead {
+		line-height: 1.75;
+	}
+	/* ボタンは Library.astro の .links a と同じ、縁だけの丸いボタン（2番目の行動。ライムで塗るのは一緒に練習しませんかの節のボタンだけ） */
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--np-space-3);
+		margin-top: var(--np-space-2);
+	}
+	.links a {
+		padding: var(--np-space-2) var(--np-space-4);
+		/* 1行に入らない幅では、<wbr> の所（練馬ピックルの／練習メニューを見る）でだけ折り返す。2行でも形がくずれないよう、角の丸みは 1.25rem */
+		word-break: keep-all;
+		overflow-wrap: anywhere;
+		text-align: center;
+		border-radius: 1.25rem;
+		border: 1.5px solid #2d5b1f;
+		color: #2d5b1f;
+		font-size: var(--sl-text-sm);
+		font-weight: 800;
+		line-height: 1.4;
+		text-decoration: none;
+	}
+	.links a:hover {
+		background: rgba(45, 91, 31, 0.08);
+	}
+	:global(:root[data-theme='dark']) .links a {
+		border-color: var(--brand-lime);
+		color: var(--brand-lime);
+	}
+	:global(:root[data-theme='dark']) .links a:hover {
+		background: rgba(198, 223, 74, 0.12);
+	}
+	.links a:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+
+	/*
+	 * スマホの見本。スクリプトが動かないときは出さない。狭い幅では文の下に真ん中にそろえて置き、カードの左右の余白も含めた幅から大きさを決める（スクリプトの fit）。
+	 * 中の画面は幅 360px・高さ 560px（練習会の流れの見本の 780px より低い。下を切った形）として作り、--s 倍に縮めて入れる
+	 */
+	.preview {
+		--s: 0.7;
+		--vw: 360px;
+		--vh: 560px;
+		--r: calc(46px * var(--s));
+		--bz: calc(9px * var(--s));
+		--band: 2px;
+		display: none;
+		justify-content: center;
+		min-width: 0;
+		margin-inline: calc(-1 * var(--np-space-5));
+	}
+	.has-phone .preview {
+		display: flex;
+	}
+	/* 枠。Stages.astro の .ph-phone と同じ見た目で、下の縁を描かない（カードの下の端で切れて見える） */
+	.ph-phone {
+		position: relative;
+		flex: none;
+		padding: var(--bz) var(--bz) 0;
+		border: var(--band) solid transparent;
+		border-bottom: 0;
+		border-radius: calc(var(--r) + var(--bz) + var(--band)) calc(var(--r) + var(--bz) + var(--band)) 0 0;
+		background:
+			linear-gradient(#060807, #060807) padding-box,
+			linear-gradient(135deg, #b9c2bd 0%, #59625d 14%, #1f2623 34%, #121715 52%, #2c3430 72%, #7d8782 90%, #c3ccc7 100%) border-box;
+		box-shadow:
+			inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+			0 0 0 0.5px rgba(0, 0, 0, 0.55),
+			1px 2px 2px rgba(2, 18, 10, 0.3),
+			4px 8px 14px -4px rgba(2, 18, 10, 0.35),
+			14px 24px 38px -12px rgba(2, 18, 10, 0.5);
+	}
+	.ph-phone::before {
+		content: '';
+		position: absolute;
+		inset: calc(-1 * var(--band)) calc(-1 * var(--band)) 0;
+		padding: 1px 1px 0;
+		border-radius: inherit;
+		background: linear-gradient(170deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.12) 22%, transparent 45%);
+		-webkit-mask:
+			linear-gradient(#000 0 0) content-box,
+			linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask:
+			linear-gradient(#000 0 0) content-box exclude,
+			linear-gradient(#000 0 0);
+		pointer-events: none;
+	}
+	.ph-screen {
+		position: relative;
+		width: calc(var(--vw) * var(--s));
+		height: calc(var(--vh) * var(--s));
+		overflow: hidden;
+		border-radius: var(--r) var(--r) 0 0;
+		background: var(--sl-color-bg);
+		isolation: isolate;
+	}
+	.ph-screen::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+		pointer-events: none;
+	}
+	.ph-viewport {
+		display: flex;
+		flex-direction: column;
+		width: var(--vw);
+		height: var(--vh);
+		overflow: hidden;
+		transform: scale(var(--s));
+		transform-origin: 0 0;
+	}
+	.ph-status {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		height: 46px;
+		padding: 4px 30px 0 34px;
+		box-sizing: border-box;
+		background: var(--sl-color-bg-nav);
+		color: var(--sl-color-white);
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.01em;
+	}
+	.ph-status > *,
+	.ph-icons > * {
+		margin: 0;
+	}
+	.ph-icons {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.ph-icons svg {
+		display: block;
+	}
+	.ph-camera {
+		position: absolute;
+		top: 14px;
+		left: 50%;
+		width: 62px;
+		height: 20px;
+		transform: translateX(-50%);
+		border-radius: 999px;
+		background: #000;
+	}
+	.ph-camera::after {
+		content: '';
+		position: absolute;
+		top: 6px;
+		right: 9px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 35%, #2a3b4a, #0a0f14 60%);
+	}
+	.ph-page {
+		flex: 1;
+		min-height: 0;
+		margin: -2px 0 0;
+		background: var(--sl-color-bg);
+	}
+	.ph-page :global(iframe) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		border: 0;
+		opacity: 0;
+		transition: opacity 0.3s ease;
+	}
+	.ph-page :global(iframe.is-ready) {
+		opacity: 1;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ph-page :global(iframe) {
+			transition: none;
+		}
+	}
+
+	/*
+	 * 広い幅（50rem から）: 2列にし、左に見出し・文・ボタン、右にスマホの見本を置く（練習会の流れの節とは左右を逆にする）。
+	 * スマホはカードの下の端にそろえる。文はスマホの高さの中で上下の真ん中に置く（上にそろえると、文の下に大きな空きが残ったため）
+	 */
+	@media (min-width: 50rem) {
+		.menus {
+			padding: var(--np-space-6);
+		}
+		.menus.has-phone {
+			grid-template-columns: minmax(0, 1fr) 17.5rem;
+			column-gap: var(--np-space-7);
+			padding-bottom: 0;
+		}
+		.has-phone .text {
+			align-self: center;
+			padding-bottom: var(--np-space-6);
+		}
+		.has-phone .preview {
+			align-self: end;
+			margin-inline: 0;
+		}
+	}
+</style>

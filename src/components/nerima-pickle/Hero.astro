@@ -47,9 +47,9 @@
  * 絵（パドル・ボール・月桂樹・桜・大根）と色は元のまま。
  * 名前の文字は、白い塗りに深い緑の縁のままにする。濃い緑の塗りに白の太い縁（袋文字）も作って見比べ、一度入れたが、書き手が元に戻した（2026-12-07）。
  * 画像の文字は Noto Sans JP Bold（SIL OFL 1.1）で描いた（書き手が見本から選んだ 2026-12-07。前のヒラギノ角ゴ Heavy は太くて読みにくかった）。書体ファイルはリポジトリに入れない。
- * 紋章の画像はどの幅でも角丸のカードにする。スマホ・タブレットの幅（50rem 未満）では、カードの左右を画面の端から 16px の線（外の線）にそろえ、
- * パソコンの幅では真ん中に置く（書き手が決めた 2026-12-12。前は、スマホの幅では画像を画面の端から端まで出していた〔書き手の注文 2026-12-07〕。
- * 左右の端の線がばらばらだったので、線を2本にそろえた。CSS の「左右の端の線」の説明）。
+ * 紋章の画像は、スマホ・タブレットの幅（50rem 未満）では画面の端から端まで出し、角丸と影を付けない（書き手の注文 2026-12-07）。
+ * パソコンの幅では角丸のカードにして真ん中に置く。左右の端を外の線（16px）にそろえた角丸のカードの形も、切り替えて見比べたが、
+ * 書き手は端から端までの形を選んだ（2026-12-12。CSS の「左右の端の線」の説明）。
  * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る（書き手の指摘 2026-12-07: グラデーションは汚く見える）。
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
@@ -71,7 +71,7 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 			{/* 地域の札。紋章より先に読む（読み上げでも先）。どの幅でも1行（CSS の .region の説明） */}
 			<p class="region">練馬・板橋・新座のピックルボールサークル</p>
 			<div class="brand">
-				<Image src={bannerBg} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, calc(100vw - 2rem)" quality={88} class="banner" loading="eager" fetchpriority="high" />
+				<Image src={bannerBg} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={88} class="banner" loading="eager" fetchpriority="high" />
 				<Fragment set:html={crest} />
 			</div>
 		</div>
@@ -136,29 +136,6 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		</ul>
 		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
 	</div>
-	{/* 見比べ用（開発サーバーだけ。書き手が2つの案を選ぶまでの仮。決まったら消す 2026-12-12）: 紋章のカードの左右の隙間を取らない版に切り替える */}
-	{import.meta.env.DEV && (
-		<>
-			<button type="button" class="hero-ab" aria-pressed="false">案: 隙間あり</button>
-			<script is:inline>
-				(() => {
-					const btn = document.currentScript.previousElementSibling;
-					const band = btn.closest('.band');
-					const set = (on) => {
-						band.classList.toggle('bleed', on);
-						btn.textContent = on ? '案: 隙間なし' : '案: 隙間あり';
-						btn.setAttribute('aria-pressed', String(on));
-						try { localStorage.setItem('np-hero-ab', on ? 'bleed' : ''); } catch {}
-					};
-					let on = false;
-					try { on = localStorage.getItem('np-hero-ab') === 'bleed'; } catch {}
-					if (new URLSearchParams(location.search).get('hero') === 'bleed') on = true;
-					set(on);
-					btn.addEventListener('click', () => set(!band.classList.contains('bleed')));
-				})();
-			</script>
-		</>
-	)}
 </section>
 
 <style>
@@ -227,8 +204,8 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		white-space: nowrap;
 	}
 	/*
-	 * 紋章のカード: 角丸と影は .brand に付け、.brand の overflow: hidden で画像の角を丸く切る（どの幅でも同じ値。書き手が決めた 2026-12-12）。
-	 * スマホ・タブレットの幅では、帯の中の幅いっぱい（左右とも外の線まで。画面の幅 − 32px）に広げる。画像の縦横の比（1600×878）は変えない
+	 * 紋章のカード: 角丸と影は .brand に付け、.brand の overflow: hidden で画像の角を丸く切る（パソコンの幅）。
+	 * スマホ・タブレットの幅では、画面の端から端まで広げ、角丸と影を外す（下の @media）。画像の縦横の比（1600×878）は変えない
 	 */
 	.brand {
 		justify-self: stretch;
@@ -490,10 +467,11 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 	/*
 	 * スマホ・タブレットの縦: 帯の緑の地は画面の左右の端まで広げて角丸をなくす（トップページの帯と同じ）。
 	 * 左右の端の線（書き手が決めた 2026-12-12: 左右の始まりと終わりの位置がばらばらだったので、線を2本だけにする）:
-	 *   - 外の線: 画面の端から Starlight の本文の余白（--sl-content-pad-x。今は 16px）の所。帯の中身（地域の札・紋章のカード・吹き出し・見出し・数字・ボタン）、
+	 *   - 外の線: 画面の端から Starlight の本文の余白（--sl-content-pad-x。今は 16px）の所。帯の中身（地域の札・吹き出し・見出し・数字・ボタン）、
 	 *     下の節のカード、カードに入っていない節（練習会の流れ）をここにそろえる。帯の左右の余白はこの値をそのまま使う（帯は同じ値だけ外へ広げているので、中身は本文と同じ線に来る）。
 	 *   - 中の線: カードの中の文（カードの縁 1px ＋ 内側の余白 24px で 41px）。各節の部品が決める。
-	 *   紋章の画像だけを画面の端から端まで出す形（2026-12-07）はやめ、ほかと同じ外の線にそろえたカードにした。
+	 *   紋章の画像だけは線の外で、画面の端から端まで出す（帯の地と同じく、まとまりの外枠として扱う）。外の線にそろえた角丸のカードも見比べたが、
+	 *   書き手は端から端までを選んだ（2026-12-12）。
 	 * 帯の上の余白は、ページのいちばん上なので小さめ（12px）にし、札と紋章の間（8px）より広くする（札が紋章に付いて見えるように）
 	 */
 	@media (max-width: 49.99rem) {
@@ -501,6 +479,11 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
 			padding-top: var(--np-space-3);
 			padding-inline: var(--sl-content-pad-x, 1rem);
+		}
+		.brand {
+			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			border-radius: 0;
+			box-shadow: none;
 		}
 	}
 	/* 幅の狭いスマホ（約360px 未満）では、時間の数字を少し小さくして3つを1行に収める */
@@ -609,26 +592,5 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		.brand :global(.crest *) {
 			animation: none;
 		}
-	}
-
-	/* 見比べ用（開発サーバーだけ。決まったら消す）: スマホ・タブレットの幅で、紋章を画面の端から端まで広げ、角丸と影を外す */
-	@media (max-width: 49.99rem) {
-		.band.bleed .brand {
-			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
-			border-radius: 0;
-			box-shadow: none;
-		}
-	}
-	.hero-ab {
-		position: fixed;
-		right: 12px;
-		bottom: 12px;
-		z-index: 100;
-		padding: 8px 14px;
-		border: 2px solid #c8e64a;
-		border-radius: 999px;
-		background: #0c4226;
-		color: #f4f1e6;
-		font: 600 14px/1 system-ui, sans-serif;
 	}
 </style>

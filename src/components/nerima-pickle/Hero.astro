@@ -27,6 +27,8 @@
  * 目安: iPhone の 390×844（Safari の上下の帯を除いて見える高さ約660px）で、画像・見出し・数字・ボタンが収まる。
  * iPhone SE（375×667。見える高さ約560px）でも、なるべく数字まで。そのため、帯は画面のいちばん上から始め（nerima-pickle.astro）、余白を詰める。
  * 「ピックルボールサークル」の添え書きは外した（書き手の指摘 2026-12-07: 画像のパドルとボールで分かる）。共有の画像には残す。
+ * その後、紋章の帯の名前の上に、活動する地域の札「練馬・板橋・新座の／ピックルボールサークル」を足した（書き手の注文 2026-12-12。CSS の .region の説明）。
+ * 札の分だけ帯が高くなる。360×640・400×780 の画面でも、開いてすぐ（スクロールなし）に数字3つまで見える。
  * 見出しの言葉と数字の言葉は src/config/nerima-pickle.ts（共有の画像と同じもの）。言い方を変えない。
  *
  * 帯の形はページ全体の見直し（nerima-pickle.astro の「見直し」）で次のように変え、書き手がそのまま採った（2026-12-07）:
@@ -47,13 +49,23 @@
  * 画像の下は、グラデーションを敷かず帯の緑とくっきり区切る（書き手の指摘 2026-12-07: グラデーションは汚く見える）。パソコンの幅では、角丸のカードにして真ん中に置く。
  * ページの h1（Starlight の題名「練馬ピックル」）は見た目では隠す（nerima-pickle.astro）。名前は画像が示し、読み上げは h1 にする。
  */
-import { Image } from 'astro:assets';
+import { Image, type LocalImageProps } from 'astro:assets';
 import { NP_BASIC_SHARE, NP_FACTS, NP_HEADLINE_LINES, NP_LEAD, npHeadlineLineHtml } from '../../config/nerima-pickle';
 import bannerBg from '../../assets/nerima-pickle/banner-bg.jpg';
 import crestSvg from '../../assets/nerima-pickle/crest.svg?raw';
 
 // 紋章と名前の SVG。飾りなので読み上げない。中の部品の class（np-stem など）は下の CSS で動かす
 const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" focusable="false" ');
+// 地の画像の指定。札の地（.region-strip）と紋章の下（.brand）で同じものを使い、同じ URL を選ばせる
+const bannerProps: LocalImageProps = {
+	src: bannerBg,
+	alt: '',
+	widths: [400, 800, 1200, 1600],
+	sizes: '(min-width: 50rem) 40rem, 100vw',
+	quality: 88,
+	loading: 'eager',
+	fetchpriority: 'high',
+};
 ---
 
 <section class="band">
@@ -61,9 +73,16 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		{/* 名前は h1 で読むので、画像は飾りとして扱う。
 		   画質は 88（最初に出る主役の画像なので、重くしすぎない）。開発サーバーは画像を替えても同じ URL で古い画像を返すので、
 		   画像を替えたときは、前に使っていない値に変えて読み込み直させる（使った値: 90〜96。2026-12-07） */}
-		<div class="brand">
-			<Image src={bannerBg} alt="" widths={[400, 800, 1200, 1600]} sizes="(min-width: 50rem) 40rem, 100vw" quality={88} class="banner" loading="eager" fetchpriority="high" />
-			<Fragment set:html={crest} />
+		<div class="emblem">
+			{/* 地域の札の地。下の画像と同じ指定にして、同じ画像を使い回す（読み込みは1回。CSS の .region-strip の説明） */}
+			<div class="region-strip">
+				<Image {...bannerProps} class="banner" />
+			</div>
+			<div class="brand">
+				<Image {...bannerProps} class="banner" />
+				<Fragment set:html={crest} />
+			</div>
+			<p class="region"><span>練馬・板橋・新座の</span><span>ピックルボールサークル</span></p>
 		</div>
 		{/*
 		  紋章を動かすかを、描く前に決める（コードのレビューの UI の指摘 2026-12-07。書き手がそのとおりにすると決めた）:
@@ -158,10 +177,58 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		min-width: 0;
 		container-type: inline-size;
 	}
-	.brand {
+	/*
+	 * 紋章の帯（水色の地）。上から、地域の札の地（.region-strip）→ 紋章の画像（.brand）。札（.region）はその上に重ねる。
+	 * 札の大きさと置き場所は帯の幅（cqi）で決める。--strip は札の地の高さ、--name-top は画像の上の端から名前の文字（縁を含む）の上の端までの長さ（どちらも画像の座標 1600×878 の px）
+	 */
+	.emblem {
+		--strip: 363.3;
+		--name-top: 55;
 		position: relative;
 		overflow: hidden;
 		margin-bottom: var(--np-space-2);
+		container-type: inline-size;
+	}
+	/*
+	 * 地域の札（書き手の注文 2026-12-12: 見た人が「住んでいる所だ、近い、行きたい」と思えるよう、活動する地域を最初の画面のスクロールしない所に載せる）。
+	 * 場所は書き手が選んだ: 紋章の帯の中、「練馬ピックル」の文字の上。言葉は書き手が決めた2行（「練馬・板橋・新座の」「ピックルボールサークル」）。言い方を変えない。
+	 * 見た目は Instagram のリールの表紙の札に合わせる（クリーム色の地 rgba(255,247,230,0.95)・深い緑の文字 #1E3A2B・太さ 600・中央ぞろえ・角丸は文字の半分ほど・薄い影）。
+	 * 文字の大きさは帯の幅に合わせ、360px の幅で 15px ほど（最小 15px・最大 18px）。紋章が動く間も動かさず、最初から出しておく（名前と同じ。紋章の動きの部品には入れない）。
+	 * 置き場所: 帯の上の端から名前の文字の上の端までの真ん中に、札の真ん中を合わせる（上と下の空きがそろう）
+	 */
+	.region {
+		position: absolute;
+		top: calc((var(--strip) + var(--name-top)) / 1600 * 50cqi);
+		left: 50%;
+		transform: translate(-50%, -50%);
+		margin: 0;
+		padding: 0.33em 0.8em 0.38em;
+		border-radius: 0.5em;
+		background: rgba(255, 247, 230, 0.95);
+		box-shadow: 0 0.12em 0.5em rgba(0, 0, 0, 0.18);
+		color: #1e3a2b;
+		font-size: clamp(0.9375rem, 4.15cqi, 1.125rem);
+		font-weight: 600;
+		line-height: 1.32;
+		letter-spacing: 0.02em;
+		text-align: center;
+		white-space: nowrap;
+	}
+	.region span {
+		display: block;
+	}
+	/*
+	 * 札の地: 紋章の画像の上に、同じ地の画像の上の端から --strip の高さだけを出す。
+	 * 地の青海波は縦に約 121.1px（画像の座標）ごとに同じ模様をくり返すので、高さをその整数倍（スマホとパソコンの幅は3つ分の 363.3、タブレットの縦は2つ分の 242.2）にすると、
+	 * 札の地の下の端と紋章の画像の上の端で模様がつながり、継ぎ目が見えない。画像を伸ばしたり、地の絵を描き直したりはしない（紋章と地の大きさの比は今の画像のまま）
+	 */
+	.region-strip {
+		aspect-ratio: 1600 / var(--strip);
+		overflow: hidden;
+	}
+	.brand {
+		position: relative;
+		overflow: hidden;
 	}
 	.banner {
 		display: block;
@@ -417,8 +484,14 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
 			padding-top: 0;
 		}
-		.brand {
+		.emblem {
 			margin-inline: calc(-1 * var(--np-space-4));
+		}
+	}
+	/* タブレットの縦（帯が画面の端まで広がり、紋章が大きい）では、札の上下が空きすぎるので、札の地を模様2つ分に詰める。パソコンの幅は紋章をカードにして小さく出すので、スマホと同じ3つ分にする */
+	@media (min-width: 36rem) and (max-width: 49.99rem) {
+		.emblem {
+			--strip: 242.2;
 		}
 	}
 	/* 幅の狭いスマホ（約360px 未満）では、時間の数字を少し小さくして3つを1行に収める */
@@ -446,7 +519,7 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 	 * 前は左に画像のカード、右に見出しの2列にしていたが、見出しが列の幅で小さく止まり、インパクトが弱かった（書き手の指摘 2026-12-07）。
 	 * 帯はカードにせず、画面の左右いっぱいに広げる。左右いっぱいの地は border-image の外側への広がり（outset）で描く
 	 * （100vw の幅にすると、スクロールバーの分だけ横にはみ出すため）。
-	 * 画像は角丸のカードにし、最初の画面にボタンまで入るよう、高さを画面の高さの 36% ほどに抑える。
+	 * 画像は角丸のカードにし、最初の画面にボタンまで入るよう、高さを画面の高さの 36% ほどに抑える（札の地を足してからは、札の地と合わせて 42%）。
 	 * 画像は 1600px の幅で作り直した（書き手の指摘 2026-12-07: 1200px くらいの幅で粗い。線のがたつきもなめらかにした）。幅は 40rem で止める
 	 */
 	@media (min-width: 50rem) {
@@ -460,8 +533,9 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 			text-align: center;
 			gap: var(--np-space-5);
 		}
-		.brand {
-			width: min(100%, 40rem, 36svh * 1600 / 878);
+		/* 札の地を足した分、高さの上限を少し広げ（画面の高さの 36% → 42%）、幅をその分だけ狭める（紋章を小さくしすぎず、ボタンまで最初の画面に入れる） */
+		.emblem {
+			width: min(100%, 40rem, 42svh * 1600 / (878 + 363.3));
 			border-radius: 1rem;
 			box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.6);
 		}

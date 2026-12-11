@@ -136,6 +136,29 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		</ul>
 		<a class="jump" href="#join">参加のしかたを見る<span aria-hidden="true"> ↓</span></a>
 	</div>
+	{/* 見比べ用（開発サーバーだけ。書き手が2つの案を選ぶまでの仮。決まったら消す 2026-12-12）: 紋章のカードの左右の隙間を取らない版に切り替える */}
+	{import.meta.env.DEV && (
+		<>
+			<button type="button" class="hero-ab" aria-pressed="false">案: 隙間あり</button>
+			<script is:inline>
+				(() => {
+					const btn = document.currentScript.previousElementSibling;
+					const band = btn.closest('.band');
+					const set = (on) => {
+						band.classList.toggle('bleed', on);
+						btn.textContent = on ? '案: 隙間なし' : '案: 隙間あり';
+						btn.setAttribute('aria-pressed', String(on));
+						try { localStorage.setItem('np-hero-ab', on ? 'bleed' : ''); } catch {}
+					};
+					let on = false;
+					try { on = localStorage.getItem('np-hero-ab') === 'bleed'; } catch {}
+					if (new URLSearchParams(location.search).get('hero') === 'bleed') on = true;
+					set(on);
+					btn.addEventListener('click', () => set(!band.classList.contains('bleed')));
+				})();
+			</script>
+		</>
+	)}
 </section>
 
 <style>
@@ -586,5 +609,26 @@ const crest = crestSvg.replace('<svg ', '<svg class="crest" aria-hidden="true" f
 		.brand :global(.crest *) {
 			animation: none;
 		}
+	}
+
+	/* 見比べ用（開発サーバーだけ。決まったら消す）: スマホ・タブレットの幅で、紋章を画面の端から端まで広げ、角丸と影を外す */
+	@media (max-width: 49.99rem) {
+		.band.bleed .brand {
+			margin-inline: calc(-1 * var(--sl-content-pad-x, 1rem));
+			border-radius: 0;
+			box-shadow: none;
+		}
+	}
+	.hero-ab {
+		position: fixed;
+		right: 12px;
+		bottom: 12px;
+		z-index: 100;
+		padding: 8px 14px;
+		border: 2px solid #c8e64a;
+		border-radius: 999px;
+		background: #0c4226;
+		color: #f4f1e6;
+		font: 600 14px/1 system-ui, sans-serif;
 	}
 </style>

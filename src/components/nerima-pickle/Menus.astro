@@ -10,7 +10,8 @@
  * スマホの見本（書き手の指示 2026-12-12: 予定を見るのはメンバーで、スマホで見るので、スマホの枠で見せると、初めて来る人がここで練習する様子を思い描ける）:
  * - 中身は練習の記録のページを iframe で、スマホの幅（360px）のまま描き、枠に合わせて縮める（--s）。指でスクロールできる。自動では動かさない。
  * - 枠の中は見た日から見て次の回（「今日」か「予定」の札が付いた回のうち、いちばん早い回）のカードの上の端から始め、札と日付が最初に目に入るようにする。
- *   そういう回がないときは、いちばん新しい回から始める。札は練習の記録のページの台本が付けるので、読み込んだあとで中の文書を見て決める（同じサイトなので手が届く）。
+ *   練習の記録のページは今日からあとの回だけを日付の順に並べる（書き手が決めた 2026-12-12）ので、その回は一覧の一番上のカードになる。
+ *   そういう回がないときは、ページの上（予定がまだないという文と、月を選ぶセレクトボックス）から見せる。札は練習の記録のページの台本が付けるので、読み込んだあとで中の文書を見て決める（同じサイトなので手が届く）。
  * - 「練習会の流れ」の節のスマホの見本（Stages.astro。中身はその日の練習メニューで、図が動く）と一目で違うものに見せる（書き手の注文 2026-12-12:
  *   同じスマホの枠が2つ続くと違いが分からない）。言葉は足さず、見た目と置き方で分ける:
  *   - 節をカード（Who.astro・Library.astro と同じ地）にし、その中に置く。練習会の流れの見本はカードのない地にスマホ全体が立っている。
@@ -104,16 +105,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		two.addEventListener('change', fit);
 
 		let frame: HTMLIFrameElement | null = null;
-		/** 枠の中を、次の回（今日か予定の回のうち、いちばん早い回）のカードの上の端までスクロールする。なければ、いちばん新しい回 */
+		/** 枠の中を、次の回（今日か予定の回のうち、いちばん早い回）のカードの上の端までスクロールする。なければ、ページの上のまま */
 		const toNext = (f: HTMLIFrameElement) => {
 			const doc = f.contentDocument;
 			const win = f.contentWindow;
 			if (!doc || !win) return;
-			const cards = [...doc.querySelectorAll<HTMLElement>('.session[data-date]')].filter((c) => !c.hidden);
-			const ahead = cards.filter((c) => c.querySelector('.when.is-today, .when.is-planned'));
-			const pick = (list: HTMLElement[], later: boolean) =>
-				list.reduce<HTMLElement | undefined>((a, c) => (!a || (later ? c.dataset.date! > a.dataset.date! : c.dataset.date! < a.dataset.date!) ? c : a), undefined);
-			const card = pick(ahead, false) ?? pick(cards, true);
+			const ahead = [...doc.querySelectorAll<HTMLElement>('.session[data-date]')].filter(
+				(c) => !c.hidden && c.querySelector('.when.is-today, .when.is-planned'),
+			);
+			const card = ahead.reduce<HTMLElement | undefined>((a, c) => (!a || c.dataset.date! < a.dataset.date! ? c : a), undefined);
 			if (!card) return;
 			// カードの角の丸みが見えるよう、上に少しだけ空ける
 			const top = card.getBoundingClientRect().top + win.scrollY - 12;

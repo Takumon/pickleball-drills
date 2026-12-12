@@ -1,6 +1,6 @@
 ---
 /**
- * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会の練習メニューを並べる（月は新しい月が上、同じ月の中は日付の古い順。displayOrder）。
+ * 練習の記録（書き手が決めた 2026-12-03）。練馬ピックルの練習会の練習メニューを並べる。
  * 読む人はサークルのメンバー（B）とサークルの外の人（C）で、家でじっくり見る（docs/principles.md の「読者」）。入口はトップページの一番下の「運営しているサークル」のカードと、サイドバーの一番下の「練習の記録」。
  * トップページには区画を置かない（大抵の人には関係がないため。書き手の指摘 2026-12-03）。
  *
@@ -10,41 +10,46 @@
  * - 載せてよい情報はデータのファイルの先頭に書いた。会場・時刻・参加者は出さない。
  * - 見た目はトップページ（index.astro）に合わせる: 深い緑・生成り・ライム、角の丸いカード。サイドバーは出さない（splash）。
  *
- * 出す範囲（書き手が決めた 2026-12-03。記録が増えても全部は出さない。CI を毎日動かさない）:
- * - 見た人のブラウザの今日（日本時間）の前後1か月（30日前〜30日後。境目の日は含める）の回だけを出す。今日の回に「今日」、後の回に「予定」の印。
- *   HTML にはビルドした日の2か月前より新しい回（と未来の回）を入れ、範囲の外は台本（practice-records.ts の historyScript）で隠す。JS が動かないときは HTML の回を全部出す。
- * - 古い回は月ごとのページ（/history/YYYY-MM/。[month].astro）で見る。一番下の「過去の練習メニューを見る」は、範囲より古い回のうち一番新しい回の月へ行く。
- * - /history/#<id> で開いた回が表示されていない（範囲の外・HTML にない）ときは、その月のページの同じ回へ移る。直近の回のリンクを /history/#<id> で配っても、古くなったあとも開ける。
+ * 出す回と並び（書き手が決めた 2026-12-12。前は今日の前後30日の回を、月は新しい月が上に並べていた）:
+ * - 今日からあとの回だけを、日付の古い順（今日 → 先の日。同じ日は前半 → 後半）に、月をまたいでも1本で並べる。下へスクロールするほど先の回になる。
+ *   一番上が今日か次の回になるので、予定を見に来たメンバーがすぐ見つけられる。
+ * - 過ぎた回は上のセレクトボックスで月を選び、月ごとのページ（/history/YYYY-MM/。[month].astro）で見る。
+ * - 「今日」は見た人の端末の日付（日本時間）で決める。サイトは push したときにしかビルドしない（CI を毎日動かさない）ので、ビルドした日で切らない。
+ *   HTML にはビルドした日からあとの回を入れ、見た人の今日より前になった回を台本（practice-records.ts の historyScript）で隠す。「今日」「予定」の札も同じ台本が付ける。
+ *   JS が動かないときは、HTML の回を全部出す。
+ * - 今日からあとの回が1つもないときは、その旨の文を出す（セレクトボックスは上にある）。
+ * - /history/#<id> で開いた回が表示されていない（過ぎた回・HTML にない）ときは、その月のページの同じ回へ移る。直近の回のリンクを /history/#<id> で配っても、過ぎたあとも開ける。
+ * - 紹介ページ（/nerima-pickle/）の「練習メニューは、事前に公開しています」の節は、このページをスマホの枠に映し、今日か次の回のカードから見せる（nerima-pickle/Menus.astro）。
  */
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import HistoryMonthSelect from '../../components/HistoryMonthSelect.astro';
 import PracticeRecordCard from '../../components/PracticeRecordCard.astro';
-import { historyScript, practiceRecords, recentForBuild } from '../../lib/practice-records';
+import { historyScript, practiceRecords, recordMonths, upcomingForBuild } from '../../lib/practice-records';
 
 // 全部の回のメニューが読めるか、ドリルと派生形があるか、合計が練習の長さを超えないか、id が重ならないかも、ここで確かめる。外れたらビルドを止める
 const all = await practiceRecords();
-const { shown, olderMonth } = recentForBuild(all);
+const shown = upcomingForBuild(all);
+const months = recordMonths(all);
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const script = historyScript({ recent: true, base, all: all.map((r) => [r.key, r.date]) });
+const script = historyScript({ upcoming: true, base, all: all.map((r) => [r.key, r.date]) });
 
-const DESCRIPTION = '練馬ピックルの練習会の練習メニューの記録です。前後1か月の回の開催日・練習の長さ・面数と人数の目安を、月は新しい順、同じ月の中は日付の順に載せています。古い回は月ごとに見られます。';
+const DESCRIPTION = '練馬ピックルの練習会の練習メニューです。今日からあとの回の開催日・練習の長さ・面数と人数の目安を、日付の順に載せています。これまでの回は月ごとに見られます。';
 ---
 
 <StarlightPage frontmatter={{ title: '練習の記録', template: 'splash', description: DESCRIPTION }}>
 	<div class="history not-content">
-		<p class="lead">練馬ピックルの練習会の練習メニューです。今日の前後1か月の回を、月は新しい順、同じ月の中は日付の順に載せています。メニューを開くと、ドリルの図が動きます。</p>
+		<p class="lead">練馬ピックルの練習会の練習メニューです。今日からあとの回を日付の順に載せています。メニューを開くと、ドリルの図が動きます。</p>
+
+		<div class="months">
+			<HistoryMonthSelect months={months} />
+		</div>
 
 		<ol class="sessions">
 			{shown.map((s) => <PracticeRecordCard record={s} />)}
 		</ol>
-		<p class="empty" hidden>この期間の練習はありません。</p>
+		<p class="empty" hidden={shown.length > 0}>今日からあとの練習会の予定はまだありません。</p>
 
-		{olderMonth && (
-			<a class="older" href={`${base}/history/${olderMonth}/`}>
-				過去の練習メニューを見る<span aria-hidden="true">→</span>
-			</a>
-		)}
-
-		{/* 一覧の直後に置き、描く前に範囲の外を隠す（# の回までのスクロールがずれないように） */}
+		{/* 一覧の直後に置き、描く前に過ぎた回を隠す（# の回までのスクロールがずれないように） */}
 		<script is:inline set:html={script} />
 	</div>
 </StarlightPage>
@@ -60,6 +65,10 @@ const DESCRIPTION = '練馬ピックルの練習会の練習メニューの記�
 		line-height: 1.75;
 		color: var(--sl-color-gray-2);
 	}
+	/* 文とセレクトボックスは1つのまとまり。一覧はその下に大きめに空けて置く */
+	.months {
+		margin-top: 1rem;
+	}
 	.sessions {
 		display: grid;
 		gap: 1rem;
@@ -67,20 +76,15 @@ const DESCRIPTION = '練馬ピックルの練習会の練習メニューの記�
 		padding: 0;
 		list-style: none;
 	}
+	/* 出す回がないときは、一覧の余白を取らず、文をその場所に出す */
+	.sessions:not(:has(> li:not([hidden]))) {
+		margin: 0;
+	}
 	.empty[hidden] {
 		display: none;
 	}
 	.empty {
 		margin: 1.75rem 0 0;
 		font-weight: 700;
-	}
-	/* 一覧の下の文字のリンク。カードの「動く図でやり方を見る」より控えめにする */
-	.older {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin-top: 1.75rem;
-		font-weight: 700;
-		color: var(--sl-color-text-accent);
 	}
 </style>

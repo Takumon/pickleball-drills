@@ -9,9 +9,9 @@
  *
  * スマホの見本（書き手の指示 2026-12-12: 予定を見るのはメンバーで、スマホで見るので、スマホの枠で見せると、初めて来る人がここで練習する様子を思い描ける）:
  * - 中身は練習の記録のページを iframe で、スマホの幅（360px）のまま描き、枠に合わせて縮める（--s）。指でスクロールできる。自動では動かさない。
- * - 枠の中は見た日から見て次の回（「今日」か「予定」の札が付いた回のうち、いちばん早い回）のカードの上の端から始め、札と日付が最初に目に入るようにする。
- *   練習の記録のページは今日からあとの回だけを日付の順に並べる（書き手が決めた 2026-12-12）ので、その回は一覧の一番上のカードになる。
- *   そういう回がないときは、ページの上（予定がまだないという文と、月を選ぶセレクトボックス）から見せる。札は練習の記録のページの台本が付けるので、読み込んだあとで中の文書を見て決める（同じサイトなので手が届く）。
+ * - 枠の中は練習の記録のページの一番上（題名・説明の文・見る回のセレクトボックス）から見せ、スクロールしない（書き手が決めた 2026-12-12）。
+ *   練習の記録のページは今後の予定だけを日付の順に並べるので、一番上のすぐ下が次の回になる。
+ *   前は次の回のカードまで中をスクロールしていたが、書き手のスマホでは 12/24 の回から見えていた。一番上から見せれば、ずれようがない。
  * - 「練習会の流れ」の節のスマホの見本（Stages.astro。中身はその日の練習メニューで、図が動く）と一目で違うものに見せる（書き手の注文 2026-12-12:
  *   同じスマホの枠が2つ続くと違いが分からない）。言葉は足さず、見た目と置き方で分ける:
  *   - 節をカード（Who.astro・Library.astro と同じ地）にし、その中に置く。練習会の流れの見本はカードのない地にスマホ全体が立っている。
@@ -105,20 +105,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		two.addEventListener('change', fit);
 
 		let frame: HTMLIFrameElement | null = null;
-		/** 枠の中を、次の回（今日か予定の回のうち、いちばん早い回）のカードの上の端までスクロールする。なければ、ページの上のまま */
-		const toNext = (f: HTMLIFrameElement) => {
-			const doc = f.contentDocument;
-			const win = f.contentWindow;
-			if (!doc || !win) return;
-			const ahead = [...doc.querySelectorAll<HTMLElement>('.session[data-date]')].filter(
-				(c) => !c.hidden && c.querySelector('.when.is-today, .when.is-planned'),
-			);
-			const card = ahead.reduce<HTMLElement | undefined>((a, c) => (!a || c.dataset.date! < a.dataset.date! ? c : a), undefined);
-			if (!card) return;
-			// カードの角の丸みが見えるよう、上に少しだけ空ける
-			const top = card.getBoundingClientRect().top + win.scrollY - 12;
-			win.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
-		};
 		const make = () => {
 			if (frame) return;
 			const f = document.createElement('iframe');
@@ -126,7 +112,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			f.title = '練習の記録';
 			f.addEventListener('load', () => {
 				try {
-					toNext(f);
 					// 中のリンクで、行き先の窓を決めていないものは、このページ自体を移す（ページ内の # は除く）。Stages.astro と同じ
 					f.contentDocument?.addEventListener(
 						'click',
@@ -137,7 +122,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 						true,
 					);
 				} catch {
-					/* 届かないときは、ページの上から見せ、枠の中で移る */
+					/* 届かないときは、枠の中で移る */
 				}
 				f.classList.add('is-ready');
 			});

@@ -26,14 +26,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const label = fmtMonth(month);
 const script = historyScript({ upcoming: false, base });
 
-const TITLE = `練習の記録（${label}）`;
+const TITLE = `練馬ピックルの練習メニュー（${label}）`;
 const DESCRIPTION = `練馬ピックルの練習会の、${label}の練習メニューの記録です。開催日・練習の長さ・面数と人数の目安を、日付の順に載せています。`;
 ---
 
 <StarlightPage frontmatter={{ title: TITLE, template: 'splash', description: DESCRIPTION }}>
 	<div class="history not-content">
 		<a class="back" href={`${base}/history/`}><span aria-hidden="true">←</span>今後の予定へ</a>
-		<p class="lead">練馬ピックルの練習会の、{label}の練習メニューです。メニューを開くと、ドリルの図が動きます。</p>
+		{/* 題名の下の説明の文は置かない（/history/ と同じ。書き手の指摘 2026-12-12） */}
 
 		<div class="months">
 			<HistoryMonthSelect months={months} current={month} />
@@ -60,11 +60,6 @@ const DESCRIPTION = `練馬ピックルの練習会の、${label}の練習メニ
 		margin-bottom: 0.75rem;
 		font-weight: 700;
 		color: var(--sl-color-text-accent);
-	}
-	.lead {
-		margin: 0;
-		line-height: 1.75;
-		color: var(--sl-color-gray-2);
 	}
 	.months {
 		margin-top: 1rem;

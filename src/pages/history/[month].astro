@@ -33,7 +33,7 @@ const DESCRIPTION = `練馬ピックルの練習会の、${label}の練習メニ
 <StarlightPage frontmatter={{ title: TITLE, template: 'splash', description: DESCRIPTION }}>
 	<div class="history not-content">
 		<a class="back" href={`${base}/history/`}><span aria-hidden="true">←</span>今後の予定へ</a>
-		<p class="lead">練馬ピックルの練習会の、{label}の練習メニューです。メニューを開くと、ドリルの図が動きます。</p>
+		{/* 題名の下の説明の文は置かない（/history/ と同じ。書き手の指摘 2026-12-12） */}
 
 		<div class="months">
 			<HistoryMonthSelect months={months} current={month} />
@@ -60,11 +60,6 @@ const DESCRIPTION = `練馬ピックルの練習会の、${label}の練習メニ
 		margin-bottom: 0.75rem;
 		font-weight: 700;
 		color: var(--sl-color-text-accent);
-	}
-	.lead {
-		margin: 0;
-		line-height: 1.75;
-		color: var(--sl-color-gray-2);
 	}
 	.months {
 		margin-top: 1rem;

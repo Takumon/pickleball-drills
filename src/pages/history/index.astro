@@ -38,7 +38,7 @@ const DESCRIPTION = '練馬ピックルの練習会の練習メニューです�
 
 <StarlightPage frontmatter={{ title: '練馬ピックルの練習メニュー', template: 'splash', description: DESCRIPTION }}>
 	<div class="history not-content">
-		<p class="lead">練馬ピックルの練習会の練習メニューです。今日からあとの回を日付の順に載せています。メニューを開くと、ドリルの図が動きます。</p>
+		{/* 題名の下の説明の文は置かない。題名の繰り返しと操作の説明にしかならず、伝えることがないため（書き手の指摘 2026-12-12）。検索と共有の説明（DESCRIPTION）は残す */}
 
 		<div class="months">
 			<HistoryMonthSelect months={months} />
@@ -59,11 +59,6 @@ const DESCRIPTION = '練馬ピックルの練習会の練習メニューです�
 	.history {
 		max-width: 45rem;
 		margin-inline: auto;
-	}
-	.lead {
-		margin: 0;
-		line-height: 1.75;
-		color: var(--sl-color-gray-2);
 	}
 	/* 文とセレクトボックスは1つのまとまり。一覧はその下に大きめに空けて置く */
 	.months {

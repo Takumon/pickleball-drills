@@ -1,0 +1,68 @@
+---
+/**
+ * 練習の記録の、月を選ぶセレクトボックス。/history/ と月ごとのページ（/history/YYYY-MM/）の上に置く（書き手が決めた 2026-12-12: 過ぎた回は月を選んで見る）。
+ * - 月を選ぶと、その月のページへ移る。月はデータにある月を新しい順に並べる（今月・先の月も選べる）。
+ * - current（月のページの月）を渡すと、その月を選んだ形で出す。渡さないとき（/history/）は、先頭の「月を選ぶ」を出す。
+ * - 移ったあとで戻ってきたとき（ブラウザが前の画面を取っておいて出すとき）は、選んだ月が残ったままになり、同じ月を選び直しても移れないので、元に戻す。
+ * - JS が動かないときは移れない（月のページへのリンクを別に置いていない）。
+ */
+import { fmtMonth } from '../lib/practice-records';
+
+interface Props {
+	months: string[];
+	current?: string;
+	label: string;
+}
+
+const { months, current, label } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<label class="pick">
+	<span>{label}</span>
+	<select data-history-month>
+		{!current && (
+			<option value="" selected disabled>
+				月を選ぶ
+			</option>
+		)}
+		{months.map((m) => (
+			<option value={`${base}/history/${m}/`} selected={m === current}>
+				{fmtMonth(m)}
+			</option>
+		))}
+	</select>
+</label>
+
+<script>
+	for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-history-month]')) {
+		// HTML に書いた初めの選び方（月のページの月か、「月を選ぶ」）
+		const first = [...select.options].findIndex((o) => o.defaultSelected);
+		select.addEventListener('change', () => {
+			if (select.value) location.assign(select.value);
+		});
+		addEventListener('pageshow', () => {
+			select.selectedIndex = Math.max(0, first);
+		});
+	}
+</script>
+
+<style>
+	.pick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+		font-weight: 700;
+	}
+	.pick select {
+		min-height: 2.75rem;
+		padding: 0.4rem 0.75rem;
+		border: 1px solid var(--sl-color-gray-4);
+		border-radius: 0.6rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-text);
+		font: inherit;
+		font-weight: 700;
+	}
+</style>

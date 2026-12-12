@@ -106,11 +106,6 @@ export const fmtMonth = (month: string) => {
 	return `${y}年${m}月`;
 };
 
-/** /history/ に出す範囲（見た人の今日の前後この日数。境目の日は含める。書き手が決めた 2026-12-03） */
-export const RECENT_DAYS = 30;
-/** /history/ の HTML に入れる回は、ビルドした日のこの日数前より新しい回（と未来の回）。ビルドが RECENT_DAYS より長く空いても、範囲の回が欠けないように */
-const BUILD_KEEP_DAYS = 60;
-
 /** 日本時間の今日（YYYY-MM-DD） */
 const tokyoToday = (now = new Date()) => {
 	const p = Object.fromEntries(
@@ -120,44 +115,35 @@ const tokyoToday = (now = new Date()) => {
 	);
 	return `${p.year}-${p.month}-${p.day}`;
 };
-/** YYYY-MM-DD → 1970-01-01 からの日数 */
-const dayNumber = (iso: string) => {
-	const [y, m, d] = iso.split('-').map(Number);
-	return Date.UTC(y, m - 1, d) / 86400000;
-};
 
-/**
- * 「過去の練習メニューを見る」の行き先の月: 範囲（今日の RECENT_DAYS 日前）より古い回のうち、一番新しい回の月。
- * そういう回がなければ、一番古い回の月。ページの JS（historyScript）も同じ決まりで、見た人の今日から付け直す
- */
-const olderMonth = (records: PracticeRecord[], today: string) =>
-	(records.find((r) => dayNumber(r.date) < dayNumber(today) - RECENT_DAYS) ?? records[records.length - 1])?.month;
-
-/** /history/ の HTML に入れる回（ビルドした日の BUILD_KEEP_DAYS 日前より新しい回）と、「過去の練習メニューを見る」の行き先の月（ビルドした日から決めた仮の値） */
-export function recentForBuild(records: PracticeRecord[]) {
-	const today = tokyoToday();
-	return {
-		shown: displayOrder(records.filter((r) => dayNumber(r.date) > dayNumber(today) - BUILD_KEEP_DAYS)),
-		olderMonth: olderMonth(records, today),
-	};
-}
-
-/**
- * ページに並べる順（書き手が決めた 2026-12-08）: 月は新しい月が上、同じ月の中は日付の古い順（1日 → 30日）。
- * 同じ日は前半 → 後半、同じ時間帯でレベルで分けた回はデータの並びのまま。
- * practiceRecords() の並び（新しい順）は、olderMonth や月の一覧などの「一番新しい回を探す」処理が使うので、そちらは変えない。
- */
-export const displayOrder = (records: PracticeRecord[]) =>
+/** 日付の古い順（同じ日は前半 → 後半、同じ時間帯でレベルで分けた回はデータの並びのまま）に並べる */
+const byDate = (records: PracticeRecord[], month: (a: PracticeRecord, b: PracticeRecord) => number = () => 0) =>
 	records
 		.map((r, i) => ({ r, i }))
 		.sort(
 			(a, b) =>
-				(a.r.month < b.r.month ? 1 : a.r.month > b.r.month ? -1 : 0) ||
+				month(a.r, b.r) ||
 				(a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : 0) ||
 				Number(a.r.part === '後半') - Number(b.r.part === '後半') ||
 				a.i - b.i,
 		)
 		.map((x) => x.r);
+
+/**
+ * /history/ の HTML に入れる回: ビルドした日（日本時間）からあとの回を、日付の古い順（今日 → 先の日。月をまたいでも1本の並び）に。
+ * 見た人の今日より前になった回は、ページの台本（historyScript）が隠す。ビルドした日より前の回は見た日にも必ず前なので HTML に入れない。
+ */
+export const upcomingForBuild = (records: PracticeRecord[]) => {
+	const today = tokyoToday();
+	return byDate(records.filter((r) => r.date >= today));
+};
+
+/**
+ * 月ごとのページ（/history/YYYY-MM/）に並べる順（書き手が決めた 2026-12-08）: 月は新しい月が上、同じ月の中は日付の古い順（1日 → 30日）。
+ * 同じ日は前半 → 後半、同じ時間帯でレベルで分けた回はデータの並びのまま。
+ * practiceRecords() の並び（新しい順）は、月の一覧などの「一番新しい回を探す」処理が使うので、そちらは変えない。
+ */
+export const displayOrder = (records: PracticeRecord[]) => byDate(records, (a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0));
 
 /** データにある月（新しい順） */
 export const recordMonths = (records: PracticeRecord[]) => [...new Set(records.map((r) => r.month))];
@@ -165,16 +151,15 @@ export const recordMonths = (records: PracticeRecord[]) => [...new Set(records.m
 /**
  * 練習の記録のページに置く、見た人のブラウザで動く台本（一覧の直後に is:inline で置き、描く前に動かす）。
  * - 見た人の今日（日本時間）と同じ日の回に「今日」、後の回に「予定」の印を付ける（CI を毎日動かさないため、ブラウザで決める）。
- * - recent（/history/）のときは、さらに:
- *   - 今日の前後 RECENT_DAYS 日より外の回を隠す。1つも残らなければ「この期間の練習はありません」を出す。
- *   - 「過去の練習メニューを見る」の行き先を、今日から決め直す（olderMonth と同じ決まり）。
- *   - # の回が表示されていない（範囲の外・HTML にない）ときは、その月のページ（/history/YYYY-MM/#<id>）へ移る。
+ * - upcoming（/history/）のときは、さらに:
+ *   - 今日より前の回を隠す（HTML はビルドした日からあとの回なので、ビルドのあとで過ぎた回が残っている）。1つも残らなければ、予定がまだないという文を出す。
+ *   - # の回が表示されていない（過ぎた回・HTML にない）ときは、その月のページ（/history/YYYY-MM/#<id>）へ移る。
  * JS が動かないときは、HTML に入れた回を全部出し、印は付かない。
  * all は全部の回の [id, 開催日]（# の回の月を引くため）。
  */
-export function historyScript(opts: { recent: boolean; base: string; all?: [string, string][] }): string {
+export function historyScript(opts: { upcoming: boolean; base: string; all?: [string, string][] }): string {
 	return `(() => {
-const o = ${JSON.stringify({ ...opts, days: RECENT_DAYS })};
+const o = ${JSON.stringify(opts)};
 const root = document.currentScript.parentElement;
 const dayNo = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
 const p = {};
@@ -189,18 +174,15 @@ for (const s of root.querySelectorAll('.session[data-date]')) {
 		when.classList.add(diff === 0 ? 'is-today' : 'is-planned');
 		when.hidden = false;
 	}
-	if (o.recent) {
-		s.hidden = Math.abs(diff) > o.days;
+	if (o.upcoming) {
+		s.hidden = diff < 0;
 		if (!s.hidden) shown++;
 	}
 }
-if (!o.recent) return;
+if (!o.upcoming) return;
 const empty = root.querySelector('.empty');
 if (empty) empty.hidden = shown > 0;
 const all = o.all || [];
-const older = all.find(([, d]) => dayNo(d) < t - o.days) || all[all.length - 1];
-const link = root.querySelector('.older');
-if (link && older) link.href = o.base + '/history/' + older[1].slice(0, 7) + '/';
 const go = () => {
 	const id = decodeURIComponent(location.hash.slice(1));
 	if (!id) return;

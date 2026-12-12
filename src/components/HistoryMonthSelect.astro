@@ -40,7 +40,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			if (o.dataset.month && o.dataset.month > now && !o.defaultSelected) o.remove();
 		}
 		select.addEventListener('change', () => {
-			if (select.value && !select.options[select.selectedIndex].defaultSelected) location.assign(select.value);
+			// 紹介ページのスマホの見本（iframe）の中で選んだときも、見本の中ではなくページ全体を移す（見本の中のリンクと同じ。コードのレビューの指摘 2026-12-12）
+			if (select.value && !select.options[select.selectedIndex].defaultSelected) (window.top ?? window).location.assign(select.value);
 		});
 		addEventListener('pageshow', () => {
 			select.selectedIndex = Math.max(0, [...select.options].findIndex((o) => o.defaultSelected));

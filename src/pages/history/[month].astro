@@ -2,7 +2,7 @@
 /**
  * 練習の記録の月ごとのページ（/history/YYYY-MM/。書き手が決めた 2026-12-03）。/history/ には今日からあとの回だけを出すので（書き手が決めた 2026-12-12）、過ぎた回はここで見る。
  * - データにある月ごとに、ビルドのときに作る。その月の回を日付の古い順（1日 → 30日）に、/history/ と同じカード（PracticeRecordCard.astro）で出す。
- * - 上のセレクトボックス（HistoryMonthSelect.astro。/history/ と同じ）で月を選ぶと、その月のページへ移る（新しい月が上。今月・先の月も選べる）。
+ * - 上のセレクトボックス（HistoryMonthSelect.astro。/history/ と同じ）で「今日から」か月を選ぶと、そのページへ移る（新しい月が上。今月より先の月は「今日から」に含まれるので出さない）。
  *   「今日からの練習メニューへ」で /history/ へ戻る。
  * - /history/#<id> で開いた回が /history/ に出ていないときは、このページの #<id> へ移ってくる。# の回までスクロールする。
  * - 「今日」「予定」の印は /history/ と同じ台本（practice-records.ts の historyScript）で付ける。範囲で隠すことはしない。
@@ -36,7 +36,7 @@ const DESCRIPTION = `練馬ピックルの練習会の、${label}の練習メニ
 		<p class="lead">練馬ピックルの練習会の、{label}の練習メニューです。メニューを開くと、ドリルの図が動きます。</p>
 
 		<div class="months">
-			<HistoryMonthSelect months={months} current={month} label="月を選ぶ" />
+			<HistoryMonthSelect months={months} current={month} />
 		</div>
 
 		<ol class="sessions">

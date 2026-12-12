@@ -1,8 +1,10 @@
 ---
 /**
- * 練習の記録の、月を選ぶセレクトボックス。/history/ と月ごとのページ（/history/YYYY-MM/）の上に置く（書き手が決めた 2026-12-12: 過ぎた回は月を選んで見る）。
- * - 月を選ぶと、その月のページへ移る。月はデータにある月を新しい順に並べる（今月・先の月も選べる）。
- * - current（月のページの月）を渡すと、その月を選んだ形で出す。渡さないとき（/history/）は、先頭の「月を選ぶ」を出す。
+ * 練習の記録の、見る回を選ぶセレクトボックス。/history/ と月ごとのページ（/history/YYYY-MM/）の上に置く（書き手が決めた 2026-12-12: 過ぎた回は月を選んで見る）。
+ * - 見出しの文（「これまでの回を見る」など）は付けず、セレクトボックス1つにまとめる（書き手の注文 2026-12-12: 「未来／12月／11月」のように集約）。
+ *   先頭は「今日から」（/history/）、その下に月を新しい順に並べる。今いるページのものを選んだ形で出す。読み上げ用の名前は aria-label で付ける。
+ * - 今月より先の月は「今日から」に含まれるので出さない。今月は見ている端末の日付（日本時間）で決め、先の月の選択肢をスクリプトで外す（ビルドした日で切らない）。
+ *   ただし今いる月のページの月は外さない。
  * - 移ったあとで戻ってきたとき（ブラウザが前の画面を取っておいて出すとき）は、選んだ月が残ったままになり、同じ月を選び直しても移れないので、元に戻す。
  * - JS が動かないときは移れない（月のページへのリンクを別に置いていない）。
  */
@@ -11,38 +13,37 @@ import { fmtMonth } from '../lib/practice-records';
 interface Props {
 	months: string[];
 	current?: string;
-	label: string;
 }
 
-const { months, current, label } = Astro.props;
+const { months, current } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
-<label class="pick">
-	<span>{label}</span>
-	<select data-history-month>
-		{!current && (
-			<option value="" selected disabled>
-				月を選ぶ
-			</option>
-		)}
+<div class="pick">
+	<select data-history-month aria-label="見る練習会を選ぶ">
+		<option value={`${base}/history/`} selected={!current}>
+			今日から
+		</option>
 		{months.map((m) => (
-			<option value={`${base}/history/${m}/`} selected={m === current}>
+			<option value={`${base}/history/${m}/`} data-month={m} selected={m === current}>
 				{fmtMonth(m)}
 			</option>
 		))}
 	</select>
-</label>
+</div>
 
 <script>
 	for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-history-month]')) {
-		// HTML に書いた初めの選び方（月のページの月か、「月を選ぶ」）
-		const first = [...select.options].findIndex((o) => o.defaultSelected);
+		// 今月（日本時間）より先の月を外す。今いる月のページの月は残す
+		const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+		for (const o of [...select.options]) {
+			if (o.dataset.month && o.dataset.month > now && !o.defaultSelected) o.remove();
+		}
 		select.addEventListener('change', () => {
-			if (select.value) location.assign(select.value);
+			if (select.value && !select.options[select.selectedIndex].defaultSelected) location.assign(select.value);
 		});
 		addEventListener('pageshow', () => {
-			select.selectedIndex = Math.max(0, first);
+			select.selectedIndex = Math.max(0, [...select.options].findIndex((o) => o.defaultSelected));
 		});
 	}
 </script>

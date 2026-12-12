@@ -27,21 +27,28 @@ export const SESSION_KEY = '2026-12-12';
  * このページの図だけの再生の速さ（何倍速か）。書き手の指摘（2026-12-07）: 1手1手が遅く、じっと見ていられない。パッと見て分かるように。
  * ドリルのページの図は今までどおり（PM が決めた）。図のデータの playbackRate（court-anim.ts が図の時計をこの倍率で進める。
  * 手と手の間・範囲の終わりの止まりも同じ倍率で短くなる）に掛けて渡すので、描画の共通のファイルは変えない。
- * 2.2倍は速すぎて追えなかった（書き手の指摘 2026-12-07）ので 1.6倍にした。1段の見せる時間は 基礎 約4.0秒（2回）・応用 約4.8秒（2回）・実戦形式 約4.1秒・対戦形式 約6.6秒（図のデータの球と人の時間から数えた目安）
+ * 2.2倍は速すぎて追えなかった（書き手の指摘 2026-12-07）ので 1.6倍にした。
+ * 3段目と4段目には、さらに段ごとの倍率（PICKS の speed）を掛ける（書き手が決めた 2026-12-12。下の PICKS）。
  */
 const PLAYBACK_RATE = 1.6;
 
 /**
  * 4つの段。段の名前は src/config/nerima-pickle.ts（書き手が決めた 2026-12-07。練習の記録の見出しも同じ名前にそろえた）。
  * 練習の記録のその回の段の見出しは「<テーマの短い名前><丸数字> <段の名前>」なので、照らし合わせる見出し（の頭）も段の名前から作る。
+ *
+ * 1周を短くする決まり（書き手が決めた 2026-12-12。書き手の指摘: 4つの段を一通り見るのに時間がかかる。リールを撮ったときと同じ形にする）:
+ * - 1段目と2段目は球出しからドロップまでの1往復（2手）を1回だけ見せる（plays: 1）。前は2回見せていた。
+ * - 3段目と4段目は PLAYBACK_RATE の 1.5倍で再生する（speed: 1.5。1.6 × 1.5 = 2.4倍速）。見せる手の範囲と回数は変えない。
+ * 1段を見せる時間（400px の幅で測った）は、基礎 約2.2秒・応用 約2.6秒・実戦形式 約2.9秒・対戦形式 約4.7秒で、1周 約12.4秒。
+ * 前は 基礎 約4.4秒・応用 約5.2秒・実戦形式 約4.4秒・対戦形式 約7.0秒で、1周 約20.9秒だった。
  */
 const HEADING_TOPIC = '3rdドロップ';
 const PICKS = [
-	{ item: 'drp001', from: 1, to: 2, plays: 2 },
-	{ item: 'drp003', from: 1, to: 2, plays: 2 },
-	{ item: 'drp003.serve', from: 1, to: 3, plays: 1 },
+	{ item: 'drp001', from: 1, to: 2, plays: 1, speed: 1 },
+	{ item: 'drp003', from: 1, to: 2, plays: 1, speed: 1 },
+	{ item: 'drp003.serve', from: 1, to: 3, plays: 1, speed: 1.5 },
 	// 上がる途中の足元への球をリセットして、キッチンに着くまで（5手目）
-	{ item: 'gam013', from: 1, to: 5, plays: 1 },
+	{ item: 'gam013', from: 1, to: 5, plays: 1, speed: 1.5 },
 ];
 if (PICKS.length !== NP_STAGE_LABELS.length)
 	throw new Error('練馬ピックルの紹介ページ: 段の名前（src/config/nerima-pickle.ts）と段（_stages.ts の PICKS）の数が合わない');
@@ -57,7 +64,7 @@ export interface Stage {
 	diagram: Diagram;
 	from: number;
 	to: number;
-	/** 範囲を続けて何回再生してから次の段へ送るか（2手の短い図は2回。1回ではドリル名を読む間がないため） */
+	/** 範囲を続けて何回再生してから次の段へ送るか（今はどの段も1回。上の PICKS の決まり） */
 	plays: number;
 }
 
@@ -97,7 +104,7 @@ export async function nerimaStages(): Promise<StagesData> {
 		}),
 	);
 
-	const stages = STAGES.map(({ label, heading, item, from, to, plays }) => {
+	const stages = STAGES.map(({ label, heading, item, from, to, plays, speed }) => {
 		const [id, variant] = item.split('.');
 		// その回の、見出しが heading で始まる段（同じ段が「対戦形式（1対1）」「対戦形式（1対2・4人）」のように分かれていてもよい）に、このドリルと派生形があるか
 		const inBlock = menuBlocks.some(
@@ -126,8 +133,8 @@ export async function nerimaStages(): Promise<StagesData> {
 		if (startsMid(to + 1)) throw new Error(`${where}: ${item} の終わりの手 ${to} は、次の手（startAt）へ球を渡す手なので、終わりにできない`);
 		if (startsMid(from)) throw new Error(`${where}: ${item} の始まりの手 ${from} は、前の手の球の途中から始まる手（startAt）なので、始まりにできない`);
 		const name = drillName({ kind: 'drill', id, variant, min: 0, sets: 0 }, byId);
-		// 再生の速さは court-anim.ts の上限（3倍）を超えないようにする
-		const fast = { ...diagram, playbackRate: Math.min(3, PLAYBACK_RATE * (diagram.playbackRate ?? 1)) };
+		// 再生の速さはこのページの速さ・段ごとの倍率・図のデータの速さを掛けたもの。court-anim.ts の上限（3倍）を超えないようにする
+		const fast = { ...diagram, playbackRate: Math.min(3, PLAYBACK_RATE * speed * (diagram.playbackRate ?? 1)) };
 		return { label, name, url: `${base}/${e.id}/${query}`, diagram: fast, from, to, plays };
 	});
 	return { theme: menu.theme, menuUrl: `${base}/m/${SESSION_KEY}/`, stages };

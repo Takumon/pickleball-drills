@@ -109,7 +109,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			if (frame) return;
 			const f = document.createElement('iframe');
 			frame = f;
-			f.title = '練習の記録';
+			f.title = '練馬ピックルの練習メニュー';
 			f.addEventListener('load', () => {
 				try {
 					// 中のリンクで、行き先の窓を決めていないものは、このページ自体を移す（ページ内の # は除く）。Stages.astro と同じ

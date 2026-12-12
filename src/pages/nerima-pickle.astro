@@ -12,8 +12,11 @@
  * 2. Who.astro: こんなメンバーと練習しています（箇条書き3つ）
  * 3. Stages.astro: 練習会の流れ（テーマの例 → 1回の練習会の4つの段を、階段と動く図で順に見せる）。
  *    前は帯の中に置いていたが、帯が長くてだれるので、帯の外の節にした（書き手の指摘 2026-12-07）。枠では囲まず、図を節の幅いっぱいに出す
- * 4. Library.astro: ドリルは、すべて動く図で見られます（ドリルの本数・見本の図・ドリル集と記録へのリンク。書き手の指示 2026-12-07）
- * 5. Join.astro: 一緒に練習しませんか（受け付け方・2つのカード・テニスベアのサークル紹介へのボタン）
+ * 4. Menus.astro: 練習メニューは、事前に公開しています（次の回のメニューも前もって見られること・練習の記録へのボタン・練習の記録のページを映すスマホの見本。書き手の指示 2026-12-12）。
+ *    練習会の流れの節のすぐ下に置く。どちらにもスマホの見本があるので、カードに入れる・下を切る・左右を逆にするなど、見た目と置き方で一目で分ける（理由は Menus.astro）
+ * 5. Library.astro: ドリルは、すべて動く図で見られます（ドリルの本数・見本の図・ドリル集へのボタン。書き手の指示 2026-12-07）。
+ *    練習の記録へのボタンは、行き先が同じ 4. の節に移した（書き手が決めた 2026-12-12）
+ * 6. Join.astro: 一緒に練習しませんか（受け付け方・2つのカード・テニスベアのサークル紹介へのボタン）
  *
  * 見直し（2026-12-07）: 書き手が前の形の分かりやすさを 60 点として、100 点にする案を別の URL で作るよう指示した。案を見比べ、書き手がそのまま採った
  * （「なんかすごく見やすくなりました」）。60 点だった所と、変えたこと:
@@ -28,7 +31,7 @@
  *
  * 見た目は、Figma の「2026年のトップWebデザイントレンド」から、このページの目的に効くものだけを採った（2026-12-07。書き手の指示）:
  * ボールドなタイポグラフィ（大きな見出し・段の番号・数字を太く）、ダーク（今のテーマのまま）、
- * モーション（帯の紋章が開いたときに1回だけ広がる・見出しの行ごとの出方・階段・ドリルの節と一緒に練習しませんかの節が見える所で浮かぶ。どれも「視差効果を減らす」設定では動かさない）、
+ * モーション（帯の紋章が開いたときに1回だけ広がる・見出しの行ごとの出方・階段・練習メニューの節とドリルの節と一緒に練習しませんかの節が見える所で浮かぶ。どれも「視差効果を減らす」設定では動かさない）、
  * ゲーミフィケーションのうち進み具合だけ（Stages.astro の階段が満ちる）、サステナブル（飾りは CSS だけ。画像と書体を増やさない）。
  * 3D・実験的なナビゲーション・マキシマリズム・コラージュ・ネオブルータリズム・レトロフューチャリズム・色を増やすことは採らない
  * （数秒で読めること・スマホの回線での軽さ・サイトのほかのページとの調和を崩すため）。
@@ -49,6 +52,7 @@ import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Hero from '../components/nerima-pickle/Hero.astro';
 import Who from '../components/nerima-pickle/Who.astro';
 import Stages from '../components/nerima-pickle/Stages.astro';
+import Menus from '../components/nerima-pickle/Menus.astro';
 import Library from '../components/nerima-pickle/Library.astro';
 import Join from '../components/nerima-pickle/Join.astro';
 import { circle } from '../config/circle';
@@ -76,6 +80,7 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 		<Hero />
 		<Who />
 		<Stages data={data} />
+		<Menus />
 		<Library />
 		<Join />
 	</div>
@@ -104,7 +109,7 @@ const ogHead = existsSync('public/og/nerima-pickle.png')
 	 * - ライムで塗った面は、押せるものだけにする。細い線の飾り（チェックの印・見出しの縦の線・進み具合の線）はよい。
 	 *   帯やカードの地に敷く薄いライムの光（グラデーション）は、塗った面に数えない。
 	 * - ライムで塗るボタンは1画面に1つ（このページでは、一緒に練習しませんかの節の「テニスベアのサークル紹介を見る」。Join.astro の .more）。
-	 * - 2番目の行動は、縁だけの丸いボタンにする（帯の「参加のしかたを見る ↓」・ドリルの節のリンク。Hero.astro の .jump、Library.astro の .links a）。
+	 * - 2番目の行動は、縁だけの丸いボタンにする（帯の「参加のしかたを見る ↓」・練習メニューの節とドリルの節のリンク。Hero.astro の .jump、Menus.astro と Library.astro の .links a）。
 	 */
 	:global(html:has(.np)) {
 		--np-space-1: var(--space-1);

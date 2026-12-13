@@ -140,7 +140,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		date: '2026-12-17',
 		hours: 3,
 		courts: 3,
-		people: 14,
+		people: 15,
 		menu: {
 			theme: 'ボレーの打ち合いで、打ち負けない',
 			// 今回のねらい（なぜ・目標・3つ目。practice-menu スキルの決まり。書き手の指示で私が書いた 2026-12-13）

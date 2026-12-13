@@ -185,7 +185,7 @@ export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemM
  * （書き手と決めた 2026-12-06: 片付けが最後の見出しの中に入って、その見出しの合計に足されていた）
  */
 const STANDALONE_NOTES = ['設営', '片付け'];
-/** 「バッファ（理由）」の行（実際にやった回で、予定どおりに進まず空いた時間。書き手の指示 2026-12-13。前は「延びた時間」と書いていた）も、見出しのまとまりに入れない */
+/** 「バッファ（理由）」の行（予定の回で最初からとっておく時間と、実際にやった回で予定どおりに進まず空いた時間。書き手の指示 2026-12-13。前は「延びた時間」と書いていた）も、見出しのまとまりに入れない */
 const STANDALONE_PREFIXES = ['バッファ'];
 export const isStandalone = (it: MenuItem) =>
 	it.kind === 'note' && (STANDALONE_NOTES.includes(it.text.trim()) || STANDALONE_PREFIXES.some((p) => it.text.trim().startsWith(p)));

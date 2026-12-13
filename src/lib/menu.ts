@@ -154,7 +154,7 @@ export function itemMinutes(it: MenuItem): number {
 export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemMinutes(it));
 
 /**
- * どの見出しのまとまりにも入れない自由記述（設営・片付け）。前後の項目と別の、見出しなしのまとまりにする
+ * どの見出しのまとまりにも入れない自由記述（設営・片付け。下の「延びた時間」も）。前後の項目と別の、見出しなしのまとまりにする
  * （書き手と決めた 2026-12-06: 片付けが最後の見出しの中に入って、その見出しの合計に足されていた）
  */
 const STANDALONE_NOTES = ['設営', '片付け'];

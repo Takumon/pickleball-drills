@@ -849,7 +849,7 @@ export default function Builder({ base }: { base: string }) {
 		.filter((c) => catalog.some((d) => d.category === c.code || (d.subCategories ?? []).includes(c.code)))
 		.map((c) => [c.code, c.label] as const);
 
-	// 見出しごとの合計（見出しの行に出す。休憩は入れない。休憩と設営・片付けで見出しのまとまりが終わる。src/lib/menu.ts の blocks と同じ）
+	// 見出しごとの合計（見出しの行に出す。休憩は入れない。休憩と設営・片付け・延びた時間で見出しのまとまりが終わる。src/lib/menu.ts の blocks と同じ）
 	const headingMinutes = new Map<number, number>();
 	{
 		let current: number | undefined;

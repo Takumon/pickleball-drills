@@ -1302,24 +1302,28 @@ const tiles = categories
 		margin: 0;
 		font-weight: 600;
 	}
-	/* 札（なぜ・目標・打ち方）と文を横に並べ、札の幅をそろえる */
+	/* 札（なぜ・目標・打ち方）は文の頭に続けて置き、少し目立たせる。2行目は札の左端から始まる（書き手の指摘 2026-12-13） */
 	#menu-view .menu-aim dl {
 		margin: 0.2rem 0 0;
 	}
-	#menu-view .menu-aim dl > div {
-		display: grid;
-		grid-template-columns: 3.6em 1fr;
-		gap: 0 0.4em;
-	}
 	#menu-view .menu-aim dl > div + div {
-		margin-top: 0.2rem;
+		margin-top: 0.25rem;
 	}
 	#menu-view .menu-aim dt {
+		display: inline;
+		margin-right: 0.4em;
+		padding: 0.05em 0.45em;
+		border-radius: 0.3em;
+		background: var(--sl-color-gray-6);
+		font-size: 0.85em;
 		font-weight: 600;
-		color: var(--sl-color-gray-2);
 	}
 	#menu-view .menu-aim dd {
+		display: inline;
 		margin: 0;
+		/* Starlight の本文の dd の左の余白を消す（札と文の間が空きすぎていた） */
+		margin-inline-start: 0;
+		padding: 0;
 	}
 	#menu-view .menu-block {
 		margin-top: 1.25rem;

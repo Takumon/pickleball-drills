@@ -340,23 +340,30 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		font-weight: 700;
 		opacity: 0.85;
 	}
-	/* 札（なぜ・目標・打ち方）と文を横に並べ、札の幅をそろえる */
+	/*
+	 * 札（なぜ・目標・打ち方）は文の頭に続けて置き、少し目立たせる。札と文を横に分けないので、2行目は札の左端から始まる
+	 * （書き手の指摘 2026-12-13: 札と文を横に分けると、長い文が細い列で何行にもなる）
+	 */
 	.aim dl {
 		margin: 0.2rem 0 0;
 	}
-	.aim dl > div {
-		display: grid;
-		grid-template-columns: 3.6em 1fr;
-		gap: 0 0.4em;
-	}
 	.aim dl > div + div {
-		margin-top: 0.2rem;
+		margin-top: 0.25rem;
 	}
 	.aim dt {
+		display: inline;
+		margin-right: 0.4em;
+		padding: 0.05em 0.45em;
+		border-radius: 0.3em;
+		background: rgb(255 255 255 / 0.12);
+		font-size: 0.85em;
 		font-weight: 700;
-		opacity: 0.8;
+	}
+	:global(:root[data-theme='light']) .aim dt {
+		background: rgb(0 0 0 / 0.08);
 	}
 	.aim dd {
+		display: inline;
 		margin: 0;
 	}
 	.total {

@@ -175,6 +175,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				x('トランからのクロスドロップ（バック）', 10),
 				b(2),
 				h('3rdドロップ③ 実戦形式'),
+				d('drp003', 2, 5),
 				d('drp003.return', 2, 5),
 				d('drp003.serve', 2, 5),
 				h('3rdドロップ④ 対戦形式（1対1）'),

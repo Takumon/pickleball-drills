@@ -162,8 +162,9 @@ export function parseMenu(search: string): Menu | undefined {
 	});
 	const aims = cleanAim(aim);
 	const how = q.get('aimhow');
+	// 札が出るのは3つ目の文があるときだけ。ないときは札も読まない（同じ中身のメニューが同じクエリになるように）
 	const aimHow = AIM_HOWS.find((h) => h === how && h !== '打ち方');
-	return { theme: q.get('theme') || undefined, aim: aims, aimHow: aims ? aimHow : undefined, total: total > 0 ? total : undefined, items };
+	return { theme: q.get('theme') || undefined, aim: aims, aimHow: aims?.length === 3 ? aimHow : undefined, total: total > 0 ? total : undefined, items };
 }
 
 /** メニューをクエリ文字列（先頭の ? なし）にする */
@@ -173,7 +174,7 @@ export function menuToQuery(menu: Menu): string {
 	if (menu.theme?.trim()) p.set('theme', menu.theme.trim());
 	const aim = cleanAim(menu.aim);
 	for (const a of aim ?? []) p.append('aim', a);
-	if (aim && menu.aimHow && menu.aimHow !== '打ち方') p.set('aimhow', menu.aimHow);
+	if (aim?.length === 3 && menu.aimHow && menu.aimHow !== '打ち方') p.set('aimhow', menu.aimHow);
 	if (menu.total) p.set('total', String(menu.total));
 	p.set('m', menu.items.map(itemToToken).join(','));
 	// URLSearchParams はカンマとコロンもエンコードするので、読みやすさのために戻す

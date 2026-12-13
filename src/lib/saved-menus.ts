@@ -58,7 +58,7 @@ export function tidyItem(it: MenuItem): MenuItem {
 
 /** メニューを保存する形のクエリにする（題はメニュー名から決める。数は tidyItem でそろえる） */
 export const menuQuery = (name: string, m: Omit<Menu, 'theme'>) =>
-	// 今回のねらい（aim・aimHow）はビルダーでは直さないが、消さずに持ち回る（コードレビューの指摘 2026-12-13）
+	// 今回のねらい（aim・aimHow。ビルダーの AimEditor で書く）も一緒に保存する
 	menuToQuery({ total: m.total, items: m.items.map(tidyItem), theme: menuTheme(name), aim: m.aim, aimHow: m.aimHow });
 
 /** 保存したクエリが読めるか（読めない保存は、開いても自動で書き直さない。Builder.tsx） */

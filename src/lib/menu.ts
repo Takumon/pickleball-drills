@@ -154,11 +154,14 @@ export function itemMinutes(it: MenuItem): number {
 export const sectionMinutes = (it: MenuItem) => (it.kind === 'break' ? 0 : itemMinutes(it));
 
 /**
- * どの見出しのまとまりにも入れない自由記述（設営・片付け）。前後の項目と別の、見出しなしのまとまりにする
+ * どの見出しのまとまりにも入れない自由記述（設営・片付け。下の「延びた時間」も）。前後の項目と別の、見出しなしのまとまりにする
  * （書き手と決めた 2026-12-06: 片付けが最後の見出しの中に入って、その見出しの合計に足されていた）
  */
 const STANDALONE_NOTES = ['設営', '片付け'];
-export const isStandalone = (it: MenuItem) => it.kind === 'note' && STANDALONE_NOTES.includes(it.text.trim());
+/** 「延びた時間（理由）」の行（実際にやった回で、予定どおりに進まず空いた時間。書き手の指示 2026-12-13）も、見出しのまとまりに入れない */
+const STANDALONE_PREFIXES = ['延びた時間'];
+export const isStandalone = (it: MenuItem) =>
+	it.kind === 'note' && (STANDALONE_NOTES.includes(it.text.trim()) || STANDALONE_PREFIXES.some((p) => it.text.trim().startsWith(p)));
 
 /**
  * 見出しごとのまとまり（最初の見出しより前の項目は、見出しなしのまとまり）。

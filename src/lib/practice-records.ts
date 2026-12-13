@@ -4,7 +4,7 @@
  * データは src/data/practice-history.ts。
  */
 import { getCollection } from 'astro:content';
-import { aimLabel, blocks, drillName, fmtMin, menuToQuery, totalMinutes, type CatalogDrill } from './menu';
+import { aimRows, blocks, drillName, fmtMin, menuToQuery, totalMinutes, type CatalogDrill } from './menu';
 import { PRACTICE_HISTORY, sessionIds, sessionMenu, validateHistory, type DrillVariants } from '../data/practice-history';
 
 export interface PracticeRecordRow {
@@ -88,7 +88,7 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 			// 合計は、練習の長さと違うときだけ札に出す（同じときは「N時間」と重なる。書き手の指摘 2026-12-13: 合計の場所に違和感）
 			totalChip: totalMinutes(menu) !== s.hours * 60 ? `合計 ${fmtMin(totalMinutes(menu))}` : undefined,
 			theme: menu.theme,
-			aim: (menu.aim ?? []).map((text, i) => ({ label: aimLabel(i, menu.aimHow), text })),
+			aim: aimRows(menu),
 			// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す
 			total: fmtMin(totalMinutes(menu)),
 			blocks: blocks(menu).map((b) => ({

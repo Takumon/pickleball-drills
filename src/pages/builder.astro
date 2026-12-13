@@ -346,6 +346,83 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		padding: 12px 4px;
 		list-style: none;
 	}
+	/* 今回のねらい（任意。Builder.tsx の AimEditor）。閉じているときは点線の1行で、書ける欄があることに気づかせる */
+	.builder .aim-open {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		width: 100%;
+		margin-bottom: 12px;
+		padding: 8px 12px;
+		border: 1px dashed var(--line);
+		border-radius: 8px;
+		background: transparent;
+		text-align: left;
+		cursor: pointer;
+	}
+	.builder .aim-open:hover {
+		border-color: var(--accent);
+	}
+	.builder .aim-open-main {
+		font-weight: 700;
+		color: var(--accent);
+	}
+	.builder .aim-open-sub {
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	.builder .aim-optional {
+		margin-left: 8px;
+		padding: 0 6px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		font-size: 0.7rem;
+		font-weight: 400;
+		color: var(--muted);
+		vertical-align: 0.1em;
+	}
+	.builder .aim-editor {
+		margin: 0 0 12px;
+		padding: 6px 12px 10px;
+		border: 1px solid var(--line);
+		border-left: 3px solid var(--accent);
+		border-radius: 8px;
+	}
+	.builder .aim-editor legend {
+		padding: 0 4px;
+		font-weight: 700;
+	}
+	.builder .aim-hint {
+		margin: 0 0 6px;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	.builder .aim-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 6px;
+	}
+	.builder .aim-tag {
+		flex: none;
+		width: 5.5em;
+		padding: 2px 6px;
+		border-radius: 4px;
+		background: var(--panel);
+		font-size: 0.8rem;
+		font-weight: 600;
+		text-align: center;
+	}
+	.builder .aim-row input {
+		flex: 1;
+		min-width: 0;
+	}
+	.builder .aim-actions {
+		display: flex;
+		gap: 8px;
+		margin: 8px 0 0;
+	}
 	.builder .menu-head {
 		display: flex;
 		flex-wrap: wrap;

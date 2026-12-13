@@ -181,6 +181,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				h('3rdドロップ④ 対戦形式（1対1）'),
 				d('gam005.drop', 2, 5),
 				x('ゲーム（約40分）'),
+				x('片付け', 10),
 			],
 		},
 	},

@@ -154,9 +154,12 @@ const diagram = z.object({
 				 * 失敗した球（書き手と決めた 2026-11-28）。次の手からは、この球を書かない。名前と「×」は、ほかの線と違う色で出す。
 				 * - net: ネットにかかる。受ける人へ向かって飛び、ネットで止まる。名前は「ミス（ネット）」
 				 * - out: 受ける人の外へそれて、コートの外に落ちる（取れない）。名前は「ミス（アウト）」
-				 * 止まった所・落ちた所に、残りの球の数を出す
+				 * - bounce: to に書いた所（位置の名前・座標。人は書けない）で弾んでミスになる。キッチンの外で弾むなど、そのドリルの特別な制約のミスに使う。
+				 *   名前は label で書く（書かなければ「ミス」）。コートの中の弾む所に使う（コートの外へ落とす球のアウトの弧と、判定役のサインは出ない）。
+				 *   見送る人（letGo）は書いてよい（書き手の指示 2026-12-13。gam003.dinkles）
+				 * 球の数で失敗を決める図（failAt）だけ、止まった所・落ちた所に、残りの球の数を出す
 				 */
-				miss: z.enum(['net', 'out']).optional(),
+				miss: z.enum(['net', 'out', 'bounce']).optional(),
 				/**
 				 * 手で投げる球（toss）を投げる手（書き手の指示 2026-12-01。vly009）。書いた人は投げる前に右手と左手に1つずつ球を持ち、
 				 * せーので両手を出すそぶりをして、この手の球だけを投げる（投げなかった球は手に残り、次に投げる手の前に、投げた手に新しい球が戻る）。
@@ -565,6 +568,21 @@ const diagram = z.object({
 		const steps = [...new Set(shots.map((s) => s.n ?? 0))];
 		for (const n of steps) {
 			const g = shots.filter((s) => (s.n ?? 0) === n);
+			// ミスの行き先: net・out は受ける人へ向かう球（to は人）、bounce は書いた所で弾む球（to は人でない）
+			for (const s of g) {
+				if (!s.miss) continue;
+				const toPlayer = typeof s.to === 'string' && ids.has(s.to);
+				if ((s.miss === 'bounce') === toPlayer) {
+					ctx.addIssue({
+						code: 'custom',
+						message: `コート図: miss: ${s.miss} の行き先は${s.miss === 'bounce' ? '人でない所（位置の名前・座標）' : '人'}に書く: ${String(s.from)} → ${String(s.to)}`,
+					});
+				}
+				// 柵・コーン・マーカーに当たる球は弾まないので、「弾んでミス」にならない
+				if (s.miss === 'bounce' && typeof s.to === 'string' && /^(fence|cone|marker)\./.test(s.to)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: miss: bounce の行き先は、コートの中の弾む所（位置の名前・座標）に書く（柵・コーン・マーカーには書かない）: ${String(s.from)} → ${s.to}` });
+				}
+			}
 			const seen = new Set<string>();
 			for (const s of g) {
 				if (s.letGo === undefined) continue;
@@ -573,7 +591,7 @@ const diagram = z.object({
 					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）"${s.letGo}" は人の ID ではない: ${where}` });
 					continue;
 				}
-				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || s.miss || s.letGo === s.from) {
+				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || (s.miss && s.miss !== 'bounce') || s.letGo === s.from) {
 					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）は、番号 n のある打球で、行き先が人でない球（コートに落とす球）に、打った人とは別の人を書く: ${where}` });
 					continue;
 				}

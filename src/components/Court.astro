@@ -1139,10 +1139,24 @@ const panels = groups.map((g, gi) => {
 		const x = Math.min(COURT.width + 1 - half, judge.x + PLAYER_R + 0.5 + half);
 		return [Math.round(x * 100) / 100, judge.y];
 	};
-	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる
+	// 失敗した球（miss）: net はネットで止める。out は受ける人の外へそれて、コートの外に落ちる。
+	// bounce は、書いた所（位置の名前・座標）で弾んでミスになる（キッチンの外で弾むなど、そのドリルの特別な制約のミス。書き手の指示 2026-12-13。gam003.dinkles）
 	let left = ballsLeft[groups.indexOf(g)].before;
 	const missOf = (s: Shot) => {
-		if (!s.miss || typeof s.from !== 'string' || typeof s.to !== 'string') return undefined;
+		if (s.miss === 'bounce' && Array.isArray(s.to) && typeof s.from === 'string') {
+			const pt = s.to as Point;
+			left -= 1;
+			const failed = diagram.failAt !== undefined && left <= diagram.failAt;
+			return {
+				shot: { ...s, label: s.label ?? 'ミス' },
+				at: failed || diagram.failAt === undefined ? undefined : ([pt[0], pt[1] + (pt[1] > COURT.net ? 1.4 : -1.4)] as Point),
+				text: `残り${left}つ`,
+				span: 1,
+				// 「×」は弾んだ所の少し横（コートの外側寄り）に出す
+				end: [pt[0] + (pt[0] < COURT.width / 2 ? -1.2 : 1.2), pt[1]] as Point,
+			};
+		}
+		if (!s.miss || s.miss === 'bounce' || typeof s.from !== 'string' || typeof s.to !== 'string') return undefined;
 		const a = byId.get(s.from)!.face;
 		const b = byIdTo.get(s.to)!.face;
 		const full = Math.hypot(b[0] - a[0], b[1] - a[1]);

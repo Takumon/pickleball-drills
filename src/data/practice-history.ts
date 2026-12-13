@@ -204,6 +204,12 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		people: 15,
 		menu: {
 			theme: 'ディンクで粘って、ディンクで崩す',
+			// 今回のねらい（練習の場で説明に時間がかかったことを、書き手の振り返りから書いた。2026-12-13）
+			aim: [
+				'守りのディンクは、相手に攻めさせず、浮いた球が来るまでラリーを続けるために打つ',
+				'ねらいはミスをしないこと。低く、相手のキッチンに確実に落とす',
+				'手首や肘を使わず、スピンもかけない。ミスしにくい打ち方で返す',
+			],
 			items: [
 				x('設営', 10),
 				...UP,
@@ -685,6 +691,7 @@ export function validateHistory(sessions: PracticeSession[], drills: DrillVarian
 function normalize(menu: Menu): Menu {
 	return {
 		theme: menu.theme || undefined,
+		aim: menu.aim?.length ? menu.aim.map((x) => x.trim()) : undefined,
 		total: menu.total,
 		items: menu.items.map((it) => {
 			if (it.kind === 'drill') return { kind: 'drill', id: it.id, variant: it.variant, min: it.min, sets: it.sets };

@@ -27,6 +27,8 @@ export interface PracticeRecord {
 	/** 例: ['3時間', '3面・約15人'] */
 	meta: string[];
 	theme?: string;
+	/** 今回のねらい（テーマの下に出す。ないときは空） */
+	aim: string[];
 	total: string;
 	blocks: { heading?: string; minutes: string; rows: PracticeRecordRow[] }[];
 	/** 練習メニューのページ（/?v=1&…） */
@@ -82,6 +84,7 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 			level: s.level?.label,
 			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
 			theme: menu.theme,
+			aim: menu.aim ?? [],
 			// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す
 			total: fmtMin(totalMinutes(menu)),
 			blocks: blocks(menu).map((b) => ({

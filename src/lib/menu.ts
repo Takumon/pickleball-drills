@@ -4,6 +4,7 @@
  *   /?v=1&theme=テーマ&total=120&m=h:リセット,rst001:2x5,drp001.fh:2x5,b:5,x60:のこりゲーム
  *
  * - v: 形式の版（今は 1）。theme: テーマ（任意）。total: 練習全体の時間（分、任意）。
+ * - aim: 今回のねらい・気をつけること（任意。1行ずつ、aim を何回でも書ける。テーマの下に出す。書き手が決めた 2026-12-13）。
  * - m: メニューの中身。カンマ区切りの項目の列。
  *   - `drp001:2x5`   ドリル（2分×5セット）。派生形は `drp001.fh:2x5`
  *   - `h:見出し`      ブロックの見出し
@@ -20,6 +21,8 @@ export type MenuItem =
 
 export interface Menu {
 	theme?: string;
+	/** 今回のねらい・気をつけること（短い文を1つずつ。テーマの下に出す。練習の場で説明する時間を減らすため。書き手が決めた 2026-12-13） */
+	aim?: string[];
 	total?: number;
 	items: MenuItem[];
 }
@@ -125,7 +128,11 @@ export function parseMenu(search: string): Menu | undefined {
 		.map(tokenToItem)
 		.filter((x): x is MenuItem => !!x);
 	const total = Number(q.get('total'));
-	return { theme: q.get('theme') || undefined, total: total > 0 ? total : undefined, items };
+	const aim: string[] = [];
+	raw.forEach((v, k) => {
+		if (k.toLowerCase() === 'aim' && v.trim()) aim.push(v.trim());
+	});
+	return { theme: q.get('theme') || undefined, aim: aim.length ? aim : undefined, total: total > 0 ? total : undefined, items };
 }
 
 /** メニューをクエリ文字列（先頭の ? なし）にする */
@@ -133,6 +140,7 @@ export function menuToQuery(menu: Menu): string {
 	const p = new URLSearchParams();
 	p.set('v', String(MENU_VERSION));
 	if (menu.theme?.trim()) p.set('theme', menu.theme.trim());
+	for (const a of menu.aim ?? []) if (a.trim()) p.append('aim', a.trim());
 	if (menu.total) p.set('total', String(menu.total));
 	p.set('m', menu.items.map(itemToToken).join(','));
 	// URLSearchParams はカンマとコロンもエンコードするので、読みやすさのために戻す
@@ -254,6 +262,7 @@ export function drillName(it: Extract<MenuItem, { kind: 'drill' }>, byId: Map<st
 export function menuToText(menu: Menu, byId: Map<string, CatalogDrill>, url: string): string {
 	const lines: string[] = [];
 	if (menu.theme?.trim()) lines.push(`テーマ：${menu.theme.trim()}`, '');
+	if (menu.aim?.length) lines.push('今回のねらい', ...menu.aim.map((a) => `・${a}`), '');
 	for (const b of blocks(menu)) {
 		if (b.heading !== undefined) lines.push(`■ ${b.heading}${b.minutes ? ` ${trim(b.minutes)}分` : ''}`);
 		for (const it of b.items) {

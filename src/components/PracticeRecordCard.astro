@@ -49,6 +49,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		<span class="theme">{s.theme ? `テーマ：${s.theme}` : ''}</span>
 		<span class="total">{`合計 ${s.total}`}</span>
 	</p>
+	{
+		s.aim.length > 0 && (
+			<div class="aim">
+				<p class="aim-title">今回のねらい</p>
+				<ul>
+					{s.aim.map((a) => (
+						<li>{a}</li>
+					))}
+				</ul>
+			</div>
+		)
+	}
 	<div class="menu-list">
 		{s.blocks.map((b) => (
 			<section class="menu-block">
@@ -313,6 +325,24 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 	}
 	.theme:empty {
 		display: none;
+	}
+	/* 今回のねらい（テーマの下。練習の場で説明する時間を減らすため、来る人が前もって読む。書き手が決めた 2026-12-13） */
+	.aim {
+		margin: 0.5rem 0 0;
+		font-size: 0.9rem;
+		line-height: 1.6;
+	}
+	.aim-title {
+		margin: 0;
+		font-weight: 700;
+		opacity: 0.85;
+	}
+	.aim ul {
+		margin: 0.15rem 0 0;
+		padding-left: 1.2em;
+	}
+	.aim li + li {
+		margin-top: 0.1rem;
 	}
 	.total {
 		margin-left: auto;

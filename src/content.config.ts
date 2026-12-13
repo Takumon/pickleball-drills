@@ -155,8 +155,9 @@ const diagram = z.object({
 				 * - net: ネットにかかる。受ける人へ向かって飛び、ネットで止まる。名前は「ミス（ネット）」
 				 * - out: 受ける人の外へそれて、コートの外に落ちる（取れない）。名前は「ミス（アウト）」
 				 * - bounce: to に書いた所（位置の名前・座標。人は書けない）で弾んでミスになる。キッチンの外で弾むなど、そのドリルの特別な制約のミスに使う。
-				 *   名前は label で書く（書かなければ「ミス」）（書き手の指示 2026-12-13。gam003.dinkles）
-				 * 止まった所・落ちた所に、残りの球の数を出す
+				 *   名前は label で書く（書かなければ「ミス」）。コートの中の弾む所に使う（コートの外へ落とす球のアウトの弧と、判定役のサインは出ない）。
+				 *   見送る人（letGo）は書いてよい（書き手の指示 2026-12-13。gam003.dinkles）
+				 * 球の数で失敗を決める図（failAt）だけ、止まった所・落ちた所に、残りの球の数を出す
 				 */
 				miss: z.enum(['net', 'out', 'bounce']).optional(),
 				/**
@@ -577,6 +578,10 @@ const diagram = z.object({
 						message: `コート図: miss: ${s.miss} の行き先は${s.miss === 'bounce' ? '人でない所（位置の名前・座標）' : '人'}に書く: ${String(s.from)} → ${String(s.to)}`,
 					});
 				}
+				// 柵・コーン・マーカーに当たる球は弾まないので、「弾んでミス」にならない
+				if (s.miss === 'bounce' && typeof s.to === 'string' && /^(fence|cone|marker)\./.test(s.to)) {
+					ctx.addIssue({ code: 'custom', message: `コート図: miss: bounce の行き先は、コートの中の弾む所（位置の名前・座標）に書く（柵・コーン・マーカーには書かない）: ${String(s.from)} → ${s.to}` });
+				}
 			}
 			const seen = new Set<string>();
 			for (const s of g) {
@@ -586,7 +591,7 @@ const diagram = z.object({
 					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）"${s.letGo}" は人の ID ではない: ${where}` });
 					continue;
 				}
-				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || s.miss || s.letGo === s.from) {
+				if (s.type === 'move' || s.n === undefined || (typeof s.to === 'string' && ids.has(s.to)) || (s.miss && s.miss !== 'bounce') || s.letGo === s.from) {
 					ctx.addIssue({ code: 'custom', message: `コート図: letGo（見送る人）は、番号 n のある打球で、行き先が人でない球（コートに落とす球）に、打った人とは別の人を書く: ${where}` });
 					continue;
 				}

@@ -18,6 +18,9 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+	AIM_HOWS,
+	aimLabel,
+	cleanAim,
 	drillName,
 	fmtMin,
 	isStandalone,
@@ -25,6 +28,7 @@ import {
 	menuToText,
 	parseMenu,
 	totalMinutes,
+	type AimHow,
 	type CatalogDrill,
 	type CatalogPeek,
 	type Menu,
@@ -58,7 +62,7 @@ type Row = MenuItem & { uid: number };
 /** 開いているメニューの中身（行には並べ替えのための uid を付ける） */
 interface Work {
 	total?: number;
-	/** 今回のねらい（ビルダーでは直さないが、消さずに持ち回る） */
+	/** 今回のねらい（任意。なぜ・目標・3つ目。メニューの欄の上の「今回のねらい」で書く。AimEditor） */
 	aim?: string[];
 	aimHow?: Menu['aimHow'];
 	rows: Row[];
@@ -1050,6 +1054,12 @@ export default function Builder({ base }: { base: string }) {
 
 			<section class="menu">
 				{unreadable && <p class="menus-warn">このメニューは中身を読めないため、直しても保存しません。</p>}
+				<AimEditor
+					key={openId ?? ''}
+					aim={work.aim}
+					how={work.aimHow}
+					onChange={(aim, how) => setWork((w) => ({ ...w, aim, aimHow: how }))}
+				/>
 				<div class="menu-head">
 					<label class="total">
 						練習全体
@@ -1560,5 +1570,73 @@ function RowBody({
 			/>
 			<span class="min">{fmtMin(row.min * row.sets)}</span>
 		</span>
+	);
+}
+
+/** 3つの欄の例（何を書く欄かが分かるように。練馬ピックルの 12/17 の書き方に合わせた） */
+const AIM_PLACEHOLDERS = ['例：試合で、なぜこの練習をするのか', '例：何ができたら成功か', '例：練習中にいちばん意識すること'];
+
+/**
+ * 今回のねらい（任意）。テーマ（メニュー名）の下に、なぜ・目標・打ち方などを出せる。
+ * ほかのサークルはテーマだけで組むことが多いので、ふだんは閉じた1行（「＋ 今回のねらいを書く」と「任意」の札）だけを出し、
+ * 書ける欄があることに気づけるようにする。書いてあるメニューを開いたときは、開いて出す（書き手の指示 2026-12-13）。
+ * 空欄の行はメニューに出ない。全部空にすると、ねらいなしに戻る。
+ */
+function AimEditor({ aim, how, onChange }: { aim?: string[]; how?: AimHow; onChange: (aim: string[] | undefined, how: AimHow | undefined) => void }) {
+	const [open, setOpen] = useState(() => !!cleanAim(aim));
+	const vals = [0, 1, 2].map((i) => aim?.[i] ?? '');
+	const filled = vals.filter((v) => v.trim()).length;
+	const set = (i: number, v: string) => {
+		const next = [...vals];
+		next[i] = v;
+		// 書いている途中の空白は残す（保存のときに cleanAim でそろえる）。全部空ならねらいなし
+		onChange(next.some((x) => x.trim()) ? next : undefined, how);
+	};
+	if (!open)
+		return (
+			<button type="button" class="aim-open" onClick={() => setOpen(true)}>
+				<span class="aim-open-main">
+					{filled ? `今回のねらい（${filled}つ）を開く` : '＋ 今回のねらいを書く'}
+					<span class="aim-optional">任意</span>
+				</span>
+				<span class="aim-open-sub">テーマの下に、なぜやるか・目標・意識することを出せます。書かなくても使えます。</span>
+			</button>
+		);
+	return (
+		<fieldset class="aim-editor">
+			<legend>
+				今回のねらい<span class="aim-optional">任意</span>
+			</legend>
+			<p class="aim-hint">テーマの下に出ます。空欄の行は出ません。</p>
+			{vals.map((v, i) => (
+				<label class="aim-row" key={i}>
+					{i < 2 ? (
+						<span class="aim-tag">{aimLabel(i)}</span>
+					) : (
+						<select
+							class="aim-tag aim-how"
+							aria-label="3つ目の札"
+							value={how ?? '打ち方'}
+							onChange={(e) => onChange(aim, (e.target as HTMLSelectElement).value as AimHow)}
+						>
+							{AIM_HOWS.map((h) => (
+								<option value={h}>{h}</option>
+							))}
+						</select>
+					)}
+					<input type="text" value={v} placeholder={AIM_PLACEHOLDERS[i]} onInput={(e) => set(i, (e.target as HTMLInputElement).value)} />
+				</label>
+			))}
+			<p class="aim-actions">
+				<button type="button" onClick={() => setOpen(false)}>
+					閉じる
+				</button>
+				{filled > 0 && (
+					<button type="button" onClick={() => onChange(undefined, undefined)}>
+						ねらいを全部消す
+					</button>
+				)}
+			</p>
+		</fieldset>
 	);
 }

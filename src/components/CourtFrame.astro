@@ -81,7 +81,7 @@ interface Line {
 	/** leftAt に出す文（「残りNつ」） */
 	leftText?: string;
 	/** 失敗した球（miss）。名前と「×」を、ほかと違う色で出す */
-	miss?: 'net' | 'out';
+	miss?: 'net' | 'out' | 'bounce';
 	/** 失敗した球の線の長さの割合（ほかの球と同じ速さで飛ばすため） */
 	span?: number;
 	/** 失敗した球が止まった所・落ちた所（「×」を出す） */

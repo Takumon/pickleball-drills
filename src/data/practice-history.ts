@@ -61,7 +61,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		date: '2026-12-28',
 		hours: 3,
 		courts: 3,
-		people: 4,
+		people: 14,
 		menu: {
 			// 参加者の希望（サーブから4thまでのパターン練習）から決めた（書き手の指示 2026-12-13）。4人以上で回す形。2人だけのときの形は書き手に別に見せる
 			theme: 'サーブから4thまでを、決めたパターンで打つ',

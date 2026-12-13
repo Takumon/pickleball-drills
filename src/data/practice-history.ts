@@ -2,7 +2,7 @@
  * 練習の記録（/history/ と月ごとの /history/YYYY-MM/。src/pages/history/）のデータ。練馬ピックルの練習会で、書き手が事前に送った練習メニューを、
  * サイトのドリルに置き換えたもの（書き手が決めた 2026-12-03）。
  *
- * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数の目安・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
+ * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
  * 会場・開始と終わりの時刻・参加者・イベントの URL や ID は、ここにもコメントにも書かない。
  *
  * 置き換えの決まり:
@@ -666,8 +666,8 @@ export function validateHistory(sessions: PracticeSession[], drills: DrillVarian
 		if (prev && (prev.date < s.date || (prev.date === s.date && !(partRank(prev) > partRank(s) || (partRank(prev) === partRank(s) && prev.level && s.level)))))
 			errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
 		if (!(s.hours > 0)) errors.push(`${where}: 練習の長さがない`);
-		// 今回のねらいは、なぜ → 目標 → 打ち方 の3つの文で書く（src/lib/menu.ts の AIM_LABELS）
-		if (s.menu.aim && s.menu.aim.length !== 3) errors.push(`${where}: 今回のねらい（aim）は、なぜ・目標・打ち方の3つの文で書く`);
+		// 今回のねらいは、なぜ → 目標 → 3つ目（打ち方・動き方・判断。aimHow）の3つの文で書く（src/lib/menu.ts の aimLabel）
+		if (s.menu.aim && s.menu.aim.length !== 3) errors.push(`${where}: 今回のねらい（aim）は、なぜ・目標・3つ目（打ち方・動き方・判断）の3つの文で書く`);
 		const menu = sessionMenu(s);
 		const back = parseMenu(`?${menuToQuery(menu)}`);
 		// URL は本文のカンマを読点に、前後の空白を削って書くので、データにはその形で書く
@@ -694,6 +694,7 @@ function normalize(menu: Menu): Menu {
 	return {
 		theme: menu.theme || undefined,
 		aim: menu.aim?.length ? menu.aim.map((x) => x.trim()) : undefined,
+		aimHow: menu.aim?.length && menu.aimHow !== '打ち方' ? menu.aimHow : undefined,
 		total: menu.total,
 		items: menu.items.map((it) => {
 			if (it.kind === 'drill') return { kind: 'drill', id: it.id, variant: it.variant, min: it.min, sets: it.sets };

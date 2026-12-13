@@ -4,7 +4,8 @@
  *   /?v=1&theme=テーマ&total=120&m=h:リセット,rst001:2x5,drp001.fh:2x5,b:5,x60:のこりゲーム
  *
  * - v: 形式の版（今は 1）。theme: テーマ（任意）。total: 練習全体の時間（分、任意）。
- * - aim: 今回のねらい・気をつけること（任意。1行ずつ、aim を何回でも書ける。テーマの下に出す。書き手が決めた 2026-12-13）。
+ * - aim: 今回のねらい（任意。なぜ・目標・3つ目の順に aim を3回書く。テーマの下に出す。書き手が決めた 2026-12-13）。
+ * - aimhow: 今回のねらいの3つ目の札（打ち方・動き方・判断。書かなければ打ち方）。
  * - m: メニューの中身。カンマ区切りの項目の列。
  *   - `drp001:2x5`   ドリル（2分×5セット）。派生形は `drp001.fh:2x5`
  *   - `h:見出し`      ブロックの見出し
@@ -23,18 +24,25 @@ export interface Menu {
 	theme?: string;
 	/**
 	 * 今回のねらい（テーマの下に出す。練習の場で説明する時間を減らすため。書き手が決めた 2026-12-13）。
-	 * 3つの文を、なぜ → 目標 → 打ち方 の順に書く（それぞれ AIM_LABELS の札を付けて出す）
+	 * 3つの文を、なぜ → 目標 → 3つ目（aimHow の札）の順に書く（それぞれ aimLabel の札を付けて出す）
 	 */
 	aim?: string[];
+	/** 今回のねらいの3つ目の札。打ち方の決まりがない回（フットワーク・作戦など）は、動き方か判断にする（書かなければ打ち方。書き手が決めた 2026-12-13） */
+	aimHow?: AimHow;
 	total?: number;
 	items: MenuItem[];
 }
 
 export const MENU_VERSION = 1;
 
-/** 今回のねらいの3つの文に付ける札（なぜ打つのか・何ができたら成功か・どう打つか。書き手が決めた 2026-12-13） */
-export const AIM_LABELS = ['なぜ', '目標', '打ち方'] as const;
-export const aimLabel = (i: number) => AIM_LABELS[i] ?? '';
+/**
+ * 今回のねらいの3つの文に付ける札（なぜ・目標・3つ目。書き手が決めた 2026-12-13）。
+ * 3つ目は回ごとに選ぶ: 打ち方（どう打つか）・動き方（どう動くか。フットワークの回など）・判断（どこを狙うか、いつ動くか。作戦の回など）。
+ * 選べる言葉を増やすときは書き手に聞く
+ */
+export const AIM_HOWS = ['打ち方', '動き方', '判断'] as const;
+export type AimHow = (typeof AIM_HOWS)[number];
+export const aimLabel = (i: number, how: AimHow = '打ち方') => (['なぜ', '目標', how] as const)[i] ?? '';
 
 /** 項目1つを文字列にする（URL のエンコードは呼び出し側の URLSearchParams に任せる） */
 function itemToToken(it: MenuItem): string {
@@ -137,9 +145,12 @@ export function parseMenu(search: string): Menu | undefined {
 	const total = Number(q.get('total'));
 	const aim: string[] = [];
 	raw.forEach((v, k) => {
-		if (k.toLowerCase() === 'aim' && v.trim()) aim.push(v.trim());
+		// 札があるのは3つ目まで（なぜ・目標・3つ目）。それより多い文は読まない
+		if (k.toLowerCase() === 'aim' && v.trim() && aim.length < 3) aim.push(v.trim());
 	});
-	return { theme: q.get('theme') || undefined, aim: aim.length ? aim : undefined, total: total > 0 ? total : undefined, items };
+	const how = q.get('aimhow');
+	const aimHow = AIM_HOWS.find((h) => h === how && h !== '打ち方');
+	return { theme: q.get('theme') || undefined, aim: aim.length ? aim : undefined, aimHow, total: total > 0 ? total : undefined, items };
 }
 
 /** メニューをクエリ文字列（先頭の ? なし）にする */
@@ -148,6 +159,7 @@ export function menuToQuery(menu: Menu): string {
 	p.set('v', String(MENU_VERSION));
 	if (menu.theme?.trim()) p.set('theme', menu.theme.trim());
 	for (const a of menu.aim ?? []) if (a.trim()) p.append('aim', a.trim());
+	if (menu.aim?.length && menu.aimHow && menu.aimHow !== '打ち方') p.set('aimhow', menu.aimHow);
 	if (menu.total) p.set('total', String(menu.total));
 	p.set('m', menu.items.map(itemToToken).join(','));
 	// URLSearchParams はカンマとコロンもエンコードするので、読みやすさのために戻す
@@ -269,7 +281,7 @@ export function drillName(it: Extract<MenuItem, { kind: 'drill' }>, byId: Map<st
 export function menuToText(menu: Menu, byId: Map<string, CatalogDrill>, url: string): string {
 	const lines: string[] = [];
 	if (menu.theme?.trim()) lines.push(`テーマ：${menu.theme.trim()}`, '');
-	if (menu.aim?.length) lines.push('今回のねらい', ...menu.aim.map((a, i) => `・${aimLabel(i)}：${a}`), '');
+	if (menu.aim?.length) lines.push('今回のねらい', ...menu.aim.map((a, i) => `・${aimLabel(i, menu.aimHow)}：${a}`), '');
 	for (const b of blocks(menu)) {
 		if (b.heading !== undefined) lines.push(`■ ${b.heading}${b.minutes ? ` ${trim(b.minutes)}分` : ''}`);
 		for (const it of b.items) {

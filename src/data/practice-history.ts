@@ -37,7 +37,7 @@ export interface PracticeSession {
 	hours: number;
 	/** 面数。分からないときは null（ページに出さない） */
 	courts: number | null;
-	/** 人数の目安（ページでは「約N人」）。分からないときは null（ページに出さない） */
+	/** 人数（ページでは「N人」。「約」は付けない。書き手が決めた 2026-12-13）。分からないときは null（ページに出さない） */
 	people: number | null;
 	/** 練習メニュー（total はページで hours から付ける） */
 	menu: Omit<Menu, 'total'>;
@@ -130,7 +130,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		part: '後半',
 		hours: 2,
 		courts: 1,
-		people: 3,
+		people: 4, // 予定は3人。急に1人増えて4人になった（書き手の指摘 2026-12-13）
 		menu: {
 			theme: '3rdドロップを4thで浮かせずに返す',
 			items: [

@@ -80,7 +80,7 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 			dateLabel: fmtDate(s.date),
 			part: s.part,
 			level: s.level?.label,
-			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `約${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
+			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
 			theme: menu.theme,
 			// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す
 			total: fmtMin(totalMinutes(menu)),

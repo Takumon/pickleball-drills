@@ -82,7 +82,12 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 			dateLabel: fmtDate(s.date),
 			part: s.part,
 			level: s.level?.label,
-			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
+			// 合計は、練習の長さと違うときだけ札に出す（同じときは「N時間」と重なる。書き手の指摘 2026-12-13: 合計の場所に違和感）
+			meta: [
+				`${s.hours}時間`,
+				[s.courts ? `${s.courts}面` : '', s.people ? `${s.people}人` : ''].filter(Boolean).join('・'),
+				totalMinutes(menu) !== s.hours * 60 ? `合計 ${fmtMin(totalMinutes(menu))}` : '',
+			].filter(Boolean),
 			theme: menu.theme,
 			aim: (menu.aim ?? []).map((text, i) => ({ label: aimLabel(i), text })),
 			// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す

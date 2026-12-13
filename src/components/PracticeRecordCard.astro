@@ -45,23 +45,26 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 			<span>{m}</span>
 		))}
 	</p>
-	<p class="summary">
-		<span class="theme">{s.theme ? `テーマ：${s.theme}` : ''}</span>
-		<span class="total">{`合計 ${s.total}`}</span>
-	</p>
 	{
-		s.aim.length > 0 && (
-			<div class="aim">
-				<p class="aim-title">今回のねらい</p>
-				<dl>
-					{s.aim.map((a) => (
-						<div>
-							<dt>{a.label}</dt>
-							<dd>{a.text}</dd>
-						</div>
-					))}
-				</dl>
-			</div>
+		/*
+		 * テーマと今回のねらいは、1つのまとまり（左にライムの線）にし、どの行も「札＋文」の同じ形で出す（書き手の指摘 2026-12-13: テーマとねらいの見た目が合っていない）。
+		 * テーマの行だけ、文を太く大きくする。合計はここに置かない（練習の長さの札と同じなので。違うときだけ meta の札に出す）
+		 */
+		(s.theme || s.aim.length > 0) && (
+			<dl class="theme-box">
+				{s.theme && (
+					<div class="theme-row">
+						<dt>テーマ</dt>
+						<dd>{s.theme}</dd>
+					</div>
+				)}
+				{s.aim.map((a) => (
+					<div class="aim-row">
+						<dt>{a.label}</dt>
+						<dd>{a.text}</dd>
+					</div>
+				))}
+			</dl>
 		)
 	}
 	<div class="menu-list">
@@ -317,57 +320,45 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		background: rgba(244, 241, 230, 0.14);
 	}
 	/* 閉じた一覧は練習メニューのページ（index.astro の #menu-view）と同じ形。カードの中なので余白は詰める。行は開かない */
-	.summary {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0.15rem 1rem;
-		margin: 0.7rem 0 0;
-		font-weight: 700;
-		line-height: 1.5;
-	}
-	.theme:empty {
-		display: none;
-	}
-	/* 今回のねらい（テーマの下。練習の場で説明する時間を減らすため、来る人が前もって読む。書き手が決めた 2026-12-13） */
-	.aim {
-		margin: 0.5rem 0 0;
-		font-size: 0.9rem;
+	/*
+	 * テーマと今回のねらい: 左にライムの線を引いた1つのまとまり。どの行も札（テーマ・なぜ・目標・打ち方）を文の頭に続けて置き、
+	 * 2行目は札の左端から始まる（書き手の指摘 2026-12-13）。テーマの文だけ太く大きくする
+	 */
+	.theme-box {
+		margin: 0.8rem 0 0;
+		padding: 0.1rem 0 0.1rem 0.7rem;
+		border-left: 3px solid var(--brand-lime);
 		line-height: 1.6;
 	}
-	.aim-title {
-		margin: 0;
-		font-weight: 700;
-		opacity: 0.85;
+	.theme-box > div + div {
+		margin-top: 0.3rem;
 	}
-	/*
-	 * 札（なぜ・目標・打ち方）は文の頭に続けて置き、少し目立たせる。札と文を横に分けないので、2行目は札の左端から始まる
-	 * （書き手の指摘 2026-12-13: 札と文を横に分けると、長い文が細い列で何行にもなる）
-	 */
-	.aim dl {
-		margin: 0.2rem 0 0;
-	}
-	.aim dl > div + div {
-		margin-top: 0.25rem;
-	}
-	.aim dt {
+	.theme-box dt {
 		display: inline;
-		margin-right: 0.4em;
+		margin-right: 0.45em;
 		padding: 0.05em 0.45em;
 		border-radius: 0.3em;
-		background: rgb(255 255 255 / 0.12);
-		font-size: 0.85em;
+		background: rgba(244, 241, 230, 0.14);
+		font-size: 0.78rem;
 		font-weight: 700;
+		vertical-align: 0.1em;
 	}
-	:global(:root[data-theme='light']) .aim dt {
-		background: rgb(0 0 0 / 0.08);
+	:global(:root[data-theme='light']) .theme-box dt {
+		background: rgba(18, 53, 33, 0.1);
 	}
-	.aim dd {
+	.theme-box dd {
 		display: inline;
 		margin: 0;
 	}
-	.total {
-		margin-left: auto;
+	.theme-row dd {
+		font-size: 1.05rem;
+		font-weight: 700;
+	}
+	.aim-row {
+		font-size: 0.9rem;
+	}
+	.theme-row + .aim-row {
+		margin-top: 0.45rem;
 	}
 	.menu-block {
 		margin-top: 0.8rem;

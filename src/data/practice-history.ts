@@ -207,7 +207,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 			// 今回のねらい（練習の場で説明に時間がかかったことを、書き手の振り返りから書いた。2026-12-13）
 			aim: [
 				'守りのディンクは、相手に打たせずに返し、ラリーを続けるために打つ',
-				'ねらいはミスをしないこと。浮かせずに、相手のキッチンに確実に落とす',
+				'ミスをしないこと。浮かせずに、相手のキッチンに確実に落とす',
 				'手首や肘を使わず、トップスピンもかけない。ミスしにくい打ち方で返す',
 			],
 			items: [
@@ -666,6 +666,8 @@ export function validateHistory(sessions: PracticeSession[], drills: DrillVarian
 		if (prev && (prev.date < s.date || (prev.date === s.date && !(partRank(prev) > partRank(s) || (partRank(prev) === partRank(s) && prev.level && s.level)))))
 			errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
 		if (!(s.hours > 0)) errors.push(`${where}: 練習の長さがない`);
+		// 今回のねらいは、なぜ → 目標 → 打ち方 の3つの文で書く（src/lib/menu.ts の AIM_LABELS）
+		if (s.menu.aim && s.menu.aim.length !== 3) errors.push(`${where}: 今回のねらい（aim）は、なぜ・目標・打ち方の3つの文で書く`);
 		const menu = sessionMenu(s);
 		const back = parseMenu(`?${menuToQuery(menu)}`);
 		// URL は本文のカンマを読点に、前後の空白を削って書くので、データにはその形で書く

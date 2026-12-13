@@ -53,11 +53,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		s.aim.length > 0 && (
 			<div class="aim">
 				<p class="aim-title">今回のねらい</p>
-				<ul>
+				<dl>
 					{s.aim.map((a) => (
-						<li>{a}</li>
+						<div>
+							<dt>{a.label}</dt>
+							<dd>{a.text}</dd>
+						</div>
 					))}
-				</ul>
+				</dl>
 			</div>
 		)
 	}
@@ -337,12 +340,24 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 		font-weight: 700;
 		opacity: 0.85;
 	}
-	.aim ul {
-		margin: 0.15rem 0 0;
-		padding-left: 1.2em;
+	/* 札（なぜ・目標・打ち方）と文を横に並べ、札の幅をそろえる */
+	.aim dl {
+		margin: 0.2rem 0 0;
 	}
-	.aim li + li {
-		margin-top: 0.1rem;
+	.aim dl > div {
+		display: grid;
+		grid-template-columns: 3.6em 1fr;
+		gap: 0 0.4em;
+	}
+	.aim dl > div + div {
+		margin-top: 0.2rem;
+	}
+	.aim dt {
+		font-weight: 700;
+		opacity: 0.8;
+	}
+	.aim dd {
+		margin: 0;
 	}
 	.total {
 		margin-left: auto;

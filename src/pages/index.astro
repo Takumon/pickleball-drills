@@ -119,7 +119,7 @@ const tiles = categories
 
 	<div id="menu-view" hidden data-base={base}>
 		<p class="menu-summary"><span class="menu-theme"></span><span class="menu-total"></span></p>
-		<div class="menu-aim" hidden><p class="menu-aim-title">今回のねらい</p><ul></ul></div>
+		<div class="menu-aim" hidden><p class="menu-aim-title">今回のねらい</p><dl></dl></div>
 		{/*
 		  メニューを描き終えるまでの仮の表示（「読み込み中…」と行の形）。描き終えたら、スクリプトの render が中身と差し替える。
 		  なぜ（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）: 遅い回線では、メニューを描き終えるまで本文の欄が空で、待つ間の表示がなく、
@@ -178,7 +178,7 @@ const tiles = categories
 </StarlightPage>
 
 <script>
-	import { blocks, chosenVariant, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
+	import { aimLabel, blocks, chosenVariant, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
 	import { setupCourtAnimations } from '../scripts/court-anim';
 	import { showVariant } from '../scripts/variant-now';
 
@@ -228,8 +228,14 @@ const tiles = categories
 		view.querySelector('.menu-total')!.textContent = `合計 ${fmtMin(totalMinutes(m))}`;
 		// 今回のねらい（テーマの下。書き手が決めた 2026-12-13）
 		const aimBox = view.querySelector<HTMLElement>('.menu-aim')!;
-		const aimList = aimBox.querySelector('ul')!;
-		aimList.replaceChildren(...(m.aim ?? []).map((a) => Object.assign(document.createElement('li'), { textContent: a })));
+		const aimList = aimBox.querySelector('dl')!;
+		aimList.replaceChildren(
+			...(m.aim ?? []).map((a, i) => {
+				const row = document.createElement('div');
+				row.append(Object.assign(document.createElement('dt'), { textContent: aimLabel(i) }), Object.assign(document.createElement('dd'), { textContent: a }));
+				return row;
+			}),
+		);
 		aimBox.hidden = !m.aim?.length;
 		const list = view.querySelector('.menu-list')!;
 		// 仮の表示（読み込み中…）を消して、中身を入れる（どちらも描く前に済むので、画面では一度に入れ替わる）
@@ -1296,9 +1302,24 @@ const tiles = categories
 		margin: 0;
 		font-weight: 600;
 	}
-	#menu-view .menu-aim ul {
-		margin: 0.15rem 0 0;
-		padding-left: 1.2em;
+	/* 札（なぜ・目標・打ち方）と文を横に並べ、札の幅をそろえる */
+	#menu-view .menu-aim dl {
+		margin: 0.2rem 0 0;
+	}
+	#menu-view .menu-aim dl > div {
+		display: grid;
+		grid-template-columns: 3.6em 1fr;
+		gap: 0 0.4em;
+	}
+	#menu-view .menu-aim dl > div + div {
+		margin-top: 0.2rem;
+	}
+	#menu-view .menu-aim dt {
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+	}
+	#menu-view .menu-aim dd {
+		margin: 0;
 	}
 	#menu-view .menu-block {
 		margin-top: 1.25rem;

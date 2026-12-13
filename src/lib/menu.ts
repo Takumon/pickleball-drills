@@ -21,13 +21,20 @@ export type MenuItem =
 
 export interface Menu {
 	theme?: string;
-	/** 今回のねらい・気をつけること（短い文を1つずつ。テーマの下に出す。練習の場で説明する時間を減らすため。書き手が決めた 2026-12-13） */
+	/**
+	 * 今回のねらい（テーマの下に出す。練習の場で説明する時間を減らすため。書き手が決めた 2026-12-13）。
+	 * 3つの文を、なぜ → 目標 → 打ち方 の順に書く（それぞれ AIM_LABELS の札を付けて出す）
+	 */
 	aim?: string[];
 	total?: number;
 	items: MenuItem[];
 }
 
 export const MENU_VERSION = 1;
+
+/** 今回のねらいの3つの文に付ける札（なぜ打つのか・何ができたら成功か・どう打つか。書き手が決めた 2026-12-13） */
+export const AIM_LABELS = ['なぜ', '目標', '打ち方'] as const;
+export const aimLabel = (i: number) => AIM_LABELS[i] ?? '';
 
 /** 項目1つを文字列にする（URL のエンコードは呼び出し側の URLSearchParams に任せる） */
 function itemToToken(it: MenuItem): string {
@@ -262,7 +269,7 @@ export function drillName(it: Extract<MenuItem, { kind: 'drill' }>, byId: Map<st
 export function menuToText(menu: Menu, byId: Map<string, CatalogDrill>, url: string): string {
 	const lines: string[] = [];
 	if (menu.theme?.trim()) lines.push(`テーマ：${menu.theme.trim()}`, '');
-	if (menu.aim?.length) lines.push('今回のねらい', ...menu.aim.map((a) => `・${a}`), '');
+	if (menu.aim?.length) lines.push('今回のねらい', ...menu.aim.map((a, i) => `・${aimLabel(i)}：${a}`), '');
 	for (const b of blocks(menu)) {
 		if (b.heading !== undefined) lines.push(`■ ${b.heading}${b.minutes ? ` ${trim(b.minutes)}分` : ''}`);
 		for (const it of b.items) {

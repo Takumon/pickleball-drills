@@ -58,6 +58,9 @@ type Row = MenuItem & { uid: number };
 /** 開いているメニューの中身（行には並べ替えのための uid を付ける） */
 interface Work {
 	total?: number;
+	/** 今回のねらい（ビルダーでは直さないが、消さずに持ち回る） */
+	aim?: string[];
+	aimHow?: Menu['aimHow'];
 	rows: Row[];
 }
 
@@ -100,7 +103,7 @@ const toItems = (rows: Row[]) => rows.map(({ uid: _uid, ...it }) => it as MenuIt
 /** 保存したクエリから、開いて直す中身を作る（読めなければ空） */
 const workFromQuery = (query: string): Work => {
 	const m = parseMenu(query);
-	return m ? { total: m.total, rows: m.items.map(withUid) } : { rows: [] };
+	return m ? { total: m.total, aim: m.aim, aimHow: m.aimHow, rows: m.items.map(withUid) } : { rows: [] };
 };
 const newMenu = (name: string, m: Omit<Menu, 'theme'>, time = Date.now()): SavedMenu => ({
 	id: newSavedId(),
@@ -396,7 +399,7 @@ export default function Builder({ base }: { base: string }) {
 	const byId = useMemo(() => new Map(catalog.map((d) => [d.id, d])), [catalog]);
 	const infos = useMemo(() => new Map(list.map((s) => [s.id, savedInfo(s)])), [list]);
 	const opened = list.find((s) => s.id === openId);
-	const menu: Menu = { theme: menuTheme(opened?.name ?? ''), total: work.total, items: toItems(work.rows) };
+	const menu: Menu = { theme: menuTheme(opened?.name ?? ''), aim: work.aim, aimHow: work.aimHow, total: work.total, items: toItems(work.rows) };
 	const query$ = menuQuery(opened?.name ?? '', menu);
 	/** 開いているメニューの保存が読めない（一覧で「読めません」と出る）。開いても直しても保存せず、元の中身を残す */
 	const unreadable = !!opened && !readableQuery(opened.query);
@@ -739,7 +742,7 @@ export default function Builder({ base }: { base: string }) {
 		if (name === cur.name) return;
 		// 名前と一緒に、題（theme）を変えたクエリも書く
 		const w = workRef.current;
-		const q = readableQuery(cur.query) ? menuQuery(name, { total: w.total, items: toItems(w.rows) }) : cur.query;
+		const q = readableQuery(cur.query) ? menuQuery(name, { total: w.total, aim: w.aim, aimHow: w.aimHow, items: toItems(w.rows) }) : cur.query;
 		commit(listRef.current.map((s) => (s.id === cur.id ? { ...s, name, query: q, updatedAt: Date.now() } : s)));
 	};
 	/** 名前の変更を決めて（Enter）、またはやめて（Esc）、押した「名前を変更」のボタンにフォーカスを戻す */
@@ -761,7 +764,7 @@ export default function Builder({ base }: { base: string }) {
 		const cur = currentOpened();
 		if (!cur) return;
 		const w = workRef.current;
-		const item = newMenu(copyName(cur.name, listRef.current), { total: w.total, items: toItems(w.rows) });
+		const item = newMenu(copyName(cur.name, listRef.current), { total: w.total, aim: w.aim, aimHow: w.aimHow, items: toItems(w.rows) });
 		addMenu(item);
 		flash('複製しました', item.id);
 	};

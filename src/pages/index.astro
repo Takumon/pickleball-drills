@@ -118,12 +118,14 @@ const tiles = categories
 	</div>
 
 	<div id="menu-view" hidden data-base={base}>
-		<p class="menu-summary"><span class="menu-theme"></span><span class="menu-total"></span></p>
+		{/* 合計は札にしてテーマの上に置き、テーマと今回のねらいは「札＋文」の同じ形の1つのまとまりにする（書き手の指摘 2026-12-13。練習の記録のカードと同じ形） */}
+		<p class="menu-summary"><span class="menu-total"></span></p>
+		<dl class="menu-theme-box" hidden></dl>
 		{/*
 		  メニューを描き終えるまでの仮の表示（「読み込み中…」と行の形）。描き終えたら、スクリプトの render が中身と差し替える。
 		  なぜ（UI レビューの指摘 2026-12-07。書き手がまとめて直すと決めた）: 遅い回線では、メニューを描き終えるまで本文の欄が空で、待つ間の表示がなく、
 		  ページの一番下の行（ライセンスと練馬ピックルの名前。Footer.astro の .site-footer）が上に出てから押し下げられていた（CLS 0.113）。
-		  仮の表示は、メニューの行の入れ物（.menu-list）の外に置く。中に置くと、テーマと合計の行（.menu-summary）が空から2行に増えたときに、
+		  仮の表示は、メニューの行の入れ物（.menu-list）の外に置く。中に置くと、合計の札（.menu-summary）とテーマ・今回のねらい（.menu-theme-box）が空から数行に増えたときに、
 		  仮の表示の入った入れ物ごと押し下げられ、それもずれに数えられた（CLS 0.048）
 		*/}
 		<div class="menu-loading" role="status"><p>読み込み中…</p><div class="menu-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
@@ -177,7 +179,7 @@ const tiles = categories
 </StarlightPage>
 
 <script>
-	import { blocks, chosenVariant, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
+	import { aimLabel, blocks, chosenVariant, drillName, fmtMin, parseMenu, totalMinutes, type CatalogDrill, type MenuItem } from '../lib/menu';
 	import { setupCourtAnimations } from '../scripts/court-anim';
 	import { showVariant } from '../scripts/variant-now';
 
@@ -223,8 +225,20 @@ const tiles = categories
 	async function render(m: NonNullable<typeof menu>) {
 		const catalog: CatalogDrill[] = await (await fetch(`${base}/drills.json`)).json();
 		const byId = new Map(catalog.map((d) => [d.id, d]));
-		view.querySelector('.menu-theme')!.textContent = m.theme ? `テーマ：${m.theme}` : '';
 		view.querySelector('.menu-total')!.textContent = `合計 ${fmtMin(totalMinutes(m))}`;
+		// テーマと今回のねらい（札＋文の行を並べる。テーマの行だけ太く大きい。書き手が決めた 2026-12-13）
+		const themeBox = view.querySelector<HTMLElement>('.menu-theme-box')!;
+		const labeledRow = (cls: string, label: string, text: string) => {
+			const div = document.createElement('div');
+			div.className = cls;
+			div.append(Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: text }));
+			return div;
+		};
+		themeBox.replaceChildren(
+			...(m.theme ? [labeledRow('theme-row', 'テーマ', m.theme)] : []),
+			...(m.aim ?? []).map((a, i) => labeledRow('aim-row', aimLabel(i, m.aimHow), a)),
+		);
+		themeBox.hidden = !m.theme && !m.aim?.length;
 		const list = view.querySelector('.menu-list')!;
 		// 仮の表示（読み込み中…）を消して、中身を入れる（どちらも描く前に済むので、画面では一度に入れ替わる）
 		view.querySelector('.menu-loading')?.remove();
@@ -1270,12 +1284,66 @@ const tiles = categories
 		}
 	}
 	/* メニューの行は JavaScript で作るので、スコープなしのスタイルを #menu-view の中に限って当てる */
+	/* 合計の札（練習の記録のカードの meta の札と同じ形） */
 	#menu-view .menu-summary {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0.25rem 1rem;
+		margin: 0;
+	}
+	#menu-view .menu-total {
+		display: inline-block;
+		padding: 0.1rem 0.6rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		background: var(--sl-color-gray-6);
+	}
+	#menu-view .menu-total:empty {
+		display: none;
+	}
+	/*
+	 * テーマと今回のねらい: 左にライムの線を引いた1つのまとまり。どの行も札（テーマ・なぜ・目標・打ち方）を文の頭に続けて置き、
+	 * 2行目は札の左端から始まる。テーマの文だけ太く大きくする（書き手の指摘 2026-12-13。練習の記録のカードと同じ形）
+	 */
+	#menu-view .menu-theme-box {
+		margin: 0.8rem 0 0;
+		padding: 0.1rem 0 0.1rem 0.7rem;
+		border-left: 3px solid var(--sl-color-accent);
+		line-height: 1.6;
+	}
+	#menu-view .menu-theme-box[hidden] {
+		display: none;
+	}
+	#menu-view .menu-theme-box > div {
+		margin: 0;
+	}
+	#menu-view .menu-theme-box > div + div {
+		margin-top: 0.3rem;
+	}
+	#menu-view .menu-theme-box .theme-row + .aim-row {
+		margin-top: 0.45rem;
+	}
+	#menu-view .menu-theme-box dt {
+		display: inline;
+		margin: 0 0.45em 0 0;
+		padding: 0.05em 0.45em;
+		border-radius: 0.3em;
+		background: var(--sl-color-gray-6);
+		font-size: 0.78rem;
 		font-weight: 600;
+		vertical-align: 0.1em;
+	}
+	#menu-view .menu-theme-box dd {
+		display: inline;
+		margin: 0;
+		/* Starlight の本文の dd の左の余白を消す */
+		margin-inline-start: 0;
+		padding: 0;
+	}
+	#menu-view .menu-theme-box .theme-row dd {
+		font-size: var(--sl-text-lg);
+		font-weight: 700;
+	}
+	#menu-view .menu-theme-box .aim-row {
+		font-size: var(--sl-text-sm);
 	}
 	#menu-view .menu-block {
 		margin-top: 1.25rem;

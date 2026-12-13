@@ -4,7 +4,7 @@
  * データは src/data/practice-history.ts。
  */
 import { getCollection } from 'astro:content';
-import { blocks, drillName, fmtMin, menuToQuery, totalMinutes, type CatalogDrill } from './menu';
+import { aimLabel, blocks, drillName, fmtMin, menuToQuery, totalMinutes, type CatalogDrill } from './menu';
 import { PRACTICE_HISTORY, sessionIds, sessionMenu, validateHistory, type DrillVariants } from '../data/practice-history';
 
 export interface PracticeRecordRow {
@@ -24,10 +24,14 @@ export interface PracticeRecord {
 	part?: string;
 	/** レベルで分けた回だけ（例: 中級） */
 	level?: string;
-	/** 例: ['3時間', '3面・約15人'] */
+	/** 例: ['3時間', '3面・15人'] */
 	meta: string[];
 	theme?: string;
+	/** 今回のねらい（テーマの下に出す。札（なぜ・目標・3つ目）と文。ないときは空） */
+	aim: { label: string; text: string }[];
 	total: string;
+	/** 合計の札（練習の長さと違うときだけ。カードの meta の札の横に出す） */
+	totalChip?: string;
 	blocks: { heading?: string; minutes: string; rows: PracticeRecordRow[] }[];
 	/** 練習メニューのページ（/?v=1&…） */
 	url: string;
@@ -80,8 +84,11 @@ export async function practiceRecords(): Promise<PracticeRecord[]> {
 			dateLabel: fmtDate(s.date),
 			part: s.part,
 			level: s.level?.label,
-			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `約${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
+			meta: [`${s.hours}時間`, [s.courts ? `${s.courts}面` : '', s.people ? `${s.people}人` : ''].filter(Boolean).join('・')].filter(Boolean),
+			// 合計は、練習の長さと違うときだけ札に出す（同じときは「N時間」と重なる。書き手の指摘 2026-12-13: 合計の場所に違和感）
+			totalChip: totalMinutes(menu) !== s.hours * 60 ? `合計 ${fmtMin(totalMinutes(menu))}` : undefined,
 			theme: menu.theme,
+			aim: (menu.aim ?? []).map((text, i) => ({ label: aimLabel(i, menu.aimHow), text })),
 			// 閉じた練習メニューの一覧（練習メニューのページと同じ blocks・drillName・fmtMin で組む）。行は開かない。1行ずつ出す
 			total: fmtMin(totalMinutes(menu)),
 			blocks: blocks(menu).map((b) => ({

@@ -195,11 +195,16 @@ const navOf = (it: DrillItem) => {
 							</div>
 							<div class="sc-body">
 								<p class="sc-h1">練習メニュー</p>
-								{/* 練習メニューの画面（index.astro の .menu-summary）と同じく、テーマを左、合計を右に置く */}
+								{/* 練習メニューの画面（index.astro の .menu-summary・.menu-theme-box）と同じく、合計の札を上に、テーマを「札＋文」で左の線の中に置く（2026-12-13） */}
 								<p class="sc-summary">
-									{SAMPLE_MENU.theme && <span>{`テーマ：${SAMPLE_MENU.theme}`}</span>}
-									<span>{`合計 ${fmtMin(totalMinutes(SAMPLE_MENU))}`}</span>
+									<span class="sc-total">{`合計 ${fmtMin(totalMinutes(SAMPLE_MENU))}`}</span>
 								</p>
+								{SAMPLE_MENU.theme && (
+									<p class="sc-theme">
+										<span class="sc-tag">テーマ</span>
+										<span class="sc-theme-text">{SAMPLE_MENU.theme}</span>
+									</p>
+								)}
 								{
 									menuBlocks.map((b) => (
 										<div class="sc-block">
@@ -1003,12 +1008,34 @@ const navOf = (it: DrillItem) => {
 		line-height: var(--sl-line-height-headings);
 	}
 	.sc-summary {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0.25rem 1rem;
-		margin-top: 1.75rem;
+		margin: 1.75rem 0 0;
+	}
+	.sc-total {
+		display: inline-block;
+		padding: 0.1rem 0.6rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		background: var(--sl-color-gray-6);
+	}
+	.sc-theme {
+		margin: 0.8rem 0 0;
+		padding: 0.1rem 0 0.1rem 0.7rem;
+		border-left: 3px solid var(--sl-color-accent);
+		line-height: 1.6;
+	}
+	.sc-tag {
+		margin-right: 0.45em;
+		padding: 0.05em 0.45em;
+		border-radius: 0.3em;
+		background: var(--sl-color-gray-6);
+		font-size: 0.78rem;
 		font-weight: 600;
+		vertical-align: 0.1em;
+	}
+	.sc-theme-text {
+		font-size: var(--sl-text-lg);
+		font-weight: 700;
 	}
 	/* ここから下は、練習メニューの画面（index.astro の #menu-view のスタイル）と同じ見た目にする */
 	.sc-block {

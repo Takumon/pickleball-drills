@@ -2,7 +2,7 @@
  * 練習の記録（/history/ と月ごとの /history/YYYY-MM/。src/pages/history/）のデータ。練馬ピックルの練習会で、書き手が事前に送った練習メニューを、
  * サイトのドリルに置き換えたもの（書き手が決めた 2026-12-03）。
  *
- * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数の目安・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
+ * 載せてよいのは、開催日・練習の長さ（時間数）・面数・人数・メニューの中身だけ（AGENTS.md の例外、docs/principles.md の「公開しない情報」）。
  * 会場・開始と終わりの時刻・参加者・イベントの URL や ID は、ここにもコメントにも書かない。
  *
  * 置き換えの決まり:
@@ -37,7 +37,7 @@ export interface PracticeSession {
 	hours: number;
 	/** 面数。分からないときは null（ページに出さない） */
 	courts: number | null;
-	/** 人数の目安（ページでは「約N人」）。分からないときは null（ページに出さない） */
+	/** 人数（ページでは「N人」。「約」は付けない。書き手が決めた 2026-12-13）。分からないときは null（ページに出さない） */
 	people: number | null;
 	/** 練習メニュー（total はページで hours から付ける） */
 	menu: Omit<Menu, 'total'>;
@@ -130,7 +130,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		part: '後半',
 		hours: 2,
 		courts: 1,
-		people: 3,
+		people: 4, // 予定は3人。急に1人増えて4人になった（書き手の指摘 2026-12-13）
 		menu: {
 			theme: '3rdドロップを4thで浮かせずに返す',
 			items: [
@@ -203,7 +203,13 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 		courts: 3,
 		people: 15,
 		menu: {
-			theme: 'ディンクで粘って、ディンクで崩す',
+			theme: '守りのディンクで粘って、崩れた形を立て直す',
+			// 今回のねらい（練習の場で説明に時間がかかったことを、書き手の振り返りから書いた。2026-12-13）
+			aim: [
+				'守りのディンクは、相手に打たせずに返し、ラリーを続けるために打つ',
+				'ミスをしないこと。浮かせずに、相手のキッチンに確実に落とす',
+				'手首や肘を使わず、トップスピンもかけない。ミスしにくい打ち方で返す',
+			],
 			items: [
 				x('設営', 10),
 				...UP,
@@ -219,12 +225,11 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				b(2),
 				h('ディンク③ 実戦形式'),
 				d('dnk012', 2, 5),
-				d('dnk007', 2, 5),
-				h('ディンク④ 対戦形式'),
-				d('gam012', 2, 5),
-				d('gam003', 2, 5),
-				b(2),
-				x('ゲーム', 39),
+				// 実際にやった内容（書き手の指摘 2026-12-13）: ③ のクロスディンクラリー（dnk007）、④ の2本と、そのあとの休憩はやらなかった。
+				// 合計を練習の長さちょうどにするため、空いた時間を「延びた時間」の行で書く（12/12 と同じ決まり）
+				// ゲームは約50分取った。残りの約20分は、ちょっとした球拾いと説明の時間（書き手の振り返り 2026-12-13）
+				x('延びた時間（球拾い・説明）', 21),
+				x('ゲーム', 50),
 				x('片付け', 10),
 			],
 		},
@@ -661,6 +666,8 @@ export function validateHistory(sessions: PracticeSession[], drills: DrillVarian
 		if (prev && (prev.date < s.date || (prev.date === s.date && !(partRank(prev) > partRank(s) || (partRank(prev) === partRank(s) && prev.level && s.level)))))
 			errors.push(`${where}: 新しい順に並んでいない（同じ日は後半を上に）`);
 		if (!(s.hours > 0)) errors.push(`${where}: 練習の長さがない`);
+		// 今回のねらいは、なぜ → 目標 → 3つ目（打ち方・動き方・判断。aimHow）の3つの文で書く（src/lib/menu.ts の aimLabel）
+		if (s.menu.aim && s.menu.aim.length !== 3) errors.push(`${where}: 今回のねらい（aim）は、なぜ・目標・3つ目（打ち方・動き方・判断）の3つの文で書く`);
 		const menu = sessionMenu(s);
 		const back = parseMenu(`?${menuToQuery(menu)}`);
 		// URL は本文のカンマを読点に、前後の空白を削って書くので、データにはその形で書く
@@ -686,6 +693,8 @@ export function validateHistory(sessions: PracticeSession[], drills: DrillVarian
 function normalize(menu: Menu): Menu {
 	return {
 		theme: menu.theme || undefined,
+		aim: menu.aim?.length ? menu.aim.map((x) => x.trim()) : undefined,
+		aimHow: menu.aim?.length && menu.aimHow !== '打ち方' ? menu.aimHow : undefined,
 		total: menu.total,
 		items: menu.items.map((it) => {
 			if (it.kind === 'drill') return { kind: 'drill', id: it.id, variant: it.variant, min: it.min, sets: it.sets };

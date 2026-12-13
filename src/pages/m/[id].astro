@@ -5,7 +5,7 @@
  * - 開くと、その回の練習メニューのページ（/?v=1&…）へすぐ移る（location.replace。JS がないときは meta refresh、念のため本文のリンク）。
  * - 移るだけのページなので、検索には出さない（noindex）。
  * - 共有のプレビュー（og:title など）は、Starlight の Head と同じ並びで足す。題名は「12月3日の練習メニュー」。同じ日の回やレベルの回は、練習の記録のカードと同じ名前（前半・後半・レベル名）を後ろに括弧で足す。
- *   画像はサイト共通の画像（public/og/site.png。URL の作り方は src/routeData.ts と同じ）。説明には、練習の記録に載せてよいこと（練習の長さ・面数・人数の目安・合計）だけを書く。
+ *   画像はサイト共通の画像（public/og/site.png。URL の作り方は src/routeData.ts と同じ）。説明には、練習の記録に載せてよいこと（練習の長さ・面数・人数・合計）だけを書く。
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { practiceRecords } from '../../lib/practice-records';

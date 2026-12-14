@@ -231,6 +231,8 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				...UP,
 				b(2),
 				h('パターン① 基礎（深いリターン・3rd）'),
+				// 最初に、球出しからのリターン打ちっぱなしで深く返す練習をしてから、サーブからのリターンへ進む（書き手の注文 2026-12-14）
+				d('rtn003', 2, 5),
 				d('rtn001', 2, 5),
 				d('drp003', 2, 5),
 				d('drv006', 2, 5),
@@ -244,7 +246,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('gam002', 2, 5),
 				d('gam002.stack', 2, 5),
 				b(2),
-				x('ゲーム', 39),
+				x('ゲーム', 29),
 				x('バッファ（球拾い・説明）', 20),
 				x('片付け', 10),
 			],

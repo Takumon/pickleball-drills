@@ -235,6 +235,8 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('rtn003', 2, 5),
 				d('rtn001', 2, 5),
 				d('drp003', 2, 5),
+				// 打ち分けの前に、リターンを受けてクロスドロップする練習を入れる（書き手の注文 2026-12-14）
+				d('drp003.return', 2, 5),
 				d('drv006', 2, 5),
 				h('パターン② 応用（4th）'),
 				d('4th013', 2, 5),
@@ -246,7 +248,7 @@ export const PRACTICE_HISTORY: PracticeSession[] = [
 				d('gam002', 2, 5),
 				d('gam002.stack', 2, 5),
 				b(2),
-				x('ゲーム', 29),
+				x('ゲーム', 19),
 				x('バッファ（球拾い・説明）', 20),
 				x('片付け', 10),
 			],

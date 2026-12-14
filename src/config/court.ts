@@ -215,6 +215,7 @@ export const SHOT_PACE: Record<Exclude<ShotType, 'move'>, 'soft' | 'fast'> = {
 	dinkTrap: 'soft',
 	sliceDinkTrap: 'soft',
 	shortHop: 'soft',
+	shovelDink: 'soft',
 	volleyDink: 'soft',
 	volleyTrap: 'soft',
 	volley: 'soft',
@@ -282,6 +283,7 @@ export const BACKHAND_FORM: Record<Exclude<ShotType, 'move'>, BackhandForm> = {
 	dinkTrap: 'reach',
 	sliceDinkTrap: 'reach',
 	shortHop: 'reach',
+	shovelDink: 'reach',
 	volleyDink: 'reach',
 	volleyTrap: 'reach',
 	speedup: 'reach',
@@ -589,6 +591,8 @@ export const shotLabels = {
 	rollDink: 'ロールディンク',
 	sliceDink: 'スライスディンク',
 	shortHop: 'ショートホップ',
+	// ショベル（スクープ）: 体の横か少し後ろの低い球を、面を大きく開いてすくうように運ぶディンク（書き手が足した 2026-12-14。dnk019・dnk020・drp009）
+	shovelDink: 'ショベル',
 	dinkTrap: 'ディンク（トラップ）',
 	sliceDinkTrap: 'スライスディンク（トラップ）',
 	resetTrap: 'リセット（トラップ）',
@@ -643,6 +647,7 @@ export const shotCurve: Record<ShotType, number> = {
 	rollDink: 0,
 	sliceDink: 0,
 	shortHop: 0,
+	shovelDink: 0,
 	dinkTrap: 0,
 	sliceDinkTrap: 0,
 	resetTrap: 0,
@@ -675,6 +680,7 @@ export const shotSpeedKmh: Record<ShotType, number> = {
 	rollDink: 31,
 	sliceDink: 20,
 	shortHop: 20,
+	shovelDink: 18,
 	dinkTrap: 25,
 	sliceDinkTrap: 20,
 	resetTrap: 30,
@@ -840,6 +846,8 @@ export const shotHeights = {
 	rollDink: { hit: 'knee', peak: 'dinkArc' },
 	sliceDink: { hit: 'knee', peak: 'dinkArc' },
 	shortHop: { hit: 'shin', peak: 'dinkArc' },
+	// ショベル: 低い球の下に面を入れて取る（すねの高さ）。柔らかく長い弧で運ぶ
+	shovelDink: { hit: 'shin', peak: 'dinkArc' },
 	// リセット: 打つ高さは場面で変わる（腰の高さ〜足首、ワンバウンドさせてから打つこともある。書き手の指摘）。図の既定値は膝の高さ
 	reset: { hit: 'knee', peak: 'dinkArc', range: '腰〜足首の高さ。ワンバウンドしてから打つこともある' },
 	// ドライブ: Richard の「ドライブをマスター！」（3:38〜）では、低く弾んだ球を膝の高さで打っている
@@ -896,7 +904,7 @@ export const BOUNCE_UP = { keep: 0.4, fallMinFt: 1 } as const;
  * 片手で投げ下ろす球（tossOver）も、攻めのロールディンクと同じ弧にする（書き手の指摘 2026-12-01。dnk009）。肩の高さで手から離れるので、
  * 山は手のすぐ先になり、ネットの上はロールディンクより少し高く通る
  */
-export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'volleyDink', 'reset', 'tossOver'] as ShotType[], netClearFt: 0.65 } as const;
+export const SOFT_ARC = { types: ['dink', 'rollDink', 'sliceDink', 'shortHop', 'shovelDink', 'volleyDink', 'reset', 'tossOver'] as ShotType[], netClearFt: 0.65 } as const;
 /**
  * キッチンライン付近同士で続けるボレーの弧（書き手の指摘 2026-12-02:「キッチンライン同士でボレーで続けることを目的としている練習は、
  * ちょっとだけ大きく」）。打つ人と受ける人がどちらもキッチン付近（nearKitchen。キッチンの中を含む）にいて、弾ませずに続ける
@@ -1048,6 +1056,9 @@ export const shotSwing = {
 	// ショートホップ（Richard「Master the Short Hop in Pickleball」8qz235sZn5w の 1:10 バックハンド・6:17 フォアハンドのコマ）:
 	// 弾んだ直後の低い球を、足を広げてひざを深く曲げ、上体を前へ倒して取る。手首は打つ前に固め、パドルの先は前下へ向けたまま、
 	// 面を狙う方向へ向けて、体の前でほとんど引かずに短く運ぶ。打つ瞬間に面を合わせにいかない（面が立つ・開くと浮く）
+	// ショベル（Pickleball Union「How to Hit the Forehand Shovel Drop」）: 手首をいっぱいまで後ろへ折って面を大きく上へ開き、
+	// その角度を打ち終わりまで変えない。ひざを曲げて低くなり、体の横か少し後ろの球の下に面を入れ、肩から小さく振って運ぶ。大きくすくい上げない
+	shovelDink: { back: [-0.15, -0.3], follow: [0.1, 0.55], turn: [0, 0], straight: true, note: '面を大きく上へ開いて手首を固め、体の横か少し後ろの低い球の下に面を入れ、肩から小さく振ってすくうように運ぶ。大きくすくい上げない' },
 	shortHop: { back: [0, -0.3], follow: [0.12, 0.45], turn: [0, 0], straight: true, note: '弾んだ直後の低い球を、ひざを深く曲げて体の前で取る。手首を固め、面を狙う方向へ向けたまま、ほとんど引かずに短く運ぶ' },
 	// ドロップ・ロブ: 引いた所はディンクと同じ形（腰を落とし、ヘッドを下げる。書き手の指摘）。ディンクより高い所で打つぶん、
 	// 打つ所のパドルはディンクより約 20° 起きているので、引く所ではそのぶん多く回してヘッドを下げる（ディンク -10° → -30°）。
@@ -1316,6 +1327,19 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			back: { knee: 50, lean: 20, shoulder: 14, elbow: 64, paddle: 0, across: 185, tilt: VOLLEY_DINK_HIGH_TILT },
 			contact: { knee: 50, lean: 20, shoulder: 20, elbow: 60, paddle: 0, across: 183, tilt: VOLLEY_DINK_HIGH_TILT },
 			finish: { knee: 50, lean: 20, shoulder: 27, elbow: 55, paddle: 0, across: 181, tilt: VOLLEY_DINK_HIGH_TILT },
+		},
+	},
+	// ショベル（書き手の指摘 2026-12-14: 腕とパドルがほぼ 90°、打点はかなり後ろ）。Pickleball Union「How to Hit the Forehand Shovel Drop」と
+	// 「JW Johnson's Scoop Dink」: 手首を 90° 近くまで折って面を大きく上へ開き、打ち終わりまで角度を変えない。ひざを深く曲げて低くなり、
+	// 体の横か少し後ろの球の下に面を入れ、肩から小さく振って運ぶ（手首は使わない）。
+	// 横から見ると、前腕は真下より後ろへ下がり、パドルは前腕と 90° で前へ出る。打点は腰の真横（足より少し後ろ）。4つのポーズで手首の角度（paddle）は変えない
+	shovelDink: {
+		source: 'https://pickleballunion.com/shovel-drop-in-pickleball/',
+		poses: {
+			ready: { knee: 70, lean: 28, shoulder: 5, elbow: 30, paddle: 30 },
+			back: { knee: 110, lean: 38, shoulder: -52, elbow: 5, paddle: 90 },
+			contact: { knee: 110, lean: 38, shoulder: -45, elbow: 5, paddle: 90 },
+			finish: { knee: 105, lean: 36, shoulder: -28, elbow: 5, paddle: 90 },
 		},
 	},
 	// スピードアップ（書き手と決めた 2026-11-29。見比べた案 a〜d から案 d に決め、打つ高さを白帯のちょい下へ下げて作り直した）。

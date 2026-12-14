@@ -306,6 +306,7 @@
 .court .shot.t-dinkTrap,
 .court .shot.t-sliceDink,
 .court .shot.t-shortHop,
+.court .shot.t-shovelDink,
 .court .shot.t-sliceDinkTrap,
 .court .shot.t-resetTrap {
 	stroke-width: 0.35;

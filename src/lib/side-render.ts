@@ -203,6 +203,20 @@ export function fitPoses<K extends string>(input: SideFigureInput, poses: Partia
 		}
 		// 届かないとき（±50° 回しても打つ高さに来ない）は、近いほうの端まで回し、作る人に知らせる（面が球から離れるため）
 		d = lo;
+		// 腕を真下近くへ下げたポーズ（ショベル: 前腕は真下より後ろ）では、上腕を前へ回すと面が下がり、二分探索が端へ行く。
+		// そのときは 0.25° 刻みで、面が打つ高さにいちばん近い所（同じなら回す量の小さい所）を探す（2026-12-14。ショベル）
+		if (Math.abs(faceAt(d) - input.hitH) >= 0.05) {
+			let best = 0;
+			let mb = Math.abs(faceAt(0) - input.hitH);
+			for (let a = -50; a <= 50; a += 0.25) {
+				const m = Math.abs(faceAt(a) - input.hitH);
+				if (m < mb - 1e-4 || (Math.abs(m - mb) <= 1e-4 && Math.abs(a) < Math.abs(best))) {
+					best = a;
+					mb = m;
+				}
+			}
+			d = best;
+		}
 		if (Math.abs(faceAt(d) - input.hitH) >= 0.05)
 			console.warn(`決めのポーズ: 上腕を ${d.toFixed(0)}° 回しても、面が打つ高さ ${input.hitH}ft に届かない（${input.shot ?? ''}）。ポーズか hit を見直す`);
 	}

@@ -109,6 +109,7 @@ export const RENAMED_IDS: Record<string, string> = {
 	'vly019.random': 'vly019',
 	// ほかのドリルへ移した派生形
 	'4th011.ret': '4th013',
+	'dnk006.hop': 'dnk018',
 	// 派生形をなくして本体にしたもの。練習メニューの 4th013.cone・4th013.ret は 4th013 の本体を開く
 	'4th013.cone': '4th013',
 	'4th013.ret': '4th013',

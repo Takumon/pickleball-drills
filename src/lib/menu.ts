@@ -283,13 +283,13 @@ export function chosenVariant(it: Extract<MenuItem, { kind: 'drill' }>, d: Catal
 
 /**
  * ドリルの表示名。派生形のあるドリルは、選んだ派生形（指定がなければ default）の名前をいつも括弧で付ける。
- * 派生形の名前が「制限なし」のときだけ括弧を付けない（書き手と決めた 2026-12-02）。派生形のないドリルは題名だけ
+ * 基本の形（混ぜる・決まりを足さない派生形）にも括弧を付ける（書き手が決めた 2026-12-14。括弧がないと、メンバーがどういう練習か分からない）。派生形のないドリルは題名だけ
  */
 export function drillName(it: Extract<MenuItem, { kind: 'drill' }>, byId: Map<string, CatalogDrill>): string {
 	const d = byId.get(it.id);
 	if (!d) return `見つからないドリル（${it.id}）`;
 	const v = d.variants.find((x) => x.key === it.variant) ?? d.variants.find((x) => x.default);
-	return v && v.name !== '制限なし' ? `${d.title}（${v.name}）` : d.title;
+	return v ? `${d.title}（${v.name}）` : d.title;
 }
 
 /** チャットに投稿する文章（今の投稿に近い形）。最後にメニューのURLを付ける */

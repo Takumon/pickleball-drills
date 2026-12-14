@@ -1329,6 +1329,19 @@ export const keyPoses: Partial<Record<KeyPoseName, { source: string; poses: Reco
 			finish: { knee: 50, lean: 20, shoulder: 27, elbow: 55, paddle: 0, across: 181, tilt: VOLLEY_DINK_HIGH_TILT },
 		},
 	},
+	// ショベル（書き手の指摘 2026-12-14: 腕とパドルがほぼ 90°、打点はかなり後ろ）。Pickleball Union「How to Hit the Forehand Shovel Drop」と
+	// 「JW Johnson's Scoop Dink」: 手首を 90° 近くまで折って面を大きく上へ開き、打ち終わりまで角度を変えない。ひざを深く曲げて低くなり、
+	// 体の横か少し後ろの球の下に面を入れ、肩から小さく振って運ぶ（手首は使わない）。
+	// 横から見ると、前腕は真下より後ろへ下がり、パドルは前腕と 90° で前へ出る。打点は腰の真横（足より少し後ろ）。4つのポーズで手首の角度（paddle）は変えない
+	shovelDink: {
+		source: 'https://pickleballunion.com/shovel-drop-in-pickleball/',
+		poses: {
+			ready: { knee: 70, lean: 28, shoulder: 5, elbow: 30, paddle: 30 },
+			back: { knee: 110, lean: 38, shoulder: -52, elbow: 5, paddle: 90 },
+			contact: { knee: 110, lean: 38, shoulder: -45, elbow: 5, paddle: 90 },
+			finish: { knee: 105, lean: 36, shoulder: -28, elbow: 5, paddle: 90 },
+		},
+	},
 	// スピードアップ（書き手と決めた 2026-11-29。見比べた案 a〜d から案 d に決め、打つ高さを白帯のちょい下へ下げて作り直した）。
 	// お手本: Richard Pickleball「Win More Points with the Off Bounce Forehand Speed Up」の 5:05〜5:07 の、斜め後ろから撮った
 	// キッチンラインでの球出しのコマ。305.4 秒 構え（ディンクの構え。パドルは体の前、先は前下）、305.9 秒 引き切り（ひざを深く曲げ、

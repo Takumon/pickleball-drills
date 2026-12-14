@@ -11,7 +11,7 @@ import LegendExample from './LegendExample.astro';
 import CourtFrame from './CourtFrame.astro';
 import '../styles/court.css';
 
-const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'doubleBackhand', 'drive', 'driveTrap', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'tossOver', 'move'];
+const order: ShotType[] = ['speedup', 'flick', 'smash', 'punch', 'doubleBackhand', 'drive', 'driveTrap', 'roll', 'block', 'volley', 'serve', 'return', 'reset', 'resetTrap', 'dink', 'dinkTrap', 'rollDink', 'sliceDink', 'sliceDinkTrap', 'shortHop', 'shovelDink', 'drop', 'volleyDink', 'volleyTrap', 'lob', 'toss', 'tossOver', 'move'];
 /** 線の形と太さ（styles/court.css の .t-* と合わせる） */
 const style: Record<ShotType, string> = {
 	speedup: '実線',
@@ -27,6 +27,7 @@ const style: Record<ShotType, string> = {
 	dinkTrap: '点線',
 	sliceDink: '点線',
 	shortHop: '点線',
+	shovelDink: '点線',
 	sliceDinkTrap: '点線',
 	resetTrap: '点線',
 	drive: '実線',
@@ -57,6 +58,7 @@ const width: Record<ShotType, string> = {
 	dinkTrap: '細い',
 	sliceDink: '細い',
 	shortHop: '細い',
+	shovelDink: '細い',
 	sliceDinkTrap: '細い',
 	resetTrap: '細い',
 	drive: '太い',
